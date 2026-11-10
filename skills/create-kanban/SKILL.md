@@ -1,0 +1,203 @@
+---
+name: create-kanban
+model: opus
+description: "Creates the kanban for a scope from the approved PRD, or updates an existing kanban from a changed PRD after a Major update. Use when the user says create the kanban, or invokes /create-kanban, after the PRD is approved. Not for writing a PRD, implementing a card, or updating a card for a Minor update."
+disable-model-invocation: true
+allowed-tools:
+  - Read
+  - Glob
+  - Grep
+  - Write
+  - Bash(git status *)
+  - Bash(git branch *)
+  - Bash(git log *)
+---
+
+# create-kanban
+
+## Trigger
+
+The user invokes `/create-kanban`. Only the user invokes this skill.
+
+## Objective
+
+Turn the approved PRD into the work queue for the cycle: one kanban, in `current/kanban.md`, with one card per implementable unit, ordered by the PRD's Build order. If a kanban already exists (a Major update changed the PRD), update it to match the new PRD instead of creating a new one. Nothing else.
+
+## Context
+
+This skill runs in a fresh session — the context was cleared before it ran. Derive everything from disk. Read these files, in this order:
+
+1. `.state.md` — the current node, scope, and milestone.
+2. The scope file, in `docs/scopes/` — the scope being built, for the kanban header.
+3. `current/prd.md` — the approved PRD. The kanban is derived from the PRD, not from the scope or the brainstorm. The acceptance criteria are the record: they carry what changed across the context clear.
+4. `current/kanban.md` — only if it exists. A kanban on disk means this is an update (a Major update from User Review), not a fresh creation.
+
+This skill reads only the files above.
+
+## Process
+
+### 1. State guard — run first, before any cards
+
+Read `.state.md`, then verify it against disk:
+
+- Run `git status` and `git branch --show-current`.
+- Run `git log --oneline -3`.
+
+Stop, do no work, and report the current state and what to invoke instead, if any of these is true:
+
+- `.state.md` is missing. Offer to recreate it from disk with user approval, or start at the beginning of the graph. Recreate it only with the user's approval.
+- Current node is not `Kanban`. This skill runs only after the PRD is approved.
+- The current git branch is not the scope branch. Derive the expected branch from Scope: the scope branch is named after the scope file.
+- `current/prd.md` is missing. There is no kanban without a PRD. Tell the user to run the Planning Session first (or User Review, for a Major update).
+- The scope file or the milestone file is missing. Files on disk win.
+
+### 2. Read Last completed and pick the behavior
+
+Read Last completed AFTER the guard passes. The guard does not check it. It tells the skill whether this is a fresh kanban or an update:
+
+- `Planning Session`, and no kanban on disk — a fresh kanban. Slice the whole PRD into cards (step 3).
+- `User Review`, and a kanban on disk — a Major update. Re-derive the cards from the changed PRD and reconcile them against the existing kanban (step 4).
+- Any other combination — a kanban on disk with Last completed `Planning Session`, or no kanban with Last completed `User Review` — stop and report the inconsistency. The kanban on disk and the state disagree about where the work is.
+
+### 3. Fresh kanban — slice the PRD
+
+Read the PRD: the Design details subsections, the Build order, the Constants, and the Assumptions.
+
+Slice each Design details subsection into 1 to 3 cards. A card is one implementable unit: one behavior, one system, testable, fitting one session. A card is a vertical slice — it delivers a working, testable piece of behavior, not a horizontal layer.
+
+If a Design details subsection is not detailed enough to slice (no acceptance criteria, no tests to name), stop and tell the user — the PRD needs more detail, not a kanban workaround.
+
+If a subsection needs more than 3 cards, stop — the subsection must be split in the PRD, not in the kanban. Tell the user to split it there.
+
+Write each card with all fields, in this order: Acceptance, PRD section, Tests, Documentation to update, Status, Depends on, Code files.
+
+- Acceptance: the acceptance criteria for this card, carried from its PRD section. If the subsection was sliced into more than one card, each card gets the criteria that belong to it. Acceptance is the one piece of PRD content copied into the kanban, because it is the card's definition of done, and it is short. Copy each criterion word for word, including any `(no-change)` marker — the card run relies on it. Write one criterion as text on the same line (`- Acceptance: Given …`). Write more than one as indented sub-bullets under `- Acceptance:`, one criterion per sub-bullet. The loop script reads both forms.
+- PRD section: a link to the Design details subsection this card implements, for example [Switching](prd.md#switching). The design detail lives in the PRD, not in the card.
+- Tests: the GUT tests to write, named in `test_<behavior>_<condition>` form, one per acceptance criterion (or per testable behavior).
+- Documentation to update: the Documentation file(s) to update after the card is built, for example `docs/documentation/switching.md`. If the system has no Documentation file yet, write `new file: docs/documentation/[system].md`.
+- Status: To do. At creation, every card is To do.
+- Depends on: the card IDs this card depends on, or `none`. A card is unblocked when its dependencies are Done.
+- Code files: the expected files (or feature folders) this card's work touches, from the PRD section.
+
+Order the cards by the PRD's Build order, then by dependencies: a card comes after the cards it depends on. The order in the file is the build order.
+
+### 4. Major update — re-derive and reconcile
+
+Re-slice the whole current PRD into cards, the same way as step 3. Then reconcile the derived cards against the existing kanban, by PRD section, comparing acceptance criteria — not the section prose. The acceptance criteria are the record of what changed. For each section:
+
+- **Unchanged** — the acceptance criteria match the existing card's Acceptance. Keep the existing card exactly as it is: ID, status, everything. No edit.
+- **Changed** — the acceptance criteria differ from the existing card's Acceptance.
+  - The existing card is Done: create a NEW card (the next number, Status To do) with the new acceptance criteria, placed where it must be built. The Done card stays untouched. A Done card is never reopened — its work is committed, and the change is new work.
+  - The existing card is not Done (To do, In progress, or Blocked): update the card in place — Acceptance, Tests, and Code files — to match the new criteria. Keep its ID and its Status. The work is not committed yet, so there is nothing to preserve.
+- **New section** — no existing card for it. Create a new card (the next number, Status To do), placed where it must be built.
+- **Removed section** — an existing card with no PRD section.
+  - The existing card is not Done: remove the card. The work is no longer wanted, and nothing was built.
+  - The existing card is Done: keep the card and report it. Its work is committed, and the committed code for a removed section needs a decision. Do not remove a Done card silently.
+
+New cards get the next number after the highest existing card number. Card IDs are never renumbered. New cards are placed in Build order, next to the cards for the same section.
+
+Every existing card is explicitly accounted for — kept, updated, removed, or flagged. No card is silently dropped.
+
+Make targeted edits to `current/kanban.md`. Do not regenerate the file. The kanban header Date does not change on an update — it is the creation date, not the last edit date.
+
+### 5. Self-check
+
+Check the kanban against the review checklist, and fix anything that fails before handing it to the loop:
+
+- Every Design details subsection in the PRD has 1 to 3 cards. No subsection is missing. No card is for a Scope out item.
+- Each card has all fields: ID, Goal, Acceptance, PRD section, Tests, Documentation to update, Status, Depends on, Code files.
+- Each card's Acceptance is carried from its PRD section, the criteria for this card only, word for word with any `(no-change)` marker; more than one criterion as indented sub-bullets.
+- Each card's Tests are named GUT tests, one per acceptance criterion (or per testable behavior).
+- The cards are ordered by the PRD's Build order, and a card comes after the cards it depends on.
+- The dependency graph has no cycles: no card depends on itself, directly or through other cards.
+- At creation, every card is To do. After an update, Done cards keep their status and are never reopened.
+- No design detail is copied into the kanban, except Acceptance. The PRD section link resolves.
+- Each card is a vertical slice: a working, testable piece of behavior, not a horizontal layer.
+- Card IDs are `card-[nn]-[slug]`, numbered in creation order, never renumbered.
+
+### 6. Update the state, then stop
+
+Invoke the `update-state` skill with the argument `Implement Cards`. That argument is the destination node — the one piece of information only this skill knows, because it ran the node and knows the outcome.
+
+Then stop. The user starts a fresh session (or runs `/clear`) and invokes the next skill there.
+
+## Rules
+
+- One kanban at a time, in `current/kanban.md`. Temporary, deleted after Verify Documentation. A scope closes only when all of its PRD work is done — nothing carries forward.
+- The kanban is derived from the PRD, not from the scope or the brainstorm. Every card traces to a Design details subsection. A card with no PRD section is scope expansion.
+- Acceptance is the one piece of PRD content copied into the kanban. Everything else is linked, not copied. A card that copies the PRD's design detail will drift from the PRD.
+- The acceptance criteria are the record. On an update, compare acceptance criteria, not section prose — if the behavior changed, what is observably true changed, so the criteria must change.
+- Cards do not get branches. All of a scope's cards commit to the scope branch.
+- The dependency graph cannot be circular: a card's dependencies must not lead back to itself, directly or through other cards.
+- A Minor update never adds a card. If a new card is needed, that is a Major update, and it goes through this skill.
+- This skill derives everything from disk. The context was cleared before it ran, so nothing from the Planning Session or User Review session survives except what is on disk. The PRD is the record.
+- This skill is self-contained. It inlines the rules it needs and references only committed files: the scope file, and the `update-state` skill.
+- If a step fails, stop and report it, and wait for the user to direct the fix.
+
+## Output
+
+Report exactly this, in this shape, when the skill succeeds:
+
+```
+Kanban: <created | updated> — current/kanban.md
+Cards: <count> total
+State: Implement Cards, last completed Kanban
+Next: the user starts a fresh session (or runs `/clear`).
+```
+
+For an update, add the breakdown after the Cards line:
+
+```
+Cards: <count> total (<kept> kept, <new> new, <updated> updated, <removed> removed)
+```
+
+If the skill stopped at the guard or at any step, report instead: what the current state is, which check failed, and what to invoke instead. Report only. The report itself does no work.
+
+## Edges
+
+| Scenario | Action |
+| --- | --- |
+| `.state.md` missing | Stop, offer to recreate it from disk with approval, or start at the beginning of the graph |
+| Current node is not `Kanban` | Stop, do no work, tell the user the current node and the skill for that node |
+| Not on the scope branch | Stop. The kanban is created on the scope branch |
+| `current/prd.md` missing | Stop, tell the user to run the Planning Session first (or User Review, for a Major update) |
+| Scope file or milestone file missing | Stop, tell the user to add the scope (or milestone) first |
+| Kanban on disk and Last completed disagree | Stop, report the inconsistency — the kanban and the state disagree about where the work is |
+| PRD subsection has no acceptance criteria | Stop, tell the user the PRD needs more detail — do not work around it in the kanban |
+| Subsection needs more than 3 cards | Stop, tell the user to split the subsection in the PRD |
+| Changed section, existing card is Done | Create a new card with the new criteria. Never reopen the Done card |
+| Removed section, existing card is Done | Keep the card and report it — the committed code needs a decision |
+
+## Template
+
+```markdown
+# Kanban: Scope [nn] — [Scope title]
+
+Date: YYYY-MM-DD
+PRD: [prd](prd.md)
+Scope: [scope-[nn]-[slug]](../docs/scopes/scope-[nn]-[slug].md)
+
+## Cards
+
+### card-01-[slug]: [Goal]
+
+- Acceptance:
+  - [Acceptance criterion from the PRD section, word for word]
+  - [Next criterion; a criterion that ends with (no-change) keeps the marker]
+- PRD section: [Section name](prd.md#section-anchor)
+- Tests: [test_<behavior>_<condition>, ...]
+- Documentation to update: [docs/documentation/[system].md, or new file]
+- Status: To do
+- Depends on: none
+- Code files: [expected files, from the PRD section]
+
+### card-02-[slug]: [Goal]
+
+- Acceptance: [a single acceptance criterion may stay on this line, word for word]
+- PRD section: [Section name](prd.md#section-anchor)
+- Tests: [test_<behavior>_<condition>, ...]
+- Documentation to update: [docs/documentation/[system].md, or new file]
+- Status: To do
+- Depends on: [card IDs that must be Done before this card, or none]
+- Code files: [expected files, from the PRD section]
+```
