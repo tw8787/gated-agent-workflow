@@ -58,7 +58,7 @@ Run the review checklist against every file in `docs/documentation/`:
 - The Constants list the tunable values, their current values with units, and where they live in code. Guesses are marked PLACEHOLDER.
 - The Files list the code files that implement this system, one line each, pointing to the files, not restating the code. Every file named exists.
 - The Dependencies list what the system depends on, each a link to that system's Documentation file (or named in plain text if its file does not exist yet). The file does not record what depends on it — that is derived in the System Map.
-- The Limitations and placeholders state what the system does NOT do yet.
+- The Limitations and placeholders state what the system does NOT do yet, and every limitation is still true. A limitation that the code now handles, or that a later card built (for example "no caller yet", "later cards add X", "only the active character for now"), is a stale limitation.
 - The Stubs and fakes state what is not real yet, or say `None.`
 - The Tests section lists the test files covering this system (not individual test names), and every file named exists. Every test file for the system's code is listed.
 - Nothing in the file restates the code, records a decision (that is `docs/decisions.md`), or documents story or lore.
@@ -67,6 +67,8 @@ Run the review checklist against every file in `docs/documentation/`:
 - If a system was deleted, its entry is removed from the System Map and no other file's Depends on list references it.
 
 If a file fails a checklist item, record the failure and continue checking the other files. Do not fix the file — this skill verifies, it does not write Documentation. Report all failures at the approval step.
+
+Exception — stale limitations. Earlier cards write limitations that later cards in the same scope make untrue, so they are expected at the end of every scope. Fix them all here, in one pass, before presenting: for each stale limitation, check the code to confirm it is really done, then remove it or reword it to what is still not done, with the Edit tool. If a file's Limitations section ends up empty, write `None.` Change nothing else in the file. List every change at the approval step (file, old line, new line). Nothing is committed until the user approves.
 
 ### 3. Check coverage
 
@@ -94,18 +96,18 @@ Update `Last modified` to today. Edit the System Map in place; do not regenerate
 
 ### 5. Present for approval
 
-Present the verification result to the user: the Documentation files checked, the checklist failures (if any), the coverage gaps (if any), the broken links (if any), and the rebuilt System Map. The user approves the Documentation. This is the gate — no approval, no state change.
+Present the verification result to the user: the Documentation files checked, the stale limitations fixed (file, old line, new line), the checklist failures (if any), the coverage gaps (if any), the broken links (if any), and the rebuilt System Map. The user approves the Documentation. This is the gate — no approval, no state change.
 
 ### 6. Finish
 
 - **If the user asks for specific Documentation changes** (a wording fix, a missing rule, an inconsistent example): make exactly those changes with the Edit tool, nothing more, then re-run steps 2–4 on the changed files and present again (step 5). A requested change that would document behavior the code does not have, or that would document a bug as intended, is not a Documentation change: report it as a code issue for User Review, and do not write it. Nothing is committed until the user approves.
-- **If the user approves:** commit in this order, by invoking the `commit` skill once per commit. First, each Documentation file this skill changed at the user's request, one commit per system, as `docs(<system>): <what changed>` (for example `docs(character): Reword Summary and align dead-character examples`). Then the System Map, as `docs(system-map): Update System Map`. Each commit holds only the files its message names: never fold a Documentation fix into the System Map commit. Then invoke the `update-state` skill with the argument `Delete PRD + Kanban`, then stop. The user starts a fresh session (or runs `/clear`) and invokes the next skill there.
+- **If the user approves:** commit in this order, by invoking the `commit` skill once per commit. First, every Documentation file this skill changed (stale limitations and changes the user asked for), together in one commit, as `docs(documentation): <what changed>` (for example `docs(documentation): Remove stale limitations and reword Party summary`); if only one file changed, use that system instead, as `docs(<system>): <what changed>`. Then the System Map, as `docs(system-map): Update System Map`. Never fold a Documentation fix into the System Map commit. Then invoke the `update-state` skill with the argument `Delete PRD + Kanban`, then stop. The user starts a fresh session (or runs `/clear`) and invokes the next skill there.
 - **If the user does not approve and gives no specific change:** report what needs changing (the checklist failures and coverage gaps), then stop. Do not commit anything. Do not update the state — it stays Current Verify Documentation, Last completed User Review, for changes and re-verification. The user re-invokes this skill after the fixes.
 
 ## Rules
 
-- This skill verifies. It does not write Documentation on its own: a file that fails the checklist is reported, not fixed. The only Documentation edits it makes are the specific changes the user asks for at the approval gate.
-- Commits name exactly what they contain. Documentation fixes are committed per system, separately from the System Map update.
+- This skill verifies. It does not write Documentation on its own: a file that fails the checklist is reported, not fixed. The only Documentation edits it makes are stale-limitation fixes (step 2) and the specific changes the user asks for at the approval gate.
+- Commits name exactly what they contain. All Documentation fixes go in one commit, separate from the System Map update.
 - The System Map Relationships and Build order are rebuilt here, at Verify Documentation, and nowhere else. Per card, only the Systems list is updated.
 - Dependencies are recorded once, in the depending system's Depends on list. The System Map carries the full graph, rebuilt from those lists.
 - The user approves the Documentation. No approval, no commit, no state change.
@@ -150,7 +152,8 @@ State: unchanged (Current Verify Documentation, last completed User Review)
 | A link in the milestone, scope, or a Documentation file is broken | Record it as a failure and report it. Do not fix it here (the System Map's own links are fixed in its rebuild) |
 | The user asks for specific Documentation changes | Make exactly those, re-verify the changed files, present again. Commit nothing until approval |
 | A requested change would document a bug or behavior the code does not have | Do not write it. Report it as a code issue for User Review |
-| The user approves after Documentation changes | One `docs(<system>)` commit per changed Documentation file, then the `docs(system-map)` commit |
+| A limitation is stale (the code or a later card now does it) | Confirm in the code, remove or reword it, list the change at the approval step |
+| The user approves after Documentation changes | One `docs(documentation)` commit for all changed Documentation files, then the `docs(system-map)` commit |
 | The user does not approve and gives no specific change | Report what needs changing and stop. Do not commit anything, do not update the state |
 
 ## Template
