@@ -46,10 +46,15 @@ Read `.state.md`, then verify it against disk:
 Stop, do no work, and report the current state and what to invoke instead, if any of these is true:
 
 - `.state.md` is missing. Offer to recreate it from disk with user approval, or start at the beginning of the graph. Recreate it only with the user's approval.
-- Current node is not `Kanban`. This skill runs only after the PRD is approved.
+- Current node is not `Kanban`. This skill runs only after the PRD is approved. If the current node is `Implement Cards` and Last completed is `User Review`, and both `current/prd.md` and `current/kanban.md` exist, add a PRD-vs-kanban check to the stop report (see below).
 - The current git branch is not the scope branch. Derive the expected branch from Scope: the scope branch is named after the scope file.
 - `current/prd.md` is missing. There is no kanban without a PRD. Tell the user to run the Planning Session first (or User Review, for a Major update).
 - The scope file or the milestone file is missing. Files on disk win.
+
+**PRD-vs-kanban check, after a Minor update.** A Minor update from User Review edits the PRD in place too, so an edited PRD alone does not mean a Major update. When the guard stops at `Implement Cards` with Last completed `User Review`, compare every acceptance criterion in `current/prd.md` with every card's Acceptance in `current/kanban.md`, word for word, in both directions. The check reads only those two files and edits nothing. Add the result to the stop report:
+
+- **They match** — the Minor update kept the PRD and kanban in step. No re-derive is needed. Tell the user to invoke `/implement-cards`.
+- **They differ** — list each criterion that is in the PRD but on no card, and each card criterion that is not in the PRD. The PRD changed beyond the kanban, which a Minor update must not do. Tell the user to invoke `/user-review` and triage the change as Major, which routes the state to Kanban. Do not re-derive the kanban from this state.
 
 ### 2. Read Last completed and pick the behavior
 
@@ -159,6 +164,7 @@ If the skill stopped at the guard or at any step, report instead: what the curre
 | --- | --- |
 | `.state.md` missing | Stop, offer to recreate it from disk with approval, or start at the beginning of the graph |
 | Current node is not `Kanban` | Stop, do no work, tell the user the current node and the skill for that node |
+| Current node is `Implement Cards`, Last completed `User Review`, PRD was edited | Stop. Run the PRD-vs-kanban check. Match → `/implement-cards`. Differ → list the differences, `/user-review` to triage as Major |
 | Not on the scope branch | Stop. The kanban is created on the scope branch |
 | `current/prd.md` missing | Stop, tell the user to run the Planning Session first (or User Review, for a Major update) |
 | Scope file or milestone file missing | Stop, tell the user to add the scope (or milestone) first |
