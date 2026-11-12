@@ -260,11 +260,21 @@ function Update-StateKanbanList {
     # The state file is otherwise written only by the update-state skill.
     param([string]$CardId)
     $text = Get-Content -Encoding UTF8 -Path $StateFile -Raw
-    $pattern = "(?m)(^\s*-\s*$CardId\s+)[^;\r\n]*"
-    $updated = [regex]::Replace($text, $pattern, '${1}done, committed')
-    if ($updated -eq $text) {
+    # update-state writes each card as "- <card-id>: <Status>". Match the id
+    # followed by a colon, whitespace, or the line end (never a longer id that shares the
+    # prefix) and rewrite the status in that same form, so the line is
+    # replaced in place instead of a second line being added for the card.
+    $escapedId = [regex]::Escape($CardId)
+    $pattern = "(?m)(^\s*-\s*$escapedId)(?::[ \t]*|[ \t]+|(?=\r?$))[^;\r\n]*"
+    $hasLine = $text -match "(?m)^\s*-\s*$escapedId(?::|[ \t]|\r?$)"
+    $updated = [regex]::Replace($text, $pattern, '${1}: Done')
+    if ($hasLine -and $updated -eq $text) {
+        # The card's line already reads Done: nothing to write.
+        return
+    }
+    if (-not $hasLine) {
         # No line for this card yet: add one after the Kanban: line.
-        $updated = [regex]::Replace($text, "(?m)^(Kanban:.*)$", "`$1`n  - $CardId done, committed", 1)
+        $updated = [regex]::Replace($text, "(?m)^(Kanban:.*)$", "`$1`n  - ${CardId}: Done", 1)
     }
     if ($updated -eq $text) {
         Write-Host "Warning: could not update the Kanban list in .state.md for $CardId. The kanban is the source of truth for card status."
