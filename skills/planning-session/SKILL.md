@@ -86,7 +86,7 @@ After the user confirms, dispatch the `write-prd` skill to write the PRD in `cur
 
 ### 6. The Post-PRD Critic loop
 
-After `write-prd` writes the PRD, stop and wait. Do not run the critic, and do not review the PRD as a stand-in for it — the session that produced the work never critiques it. The user runs the Post-PRD Critic in a separate fresh context and brings the findings back into this session. The critic checks contradictions, scope expansion, testability, and length.
+After `write-prd` writes the PRD, stop and wait. Do not run the critic, and do not review the PRD as a stand-in for it — the session that produced the work never critiques it. The user runs the Post-PRD Critic (`/post-prd-critic`) in a separate fresh context and brings the findings back into this session. The critic checks contradictions, scope expansion, testability, and length, and reports only failed questions; a report of `passed` with `No findings.` (or with notes only) is a pass.
 
 When the user brings the findings back:
 
