@@ -1,7 +1,7 @@
 ---
 name: finish-scope
 model: sonnet
-description: "Closes a scope: runs the full test suite, merges the scope branch into the milestone branch, deletes the temporary PRD and kanban, then deletes the scope branch. Use when the Documentation is verified, at the Delete PRD + Kanban step. Not for releasing a milestone, or for starting a new scope."
+description: "Closes a scope: runs the full test suite, merges the scope branch into the milestone branch, deletes the temporary PRD and kanban, deletes the scope branch, then pushes the milestone branch. Use when the Documentation is verified, at the Delete PRD + Kanban step. Not for releasing a milestone, or for starting a new scope."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -15,6 +15,7 @@ allowed-tools:
   - Bash(git merge-base *)
   - Bash(git ls-remote *)
   - Bash(git push origin --delete *)
+  - Bash(git push origin milestone-*)
   - Bash(rm *)
 ---
 
@@ -26,7 +27,7 @@ The user invokes this skill when the Documentation is verified and the scope is 
 
 ## Objective
 
-Run the full test suite, merge the scope branch into the milestone branch, delete the temporary PRD and kanban, and delete the scope branch. Nothing else. Nothing is deleted until the merge succeeds, so a failed or conflicted merge can be retried.
+Run the full test suite, merge the scope branch into the milestone branch, delete the temporary PRD and kanban, delete the scope branch, and push the milestone branch. Nothing else. Nothing is deleted until the merge succeeds, so a failed or conflicted merge can be retried.
 
 ## Context
 
@@ -67,7 +68,7 @@ Check out the milestone branch, then merge the scope branch into it. The user's 
 
 If the merge was not a fast-forward (exit 1 above), dispatch `test-godot` again to run the full suite on the milestone branch, now holding the merged code. If it is red, or zero tests ran, stop and report it, naming the milestone-branch commits the scope branch lacked (`git log --oneline <scope-branch>..<milestone-branch>` from before the merge). Do not undo the merge, and do not delete anything: the merge is local and unpushed, and the user directs the fix. After the fix, the user re-invokes this skill; the guard recognizes the resume, and step 2 re-runs the suite.
 
-Do not push. Pushing the milestone branch needs explicit approval in the session, separate from the merge. This skill merges locally only.
+Do not push yet. The milestone branch is pushed in step 5, after the PRD, kanban, and scope branch are deleted.
 
 ### 4. Delete the PRD and kanban
 
@@ -79,7 +80,9 @@ First unset the scope branch's upstream: `git branch --unset-upstream <scope-bra
 
 Then delete the scope branch (`git branch -d`). It succeeds; if it refuses anyway, stop and report it, with the command for the user to run (the PRD and kanban are already gone, so this skill cannot be re-invoked for it). Never use `-D`. Verify it is gone. The scope's work now lives on the milestone branch.
 
-Then delete the scope branch on the remote, before exiting. It was pushed when the scope was added, so it is normally there: check with `git ls-remote --heads origin <scope-branch>`. If it exists, run `git push origin --delete <scope-branch>`. The user's invocation of this skill is the approval for this push; do not ask again. Verify the remote branch is gone. If the push fails, do not stop: report that the remote branch remains (and the command to delete it later), and continue. Nothing is lost — the scope's work is merged into the milestone branch. Do not push the milestone branch here; that is a separate approval.
+Then delete the scope branch on the remote, before exiting. It was pushed when the scope was added, so it is normally there: check with `git ls-remote --heads origin <scope-branch>`. If it exists, run `git push origin --delete <scope-branch>`. The user's invocation of this skill is the approval for this push; do not ask again. Verify the remote branch is gone. If the push fails, do not stop: report that the remote branch remains (and the command to delete it later), and continue. Nothing is lost — the scope's work is merged into the milestone branch.
+
+Then push the milestone branch: `git push origin <milestone-branch>`. The user's invocation of this skill is the approval for this push; do not ask again. Never force-push. Verify it: `git status` reports the branch up to date with `origin/<milestone-branch>`. If the push fails, do not stop: report that the milestone branch is unpushed (and the command to push it later), and continue.
 
 ### 6. Update the state
 
@@ -97,7 +100,7 @@ Report what was done: the test result, the scope merged, the files deleted, and 
 - The PRD and kanban are deleted. They are temporary. A scope closes only when all of its PRD work is done — nothing carries forward. Unfinished work is finished, or formally descoped via a Major update, before the scope closes.
 - The scope branch merges into the milestone branch, and only into the milestone branch. It never merges directly to `main`.
 - The scope branch is deleted right after it merges: its upstream unset, then `git branch -d` (never `-D`), then on the remote with `git push origin --delete <scope-branch>`. A merged branch is not kept, locally or on the remote.
-- The merge is local only. The milestone branch is not pushed. The only push this skill makes is the remote scope-branch delete; the user's invocation of this skill is the approval for it.
+- This skill makes two pushes: the remote scope-branch delete, then the milestone branch (never forced). The user's invocation of this skill is the approval for both; do not ask again. Nothing is pushed if the suite is red or the merge did not complete.
 - If the merge conflicts, stop and report it. Do not resolve a conflict on the user's behalf.
 - The scope's work must be committed before the scope closes. Uncommitted changes are a stop.
 - This skill is self-contained. It inlines the rules it needs and references only committed files plus `.state.md`, `current/prd.md`, and `current/kanban.md`, and the `test-godot` and `update-state` skills.
@@ -111,6 +114,7 @@ Report exactly this, in this shape, when the skill succeeds:
 Tests: <count> passed, full suite, on <branch>
 Scope: <scope name> merged into <milestone branch>
 Scope branch: deleted locally; remote <deleted | kept — push failed | was not on the remote>
+Milestone branch: <pushed to origin | unpushed — push failed>
 PRD + kanban: deleted
 State: Implementation Done, last completed Delete PRD + Kanban
 Next: the user starts a fresh session (or runs `/clear`).
@@ -138,7 +142,8 @@ From Implementation Done, the user chooses more scopes, or releasing the milesto
 | `git branch -d` refuses: not fully merged | Prevented by unsetting the upstream first. If it still refuses, stop and report it with the command; never `-D` |
 | Scope branch exists on the remote | `git push origin --delete <scope-branch>`. The invocation is the approval |
 | The remote delete push fails | Do not stop. Report that the remote branch remains, with the command to delete it later, and continue |
-| Asked to push the milestone branch | Stop. Pushing needs explicit approval in the session |
+| The milestone branch push fails | Do not stop. Report that the milestone branch is unpushed, with the command to push it later, and continue |
+| The milestone branch push is rejected (remote moved) | Do not force. Report it as unpushed and continue; the user directs the fix |
 | Asked to merge to `main` | Stop. The scope branch merges into the milestone branch only |
 
 ## Template
@@ -154,4 +159,5 @@ git branch --unset-upstream <scope-branch>
 git branch -d <scope-branch>
 git ls-remote --heads origin <scope-branch>
 git push origin --delete <scope-branch>   # the invocation is the approval
+git push origin <milestone-branch>        # the invocation is the approval
 ```
