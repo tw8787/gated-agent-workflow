@@ -1,7 +1,7 @@
 ---
 name: implement-cards
 model: sonnet
-description: "Runs the kanban implementation loop — one fresh Sonnet session per card, TDD, tests green, lint and format clean, Documentation updated, each card committed on the scope branch. Checks the preconditions, launches the loop script in the background (the user runs keep-awake), waits for it to exit, then hands off to User Review or reports the failed card; unblocks a failed card once the user gives a fix direction. Use when the user says implement the cards, or invokes /implement-cards, after the kanban is created. Not for writing a PRD, creating kanban, reviewing feedback, or verifying Documentation."
+description: "Runs the kanban implementation loop — one fresh Sonnet session per card, TDD, tests green, lint and format clean, Documentation updated, each card committed on the scope branch. Checks the preconditions, launches the loop script in the background (the user runs keep-awake), waits for it to exit, then hands off to User Review or reports the failed card; relaunches an interrupted card run (usage limit, or no report) up to 2 times on its own, and otherwise unblocks a failed card once the user gives a fix direction. Use when the user says implement the cards, or invokes /implement-cards, after the kanban is created. Not for writing a PRD, creating kanban, reviewing feedback, or verifying Documentation."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -26,7 +26,7 @@ This skill launches the loop script in the background and waits for it to exit. 
 
 ## Objective
 
-Get every card in `current/kanban.md` implemented, one at a time, in Build order, by the loop script: failing test first, minimal code, refactor, all tests green, lint and format clean, Documentation updated, each card committed on the scope branch. Check the preconditions, launch the loop in the background, and wait for it to exit. Then, if all cards are done, hand off to User Review; if a card failed, report it and wait for the user. When a card failed, show its handoff note, get the user's fix direction, unblock the card, and launch the loop again. Nothing else.
+Get every card in `current/kanban.md` implemented, one at a time, in Build order, by the loop script: failing test first, minimal code, refactor, all tests green, lint and format clean, Documentation updated, each card committed on the scope branch. Check the preconditions, launch the loop in the background, and wait for it to exit. Then, if all cards are done, hand off to User Review. If a card run was interrupted rather than failed (step 3a), relaunch the loop on your own, up to 2 times. If a card failed, report it and wait for the user. When a card failed, show its handoff note, get the user's fix direction, unblock the card, and launch the loop again. Nothing else.
 
 ## Context
 
@@ -74,11 +74,34 @@ Then pick the behavior from the kanban, in this order. The first match wins:
 | Kanban | Meaning | Go to |
 |---|---|---|
 | Every card is Done | The loop finished | Step 5 |
-| A card is Blocked | The loop stopped for user intervention | Step 3 |
+| A card is Blocked | The loop stopped: an interrupted run or a failed card | Step 3a, then Step 3 if it is not an automatic retry |
 | A card is In progress | A card run was interrupted: its loop died (the lock check above found no live loop) | Step 3 |
 | An unblocked To do card exists | A first pass, or a feedback pass for the cards user-review returned to To do | Step 4 |
 
 A failed card is handled whatever Last completed is (`Kanban` or `User Review`). None of these paths changes the state, except the hand-off in step 5. Current node stays `Implement Cards` and Last completed stays as it is while the loop runs, fails, and is retried.
+
+### 3a. Retry an interrupted card run automatically
+
+A card run can stop because the Claude usage limit ran out, not because the card failed. The run either says so, or it is cut off mid-work and ends without a marker and without a handoff note. Such a run is **interrupted**. Its card did not fail, and retrying it as is will most likely succeed: this session needs usage to process the loop's exit, so by the time it does, the limit has often reset. An interrupted run is therefore relaunched without asking the user, up to 2 automatic retries per failed card.
+
+The Blocked card's run was interrupted when either of these is true:
+
+- **Usage limit reported.** The card's Status line reads `usage limit, retry as is`. The loop script writes this when the run's output matches a usage-limit message.
+- **No report.** The handoff note is the loop script's minimal note: its Status line reads `run ended without a handoff note`. The run printed no marker and wrote no note of its own. This most likely means it was cut off mid-work.
+
+A run that printed `NEEDS_INTERVENTION` and wrote its own handoff note was **not** interrupted. Its card failed. Go to step 3. A card In progress with no live loop (a loop that died with its session) is not an automatic retry either. Go to step 3.
+
+The automatic retry count is read from disk: it is the number of `## Automatic retry` headings in `current/handoff-note.md`. The loop script deletes the note when the card succeeds, so the count starts again at 0 for each new failure.
+
+- **Fewer than 2 automatic retries recorded:** retry without asking the user.
+  1. Run `git status --short` to list the files the interrupted run left uncommitted.
+  2. Append a section to `current/handoff-note.md` from the automatic-retry template below. Number it with the next retry number. Name the cause (usage limit, or no report) and list the uncommitted files, or `none`.
+  3. Set the card's Status line in `current/kanban.md` to `To do`. Change nothing else in the kanban.
+  4. Go to step 4. Skip the keep-awake prompt if the user already confirmed it in this session. Otherwise ask as usual.
+  5. Report the automatic retry in the shape given in Output.
+- **2 automatic retries already recorded:** stop retrying. Go to step 3. Tell the user that the card run was interrupted 3 times in a row, and that the limit may not have reset. Their fix direction can still be "retry as is".
+
+Never retry automatically after a card run that failed on its own terms. Never retry beyond 2 automatic retries. Never edit, revert, or discard the uncommitted files: the next card run decides what to keep.
 
 ### 3. Unblock the failed card
 
@@ -109,7 +132,7 @@ The failed card is the one card that is Blocked (failure-blocked) or In progress
 
 Never run the script in the foreground. Do not poll the script's output while it runs; the exit notification wakes the session. Do not run cards by hand. Do not start a second loop while one is running.
 
-When the exit notification arrives, read the exit code and the script's last lines, re-read `current/kanban.md`, and apply step 2's table again: every card Done goes to step 5; a Blocked card goes to step 3 (show the note, ask for the fix direction). Exit 0 with cards not all Done, or exit 1 with no Blocked card, is an inconsistency: report the exit code, the script's last lines, and the card statuses, and stop.
+When the exit notification arrives, read the exit code and the script's last lines, re-read `current/kanban.md`, and apply step 2's table again: every card Done goes to step 5; a Blocked card goes to step 3a, which relaunches an interrupted run on its own and sends anything else to step 3 (show the note, ask for the fix direction). Exit 0 with cards not all Done, or exit 1 with no Blocked card, is an inconsistency: report the exit code, the script's last lines, and the card statuses, and stop.
 
 If the session closed before the loop exited, the loop most likely died with it, but its card run may not have: killing a loop does not kill its `claude -p` child, which keeps working and committing. On the next invocation, step 2's lock check finds a stale lock, and the kanban shows the card In progress, which step 3 handles. If the launch refuses because a card run is still running, report it and wait; do not retry until it has finished.
 
@@ -132,6 +155,8 @@ Each card is implemented by one fresh headless run (Sonnet). The run reads this 
 The card is named in the run's prompt (card ID, PRD section, Acceptance, Tests, Documentation to update, Code files). Read `current/kanban.md` and confirm the card is To do and unblocked (its Depends on cards are Done). If the card is Blocked, Done, or its dependencies are not Done, stop and print NEEDS_INTERVENTION with the reason — do not implement it.
 
 If a handoff note names this card (`current/handoff-note.md`), read it first. It says what a previous run tried and why it failed, and the user's fix direction. Follow the fix direction. Do not redo what it says was already tried.
+
+If the note has an `## Automatic retry` section, an earlier run of this card was interrupted (usage limit, or cut off with no report), not failed. It may have left uncommitted work, which the section lists. Do not assume a clean working tree. Read each listed file and its `git diff`. Keep what is correct and matches the card, and finish or rewrite the rest. Never discard it with `git checkout`, `git restore`, `git reset`, or `git stash`. TDD still holds for the leftover code. If a new test passes because the interrupted run already wrote the code, prove the test can fail the same way as for a `(no-change)` criterion: break that code on purpose, see the test fail, remove the break, and see it pass. Note this in the commit body. A test green before any code exists for it is still a stop.
 
 If the card has a Feedback note in the kanban (added by user-review), read it. It says what the user's review changed.
 
@@ -382,6 +407,7 @@ These are the project's testing conventions, inlined here so a fresh card run ca
 - One fresh Sonnet session per card. Context clears between cards. The loop script runs the sessions; the user does not start a fresh session per card manually.
 - This skill launches the loop script in the background (`run_in_background`) and never in the foreground — a foreground Bash call is killed after at most 10 minutes. The user runs only keep-awake. The session stays open until the loop exits; the exit notification is the hand-back.
 - A failed card unblocks only when the user gives a fix direction. This skill then records it in the handoff note and sets the card to To do; the loop never picks a Blocked card.
+- The one exception is an interrupted card run (step 3a): one stopped by the usage limit, or one that ended with no marker and no handoff note of its own. This skill relaunches it without asking, at most 2 automatic retries per failure, counted by the `## Automatic retry` sections in the handoff note. Then it falls back to asking the user. It never retries a card run that failed on its own terms.
 - TDD is a hard rule. No test, no commit — except the test-setup commit itself, which is already done, and a behavior-preserving `refactor (no behavior change)` card, which proves green before and after instead.
 - At most 3 fix attempts per card run. After the 3rd failed attempt, stop, write the handoff note, mark the card Blocked, print NEEDS_INTERVENTION, and wait for the user.
 - A failure is reported with its reason. A handoff note that only says the card failed is not a handoff note.
@@ -414,6 +440,16 @@ State: User Review, last completed Implement Cards
 Next: stop keep-awake (Ctrl+C); the user starts a fresh session (or runs `/clear`).
 ```
 
+When step 3a relaunches the loop for an interrupted card run, report exactly this:
+
+```
+Card: <card-id> — interrupted (<usage limit | no report>), not failed
+Automatic retry: <n> of 2
+Uncommitted files left by the run: <list | none>
+Loop: running in the background
+Next: keep this session open; I report when the loop exits.
+```
+
 When the loop stopped for user intervention, report instead: the loop's exit code, the card, the handoff note's contents (what failed and why, what was tried, what is needed), and ask for the fix direction (step 3). Report only. The report itself does no work.
 
 If the skill stopped at the guard, report instead: what the current state is, which check failed, and what to invoke instead.
@@ -429,7 +465,11 @@ If the skill stopped at the guard, report instead: what the current state is, wh
 | `current/prd.md` missing | Stop, tell the user to run the Planning Session first |
 | `scripts/run-agentic-loop.ps1` missing | Stop, tell the user the loop script is missing from `scripts/` |
 | Loop exits, all cards Done | Verify no handoff note and no uncommitted changes, then update-state to User Review |
-| Loop exits, a card Blocked | Report the exit code, show the handoff note, ask for the fix direction |
+| Loop exits, a card Blocked by the usage limit (`usage limit, retry as is`) | Interrupted run. With fewer than 2 automatic retries recorded, record one, set the card To do, and relaunch without asking (step 3a) |
+| Loop exits, a card Blocked with the script's minimal note (`run ended without a handoff note`) | Interrupted run, most likely cut off by the usage limit. Same as above (step 3a) |
+| Interrupted run, 2 automatic retries already recorded | Stop retrying. Show the note, say the run was interrupted 3 times, and ask for the fix direction (step 3) |
+| Loop exits, a card Blocked by its own NEEDS_INTERVENTION and handoff note | A real failure. Report the exit code, show the handoff note, ask for the fix direction |
+| Card run starts with uncommitted work from an interrupted run | Review and keep or finish it. Never discard it. Prove red by a deliberate break where the code already exists |
 | Loop exit code and kanban disagree | Report the exit code, the script's last lines, and the card statuses, and stop |
 | Invoked, all cards already Done (the loop finished in a session that closed) | Same as loop exits, all cards Done |
 | Invoked, a card Blocked | Show the handoff note, ask for the fix direction |
@@ -503,6 +543,24 @@ Not just "the card failed".]
 ## Fix direction from the user
 
 [Added by implement-cards when the user gives the fix direction to unblock this card. The direction, in the user's words.]
+```
+
+## Template — automatic retry section (appended to current/handoff-note.md)
+
+implement-cards appends one section per automatic retry (step 3a). It never edits the sections above it.
+
+```markdown
+## Automatic retry <n> of 2
+
+Cause: <usage limit | no report — the run ended with no marker and no handoff note>
+The card did not fail. implement-cards relaunched the loop without a fix direction.
+
+Uncommitted files left by the interrupted run:
+
+- <path> — <M | A | ?? from git status --short>
+- <or: none>
+
+For the next run: review these files before continuing. Keep what is correct, finish or rewrite the rest, never discard them, and prove red with a deliberate break where the code already exists.
 ```
 
 ## Template — card-run prompt (built by the loop script)
