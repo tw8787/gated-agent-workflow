@@ -158,7 +158,7 @@ If a handoff note names this card (`current/handoff-note.md`), read it first. It
 
 If the note has an `## Automatic retry` section, an earlier run of this card was interrupted (usage limit, or cut off with no report), not failed. It may have left uncommitted work, which the section lists. Do not assume a clean working tree. Read each listed file and its `git diff`. Keep what is correct and matches the card, and finish or rewrite the rest. Never discard it with `git checkout`, `git restore`, `git reset`, or `git stash`. TDD still holds for the leftover code. If a new test passes because the interrupted run already wrote the code, prove the test can fail the same way as for a `(no-change)` criterion: break that code on purpose, see the test fail, remove the break, and see it pass. Note this in the commit body. A test green before any code exists for it is still a stop.
 
-If the card has a Feedback note in the kanban (added by user-review), read it. It says what the user's review changed.
+If the card has `- Feedback` lines in the kanban (added by user-review), this is a feedback pass, and the Feedback items are the work. The prompt lists them under "Feedback for this round". The card's Acceptance was already met in an earlier round, so a green suite and a met Acceptance do not mean the card is done. The card is done only when each Feedback item is applied, or is marked `kanban only` (that item needs no code, test, or Documentation change). An item applied in an earlier round (the code already matches it) needs no change; check the code before deciding that, and say so in the commit body of the round's other work.
 
 Mark the card In progress in `current/kanban.md`. Only one card is In progress at a time (WIP limit 1). If another card is In progress, stop and print NEEDS_INTERVENTION.
 
@@ -223,7 +223,9 @@ Then dispatch the `commit` skill for the card's work, in typed commits (`<type>(
 
 If a commit fails (including a hook blocking it), stop: write the handoff note (step 8), mark the card Blocked (failure-blocked) in the kanban, and print NEEDS_INTERVENTION. Never retry a failed commit. Never use `--no-verify`.
 
-Then mark the card Done in `current/kanban.md`. Then print exactly one marker, on its own line: `CARD_DONE <card-id>`. Then stop. The loop script starts the next card, and deletes `current/handoff-note.md` if it names this card.
+Then mark the card Done in `current/kanban.md`. Then print exactly one marker, on its own line: `CARD_DONE <card-id>`. Then stop.
+
+Print `CARD_DONE` only after this run made at least one commit (`git log` shows a commit made after the run started). A run with no commit did not do the card. If every Feedback item this round is `kanban only`, or was already applied in an earlier round, there is nothing to commit: do not print `CARD_DONE`. Write the handoff note (step 8) saying which items they are and why none needs a change, mark the card Blocked, and print `NEEDS_INTERVENTION`, so the user decides whether the card belongs in this round. The loop also stops a run that prints `CARD_DONE` without a commit, and marks that card Blocked. The loop script starts the next card, and deletes `current/handoff-note.md` if it names this card.
 
 ### 8. Failure — handoff note, Blocked, wait
 
@@ -483,6 +485,9 @@ If the skill stopped at the guard, report instead: what the current state is, wh
 | Asked to run the loop in the foreground | Do not. A foreground call is killed after 10 minutes — background only |
 | Keep-awake not confirmed | Wait for the user to confirm it is running, or that they do not need it |
 | Card run prints no marker, or exits non-zero | The loop stops, user intervention — the run ended without reporting |
+| Card run prints `CARD_DONE` with no new commit | The loop writes a handoff note (`reported done with no commit`), marks the card Blocked, and stops. Not an automatic retry: show the note and ask for the fix direction (step 3) |
+| Feedback pass: Acceptance already met, suite green | Not done. The Feedback items are the work; the card is done when each is applied or `kanban only` |
+| Every Feedback item this round is `kanban only` or already applied | No commit, so no `CARD_DONE`: handoff note, Blocked, `NEEDS_INTERVENTION` |
 | 3rd fix attempt fails | Handoff note, card Blocked, NEEDS_INTERVENTION, wait for the user |
 | Commit fails (including a hook blocking it) | Handoff note, card Blocked, NEEDS_INTERVENTION, never retry, never `--no-verify` |
 | All of the card's changes are `refactor (no behavior change)` items | No red step: full suite green before and after the change |
@@ -577,10 +582,15 @@ Tests: <test names>
 Documentation to update: <docs/documentation/[system].md, or new file>
 Code files: <expected files>
 
+[Only when the card has - Feedback lines:]
+Feedback for this round (this is the work; the Acceptance above is already met):
+- Feedback (<n>): <item>
+- Feedback (<n>): <item>
+
 [Handoff note for this card, if current/handoff-note.md names it — paste the note.]
 
 Work the card. When it is done, print exactly one marker on its own line: CARD_DONE <card-id>.
 If it fails, write the handoff note, mark the card Blocked in the kanban, and print exactly one marker on its own line: NEEDS_INTERVENTION.
 ```
 
-The script fills the placeholders from `current/kanban.md` and `current/prd.md`. The prompt loads only this card's PRD section, never the whole PRD.
+The script fills the placeholders from `current/kanban.md` and `current/prd.md`. The prompt loads only this card's PRD section, never the whole PRD. The Feedback block copies every `- Feedback` line of the card, as written; the script leaves the block out when the card has none.

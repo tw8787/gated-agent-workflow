@@ -186,6 +186,20 @@ function Get-AcceptanceText {
     return ($collected -join "`n")
 }
 
+function Get-FeedbackText {
+    # Reads a card's "- Feedback (n): <item>" lines, added by user-review on a
+    # feedback pass, one per line, as written. Returns "" when the card has
+    # none. On a feedback pass these items are the card's work: the
+    # Acceptance was already met in an earlier round, so without them the
+    # prompt describes a finished card.
+    param([string]$Body)
+    $collected = @()
+    foreach ($line in ($Body -split "\r?\n")) {
+        if ($line -match '^- Feedback\b') { $collected += $line.Trim() }
+    }
+    return ($collected -join "`n")
+}
+
 function Get-KanbanCards {
     # Parses current/kanban.md into one object per card, in file (Build) order.
     # Card format: "### card-nn-slug: Goal" followed by "- Field: value" bullets.
@@ -198,6 +212,7 @@ function Get-KanbanCards {
             Id = $m.Groups[1].Value
             Goal = $m.Groups[2].Value.Trim()
             Acceptance = ""
+            Feedback = ""
             PrdSection = ""
             Tests = ""
             Docs = ""
@@ -206,6 +221,7 @@ function Get-KanbanCards {
             CodeFiles = ""
         }
         $card.Acceptance = Get-AcceptanceText -Body $body
+        $card.Feedback = Get-FeedbackText -Body $body
         if ($body -match '(?m)^- PRD section: (.+)$') { $card.PrdSection = $Matches[1].Trim() }
         if ($body -match '(?m)^- Tests: (.+)$') { $card.Tests = $Matches[1].Trim() }
         if ($body -match '(?m)^- Documentation to update: (.+)$') { $card.Docs = $Matches[1].Trim() }
@@ -324,6 +340,43 @@ function Write-MinimalHandoffNote {
         "Direction on how to proceed with this card.`n`n" +
         "## Next step`n`n" +
         "Decide the fix direction, then re-run the loop for this card.`n`n" +
+        "## Run output (last 40 lines)`n`n" +
+        "```````n$tail`n```````n"
+    Write-Utf8File -Path $HandoffFile -Text $note
+}
+
+function Write-NoCommitHandoffNote {
+    # The run printed CARD_DONE but made no commit. Most often a feedback pass
+    # where the run judged the card finished from its Acceptance and skipped
+    # the Feedback items. Its Status line differs from the interrupted-run
+    # notes, so implement-cards treats it as a failure, not an automatic retry.
+    param([pscustomobject]$Card, [string]$Output)
+    $tail = ($Output -split "`n" | Select-Object -Last 40) -join "`n"
+    $feedback = "None on the card."
+    if ($Card.Feedback -ne "") { $feedback = $Card.Feedback }
+    $note = "# Handoff note - $($Card.Id)`n`n" +
+        "Card: $($Card.Id) - $($Card.Goal)`n" +
+        "Status: Blocked (failure-blocked) - reported done with no commit`n" +
+        "PRD section: $($Card.PrdSection)`n`n" +
+        "## What failed, and why`n`n" +
+        "The card run printed CARD_DONE $($Card.Id) and marked the card Done, but git log shows no new commit. " +
+        "A card is done only after at least one commit for the run.`n`n" +
+        "## Attempts`n`n" +
+        "1. The run reported done without committing. See the output tail below.`n`n" +
+        "## What was already tried - do not redo`n`n" +
+        "- Reporting the card done from its Acceptance alone. On a feedback pass the Acceptance is already met; the Feedback items below are the work.`n`n" +
+        "## Files changed (uncommitted)`n`n" +
+        "- Check git status: the run may have left uncommitted work.`n`n" +
+        "## Decisions made`n`n" +
+        "- None recorded.`n`n" +
+        "## Suspected cause`n`n" +
+        "The run judged the card finished without applying its Feedback items, or every item was kanban only.`n`n" +
+        "## Feedback on the card`n`n" +
+        "$feedback`n`n" +
+        "## Needed from the user`n`n" +
+        "Direction: apply the Feedback items above (name them), or confirm the card needs no work this round.`n`n" +
+        "## Next step`n`n" +
+        "Give the fix direction, then re-run the loop for this card.`n`n" +
         "## Run output (last 40 lines)`n`n" +
         "```````n$tail`n```````n"
     Write-Utf8File -Path $HandoffFile -Text $note
@@ -461,6 +514,12 @@ while ($true) {
             $handoffSection = "`nHandoff note for this card (a previous run failed on it - read it first, do not redo what it says was already tried):`n$noteText`n"
         }
     }
+    # On a feedback pass, the Feedback lines are the work. Left out on a first
+    # pass, when the card has none.
+    $feedbackSection = ""
+    if ($nextCard.Feedback -ne "") {
+        $feedbackSection = "`nFeedback for this round (this is the work; the Acceptance above is already met):`n$($nextCard.Feedback)`n"
+    }
     $prompt = @"
 Read .claude/skills/implement-cards/SKILL.md and follow its Per-card process for one card.
 
@@ -470,7 +529,7 @@ Acceptance: $($nextCard.Acceptance)
 Tests: $($nextCard.Tests)
 Documentation to update: $($nextCard.Docs)
 Code files: $($nextCard.CodeFiles)
-$handoffSection
+$feedbackSection$handoffSection
 Work the card. When it is done, print exactly one marker on its own line: CARD_DONE $($nextCard.Id).
 If it fails, write the handoff note, mark the card Blocked in the kanban, and print exactly one marker on its own line: NEEDS_INTERVENTION.
 "@
@@ -524,7 +583,14 @@ If it fails, write the handoff note, mark the card Blocked in the kanban, and pr
             Stop-WithMessage "Loop stopped: user intervention required. The run reported CARD_DONE $($nextCard.Id), but the kanban does not show it Done."
         }
         if ($headAfter -eq $headBefore) {
-            Stop-WithMessage "Loop stopped: user intervention required. The run reported CARD_DONE $($nextCard.Id), but git log shows no new commit."
+            # The run marked the card Done without committing anything: the
+            # card was not done. Block it with a note, so the kanban does not
+            # show a wrong Done and implement-cards handles it like any failure.
+            if (-not (Test-Path $HandoffFile)) {
+                Write-NoCommitHandoffNote -Card $nextCard -Output $output
+            }
+            Set-CardStatus -CardId $nextCard.Id -NewStatus "Blocked (failure-blocked) - reported done with no commit - see current/handoff-note.md"
+            Stop-WithMessage "Loop stopped: user intervention required. The run reported CARD_DONE $($nextCard.Id), but git log shows no new commit. The card is Blocked. Next: read current/handoff-note.md, decide the fix, then invoke /implement-cards in Claude Code."
         }
         Update-StateKanbanList -CardId $nextCard.Id
         if (Test-Path $HandoffFile) {
