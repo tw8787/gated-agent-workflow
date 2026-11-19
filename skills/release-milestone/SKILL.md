@@ -43,7 +43,7 @@ After the release, `main` stays at the release version. The next `-dev` version 
    - The milestone file has no Version field, or the Version is not a valid SemVer version.
    - `project.godot` carries neither the `-dev` version of the milestone's Version (for example `0.1.0-dev`) nor, on a resume past step 6, the release version itself (`0.1.0`). Report the version it carries.
    - The milestone Status is Completed, but the git log has no `docs(milestone): Mark Milestone [nn] complete` commit. The Status was set early, by hand, not by this skill.
-   - The milestone branch (or `main`, on a resume past step 5) has no cleanup merge commit, `Merge branch '<milestone-branch>-cleanup'`, or a scope branch was merged after it (`git log --merges` lists a `Merge branch 'scope-` commit newer than the cleanup merge). The milestone was not cleaned up, or changed after its cleanup: stop, and report that `/cleanup-milestone` runs first.
+   - The milestone branch (or `main`, on a resume past step 5) has no complete cleanup merge commit — subject exactly `Merge branch '<milestone-branch>-cleanup'`; a partial one, ending `(partial)`, does not count — or a scope branch was merged after it (`git log --merges` lists a `Merge branch 'scope-` commit newer than the cleanup merge). The milestone was not cleaned up, or changed after its cleanup: stop, and report that `/cleanup-milestone` runs first.
 1b. **Find where to start.** A release can stop partway — a merge conflict, a red test run, a failed push, a hook blocking a commit. Re-invoking the skill resumes it. Judge each step from git, never from memory, and start at the first step not yet done. Report which steps were found done.
 
    | Step | Done when |

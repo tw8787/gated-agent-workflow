@@ -53,7 +53,9 @@ The cleanup adds no workflow node. Current node is `Implementation Done` from st
 
 | Git and files | Step |
 |---|---|
-| The milestone branch has the cleanup merge commit (`Merge branch '<cleanup-branch>'`) | Release — dispatch `release-milestone` (a first run, or a resume after it stopped) |
+| The milestone branch (or `main`, once the release merged) has a complete cleanup merge — subject exactly `Merge branch '<cleanup-branch>'` — and no `Merge branch 'scope-` commit after it | Release — dispatch `release-milestone` (a first run, or a resume after it stopped) |
+| A complete cleanup merge exists, but a scope was merged after it | Setup — the scope invalidated the cleanup; it runs again from the start |
+| The latest cleanup merge is a partial one (subject ends `(partial)`) and no scope was merged after it | Stop. The user chose to build a missing feature in this milestone (Review step 6): add the scope first |
 | No `current/cleanup/` | Setup |
 | `code.md`, `docs.md`, `tests.md`, `sync.md` — the first not `Closed` | The next step of that pass |
 | All four `Closed` | Review |
@@ -179,7 +181,7 @@ Each finding: `refactor` or `fix`, the file and line, what is wrong, the change.
   - Proves behaviour a later scope removed.
 - `merge into <test>` — near-duplicates that read better as one test; the merged test keeps every case.
 - `rewrite` — the behaviour is right to test, but the test breaks the testing conventions (logic in the test, order dependence, a bare number where the placeholder constant belongs, an unseeded random).
-- `add` — a Behavior bullet with no test.
+- `add` — a Behavior bullet with no test. Only when the audit sees the code does what the bullet states: the new test must pass against the code as it is. If the code does not do it, the finding is not `add`: it is a `fix` (the behaviour is already decided elsewhere, so the code changes, test-first) or a Documentation correction (the bullet overstates the code), and the user picks at the approval.
 - `document` — a test that proves real behaviour the Documentation does not state: the fix adds the Behavior bullet, not a deletion.
 - Unowned test files (from the plan): each gets `delete`, or `document` with the system it belongs to.
 
@@ -188,7 +190,7 @@ For every `delete`, name the test that still covers the behaviour, or `behaviour
 **Fix:**
 
 1. Before a `delete` or `merge`, confirm the covering test exists and passes. If not, the deletion is not safe: mark `needs decision`.
-2. `add` tests prove they can fail: break the code on purpose, see red, remove the break, see green. Note it in the commit body.
+2. An `add` test must pass against the code as it is. If it fails, do not commit it and do not change the code: the code does not do what the bullet states. Mark the finding `needs decision — fix or Documentation correction` and report it; the user picks, and the answer becomes a Review fix in the code pass (a `fix`) or the docs pass (a correction). A passing `add` test proves it can fail: break the code on purpose, see red, remove the break, see green. Note it in the commit body.
 3. After each system, the test count changes by exactly what the findings say (removed, merged, added). Any other change is a stop.
 4. Commits: `test(<system>): ...`, with each removed test and its reason in the body. A `document` finding's bullet goes in a separate `docs(<system>): ...` commit, and the Tests section is updated there too.
 
@@ -210,7 +212,7 @@ Each finding says which side changes. By the shared rule, the code is the truth:
 1. A Files entry names a file that does not exist.
 2. A game `.gd` file (in `characters/`, `monsters/`, `projectiles/`, `rooms/`, `ui/`, `systems/`, `gear/`) is listed under Files in no Documentation file. A file may be listed by several.
 3. A Tests entry names a file that does not exist, or a `tests/**/test_*.gd` file is listed under Tests in no Documentation file. `tests/test_docs_sync.gd` itself is exempt.
-4. A Constants entry in the form `` `NAME` = <value> <unit>, in `<path>` `` names a constant that is not declared in that file, or whose declared value differs.
+4. A Constants entry names a constant that is not declared in its file, or whose declared value differs. The Documentation format allows two forms, and the check reads both: a list bullet, `` `NAME` = <value> <unit>, in `<path>` ``, and a table row with the name, the value (with unit), and the file in its own columns (read the columns by their header: a header containing "constant" or "name", one containing "value", one containing "file" or "where"). An entry in neither form is a failure too, naming the line, so the format cannot drift out of the check's reach.
 5. A Documentation file is not linked from `docs/system-map.md`, or a relative link in `docs/documentation/` or the System Map points to a missing file or heading.
 
 It is a test like any other: one test per check, named `test_<behavior>_<condition>`, following the testing conventions. Prove each check can fail: break one Documentation line on purpose, see that test go red, restore it. Note the breaks in the commit body. Commit `test(docs): Add the Documentation sync check`. The suite now holds every later card to these checks.
@@ -225,10 +227,13 @@ Runs in a fresh session, so it reads the result without having written it. Write
 2. **Suite and lint.** Full suite green, including `test_docs_sync.gd`; `gdformat --check` and `gdlint` clean on every `.gd` file. Compare the count to the plan's baseline and the tests pass's expected count.
 3. **Clean clone.** `git clone` the repo into the scratchpad, check out the cleanup branch, run `tools/godot/Godot_console.exe --headless --import --path <clone>` from the main checkout (`tools/godot/` is gitignored), then the full suite with `--path <clone>`. The count must match step 2; a difference means a test depends on an untracked or ignored file.
 4. **Leftovers.** Grep the game folders and `tests/` for `print(`, `TODO(scope-` for a finished scope, and unreferenced `.tres`, `.tscn`, and `.uid` files.
+4b. **Open decisions.** List every `needs decision` finding from the four findings files. The user resolves each: a cleanup change (it becomes a cleanup problem in step 6, back to its pass) or carry it forward (it goes into the milestone file at step 8).
 5. **Playtest gate.** Ask the user to play one full run on the cleanup branch against the milestone's Acceptance criteria, quoted from the milestone file, plus every system that got a `fix`. Wait for the result. This is a user gate.
 6. **Outcome.**
    - **Cleanup problems** (a failed check above, or a playtest regression or gap): with the user's approval, add each as a finding to the findings file of the pass it belongs to, set that file back to `Status: Approved` with the batch unfixed, and set every later pass's file back to `Approved` for that batch too. Delete `review.md`. Stop. The next invocations rerun those passes for that batch only, then Review again.
-   - **A missing feature**, or an acceptance criterion that fails because something was never built: not cleanup. Stop and report it. The user decides whether the milestone needs another scope (the cleanup branch is merged or abandoned first, the user's call) or the item is carried forward.
+   - **A missing feature**, or an acceptance criterion that fails because something was never built: not cleanup. Report it and ask the user to pick one of two exits:
+     - **Carry it forward.** Add it to the Out of scope list of the pass it was found in; it goes into the milestone file at step 8. Continue the review.
+     - **Build it in this milestone.** The cleanup work so far is kept: run the full suite on the cleanup branch (red is a stop), check out the milestone branch, `git merge --no-ff <cleanup-branch> -m "Merge branch '<cleanup-branch>' (partial)"`, then delete the cleanup branch and push the milestone branch as in step 10. The user's pick is the approval for this merge and these pushes. Delete `current/cleanup/`. Stop. The user adds a scope (`/add-scope`, from `Implementation Done`, on the milestone branch). When that scope closes, `/cleanup-milestone` starts again from Setup; until a scope is merged, it refuses (see the step table).
    - **Accepted:** continue.
 7. **Release confirmation.** Ask the user, as its own question, separate from the playtest: "Release Milestone [nn] as vX.Y.Z — merge the cleanup into the milestone branch, then merge into `main`, tag, and push?" The answer yes is the approval for every merge and push from here to the end of the release. Without it, stop; re-invoking resumes here. Record the answer in `review.md` and set `Status: Accepted`.
 8. **Carry forward.** Write every Out of scope item and every `needs decision` finding from the four findings files into the milestone file under `## Open items and risks`, one bullet each, with where it was found. Commit `docs(milestone): Carry cleanup findings forward`.
@@ -269,7 +274,11 @@ Next: /clear, then /cleanup-milestone   |   the approval, playtest, or release c
 | Situation | Action |
 |---|---|
 | Invoked at a node other than `Implementation Done` | Stop. Report the node and the skill it expects |
-| The cleanup merge is in git | Dispatch `release-milestone`; it resumes from git |
+| A complete cleanup merge is in git, no scope merged after it | Dispatch `release-milestone`; it resumes from git |
+| A scope was merged after the cleanup merge | Setup again: the cleanup is no longer valid |
+| A partial cleanup merge, no scope merged after it | Stop. Add the scope first |
+| An `add` test fails against the code | Do not commit it, do not change the code. `needs decision — fix or Documentation correction` |
+| A Constants entry in neither the list nor the table form | The sync check fails on that line |
 | Release confirmation not given | Stop before the merge. Re-invoking resumes at the confirmation |
 | The dispatched release stops | Report its stop. The user fixes the cause and invokes `/cleanup-milestone` again |
 | A scope branch, PRD, or kanban exists at Setup | Stop. The last scope is not closed |
@@ -285,7 +294,7 @@ Next: /clear, then /cleanup-milestone   |   the approval, playtest, or release c
 | The sync check cannot be made to fail for one of its checks | The check is wrong. Fix it before committing |
 | Clean-clone count differs | Review problem: a test depends on an untracked or ignored file |
 | Playtest finds a regression or gap | Back to that pass, that batch only |
-| Playtest finds a missing feature | Stop. Not cleanup; the user decides |
+| Playtest finds a missing feature | Not cleanup. The user picks: carry it forward, or build it (partial merge, then a new scope, then the cleanup again) |
 | The merge conflicts | Stop. Do not resolve it |
 | Asked to merge into `main` | Stop. The cleanup branch merges into the milestone branch only |
 
