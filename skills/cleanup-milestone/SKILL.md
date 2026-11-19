@@ -1,6 +1,6 @@
 ---
 name: cleanup-milestone
-description: "Cleans up a finished milestone before its release, in four passes over every system — code, then Documentation, then tests, then a sync check that code, tests, and Documentation agree — then a milestone review with a playtest, merges the cleanup branch into the milestone branch, and dispatches release-milestone. Each pass audits first, gets one approval, then fixes a batch of systems per invocation. Use when the milestone's last scope is closed (Implementation Done) and the user invokes /cleanup-milestone, and again at each cleanup node. Not for adding features, closing a scope, or releasing the milestone."
+description: "Cleans up a finished milestone before its release, in four passes over every system — code, then Documentation, then tests, then a sync check that code, tests, and Documentation agree — then a milestone review with a playtest, merges the cleanup branch into the milestone branch, and dispatches release-milestone. Each pass audits first, gets one approval, then fixes. The audits and fixes run unattended in a background loop script (scripts/run-cleanup-loop.ps1), one fresh claude -p run per step, that derives every step from disk, waits out usage limits, retries cut-off runs, and stops only at a user gate or a real failure. Use when the milestone's last scope is closed (Implementation Done) and the user invokes /cleanup-milestone. Not for adding features, closing a scope, or releasing the milestone."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -19,7 +19,9 @@ allowed-tools:
   - Bash(git ls-remote *)
   - Bash(git clone *)
   - Bash(git rm *)
+  - Bash(git pull --ff-only *)
   - Bash(git push -u origin *-cleanup)
+  - Bash(git push origin *-cleanup)
   - Bash(git push origin --delete *-cleanup)
   - Bash(git push origin milestone-*)
   - Bash(gdformat *)
@@ -28,13 +30,17 @@ allowed-tools:
   - Bash(tools/godot/Godot_console.exe *)
   - Bash(mkdir -p artifacts)
   - Bash(rm -r current/cleanup)
+  - Bash(powershell -ExecutionPolicy Bypass -File scripts/run-cleanup-loop.ps1*)
+  - Bash(powershell -NoProfile -Command Get-Process *)
 ---
 
 # cleanup-milestone
 
 ## Trigger
 
-The user invokes `/cleanup-milestone`. It takes no argument. It runs once per step: the user starts a fresh session (or runs `/clear`) between invocations. The skill reads `.state.md` and the files in `current/cleanup/` to find the step. Claude never invokes it on its own.
+The user invokes `/cleanup-milestone`. It takes no argument. Claude never invokes it on its own.
+
+One invocation runs the cleanup as far as it can go without the user: it launches the loop script in the background, stays open, and when the loop stops at a gate it asks the user right there, then relaunches. The user re-invokes only to resume after closing the session, and for Review, which runs in a fresh session. Every invocation, first or fiftieth, does the same thing: read the state from disk and act on it. There is no special first run and no special resume.
 
 ## Objective
 
@@ -45,11 +51,13 @@ Leave the milestone branch in the best code state before it merges into `main`: 
 ```
 Setup ─► Code pass ─► Docs pass ─► Tests pass ─► Sync pass ─► Review ─► release-milestone (dispatched)
 └──────────────────── Current node stays Implementation Done ────────────────────┘
-                                  │             │             │             │           │
-                                  each pass: audit (batches) ─► approval ─► fix (batches)    playtest gate
+          each pass: audit (batches) ─► approval ─► fix (batches) ─► close
+          └ loop ┘                     └ user ┘    └──── loop ────┘
 ```
 
-The cleanup adds no workflow node. Current node is `Implementation Done` from start to finish, and this skill never invokes `update-state`; the dispatched `release-milestone` moves the state to `Milestone` at its end, as it always has. The skill finds its step from git and the files in `current/cleanup/`:
+The loop runs from one approval to the next without stopping: a pass's fixes, its close, then the next pass's whole audit. The user sees: one approval per pass, the playtest, and the release confirmation. Nothing else, unless a step fails for real.
+
+The cleanup adds no workflow node. Current node is `Implementation Done` from start to finish, and this skill never invokes `update-state`; the dispatched `release-milestone` moves the state to `Milestone` at its end, as it always has. The step comes from git and the files in `current/cleanup/`:
 
 | Git and files | Step |
 |---|---|
@@ -57,7 +65,7 @@ The cleanup adds no workflow node. Current node is `Implementation Done` from st
 | A complete cleanup merge exists, but a scope was merged after it | Setup — the scope invalidated the cleanup; it runs again from the start |
 | The latest cleanup merge is a partial one (subject ends `(partial)`) and no scope was merged after it | Stop. The user chose to build a missing feature in this milestone (Review step 6): add the scope first |
 | No `current/cleanup/` | Setup |
-| `code.md`, `docs.md`, `tests.md`, `sync.md` — the first not `Closed` | The next step of that pass |
+| `current/cleanup/plan.md` exists, a pass not `Closed` | The loop (see The loop) |
 | All four `Closed` | Review |
 
 Other workflow skills stay out of the way without a new node: add-scope requires the milestone branch checked out, and the cleanup works on the cleanup branch. `release-milestone` is `user-invocable: false` and only this skill dispatches it, so no release skips the cleanup.
@@ -68,9 +76,12 @@ Why this order: the code goes first because everything else describes it. The Do
 
 - **Milestone branch:** named after the milestone file in `.state.md`.
 - **Cleanup branch:** the milestone branch name plus `-cleanup`.
+- **`scripts/run-cleanup-loop.ps1`** — the loop script, committed. Its header documents how it derives each step.
+- **`current/loop.lock`** — held by the loop while it runs (the same lock the agentic loop uses).
 - **`current/cleanup/`** — working files, gitignored, never committed, deleted at the end of Review:
   - `plan.md` — baseline, system order, batches. Written once, at Setup.
-  - `code.md`, `docs.md`, `tests.md`, `sync.md` — one findings file per pass.
+  - `code.md`, `docs.md`, `tests.md`, `sync.md` — one findings file per pass. The state of the cleanup.
+  - `handoff-note.md` — written when a step needs the user. Deleted by the loop when that step succeeds.
   - `review.md` — the Review checks, the playtest result, and `Status: Checking | Accepted`.
   - `sync-map.md` — the temporary map from each Behavior bullet to its tests and code. Its references are positional (`recall.md B3` = the 3rd Behavior bullet) and exist only in this file. Nothing in a committed file carries an ID.
 
@@ -86,19 +97,30 @@ Read, in order:
 6. `.claude/skills/implement-cards/SKILL.md`, sections **Coding conventions (inlined)** and **Testing conventions (inlined)** — the one copy of the conventions.
 7. `.claude/skills/write-documentation/SKILL.md`, **Process step 4** and **Template** — the Documentation format and its review checklist.
 
+The session that orchestrates the loop reads only 1, 2 (the findings file's Summary and statuses), and the handoff note. Steps 3–7 are for step runs and Review.
+
 ## Shared rules
 
 - **Behaviour stays as built.** The code is the truth: where Documentation or a test disagrees with the code, the Documentation or test changes. The code changes only through an approved `fix`.
 - **A `fix` is a gap, never a feature.** A gap is something already decided — in the Documentation, `docs/decisions.md`, or the milestone file — that the code does not handle: a missing guard, an unhandled edge, a signal left connected. A missing feature, a new rule, or a tuning change is not a gap: it goes to Out of scope. When unsure, it is Out of scope. A `fix` is test-first: failing test, seen red, then the code.
 - **Anything else that would change behaviour** is marked `needs decision`, skipped, and reported.
-- **The suite gates every commit:** full suite green, test count above zero, the JUnit XML as the source of truth; `gdformat --check` and `gdlint` clean on every changed file. Commands are in CLAUDE.md's How to run. Create `artifacts/` first if it is missing.
-- **At most 3 fix attempts** per finding when the suite goes red. After the 3rd, mark the finding `blocked` with what was tried, stop the invocation, and report. Never discard the uncommitted work; the user directs the fix.
+- **Lint and format** (`gdformat --check`, `gdlint`) are clean on every changed `.gd` file before every commit.
+- **Test runs — only what each change needs.** Commands are in CLAUDE.md's How to run; the JUnit XML is the source of truth; zero tests run is a failure; create `artifacts/` first if it is missing. A one-file or several-file run uses `-gtest=` with a comma-separated list of `res://` paths.
+  - **The full suite runs once per fix batch**, at its end, before the batch is ticked fixed. It is the batch's gate. It also runs at Setup (baseline) and in Review.
+  - **No full suite at the start of a fix run.** The previous step left it green (a fix batch ends green; audits change no code). Exception: a run that resumes partial work or follows a user's fix direction runs it first.
+  - **Before a commit that changes code or tests:** the test files of the system it touches (its Documentation's Tests list), not the full suite.
+  - **A commit that changes only comments, class docs, or Documentation runs no tests.** Lint and format still apply to `.gd` files.
+  - **Test-first and pin tests:** run the one new test file to see red (or, for a pin, green).
+  - **End-of-batch suite red:** find the commit that broke it (`git log` of the batch, the failing tests' systems) and fix forward with a new commit. The 3-attempt rule applies.
+- **At most 3 fix attempts** per finding when tests go red. After the 3rd, mark the finding `blocked` with what was tried, write the handoff note, and stop the run with `NEEDS_INTERVENTION`. Never discard the uncommitted work; the user directs the fix.
 - **Commits** go through the `commit` skill, `<type>(<system>): <summary>`, one logical change per commit, Documentation separate from code, only on the cleanup branch. Never `--no-verify`.
 - Write files with the Write and Edit tools, never shell redirection. Delete tracked files with `git rm`.
-- Every finding's status is written to its findings file as soon as it changes. The file is the memory between invocations.
+- Every finding's status is written to its findings file as soon as it changes. A batch is ticked audited only after its findings are written, and ticked fixed only after its last commit and the green suite. The findings file is the memory between runs: a run that is cut off leaves the batch unticked, so the same step runs again and finds where it stopped.
 - Never invent names, systems, or rules. Never load `docs/brainstorm.md`.
 
 ## Setup
+
+In the session, not the loop.
 
 1. **Guard.** Stop and report if any is true: Current node is not `Implementation Done`; a scope branch exists locally or on the remote; `current/prd.md` or `current/kanban.md` exists; the branch is not the milestone branch; `git status` shows uncommitted changes or a merge in progress.
 2. **Baseline.** Run the full suite, then `gdformat --check` and `gdlint` on every `.gd` file in the game folders and `tests/`. Red, zero tests, or a finding is a stop: the cleanup does not start dirty. Record the count and `git rev-parse --short HEAD`.
@@ -107,31 +129,75 @@ Read, in order:
    - **System order:** from the System Map, each system after every system it depends on, so a shared system is settled before its callers.
    - **Batches:** consecutive systems, grouped until the batch reaches about 1,500 lines of code plus tests (`wc -l` on the files each Documentation file lists). A system bigger than that is a batch on its own. Every pass uses the same batches.
    - **Unowned files:** game `.gd` files and `tests/**/test_*.gd` files that no Documentation file lists. Each becomes a finding in the pass it belongs to.
-5. Stop. Report.
+5. Report the plan, then go on to The loop in the same session.
+
+## The loop
+
+The session orchestrates; the script does the work. Every invocation that reaches this section runs these steps, whatever happened before — a first launch, a relaunch after a gate, a resume after a crash, a closed session, or a usage limit are all the same case.
+
+1. **Guard.** Current node is `Implementation Done`; the cleanup branch is checked out; `current/cleanup/plan.md` exists. A dirty tree is **not** a stop: it is partial work from an interrupted step, and the step's next run finishes it.
+2. **Lock.** If `current/loop.lock` names a running PowerShell process (`powershell -NoProfile -Command Get-Process -Id <pid>`), a loop is already running: report its PID and start time and stop. Do not touch anything. A lock whose process is gone is not a stop: the script clears it.
+3. **Sync.** `git pull --ff-only origin <cleanup-branch>`. If it cannot fast-forward, stop and report: the local and remote branches have diverged.
+4. **Look.** Run `powershell -ExecutionPolicy Bypass -File scripts/run-cleanup-loop.ps1 -DryRun` (prints the next step, changes nothing). Then act on it:
+   - **A handoff note exists** (`current/cleanup/handoff-note.md`): show it — what failed, what was tried, what is needed — and ask the user for a fix direction. Append it under `## Fix direction from the user`. If the note marked a finding `blocked`, set that finding back to `open`. Then launch. The loop pastes the note into the step's next run.
+   - **`<pass>-gate`:** the approval gate (see How every pass runs). On approval, launch.
+   - **`review`:** if this session launched or watched a loop, tell the user to `/clear` and invoke `/cleanup-milestone` again: Review reads the result in a fresh session. Otherwise run Review.
+   - **Anything else:** launch.
+5. **Launch.** Once per session, print the keep-awake command for the user's own terminal and wait for them to confirm it is running (or not needed):
+
+   ```
+   powershell -ExecutionPolicy Bypass -File scripts/keep-awake.ps1
+   ```
+
+   Then launch the loop with the Bash tool's background option (`run_in_background: true`), from the repo root, never in the foreground (a foreground call is killed after at most 10 minutes):
+
+   ```
+   powershell -ExecutionPolicy Bypass -File scripts/run-cleanup-loop.ps1
+   ```
+
+   Tell the user the loop is running, that this session must stay open, and what it will stop for. End the turn. Do not poll its output: the exit notification wakes the session.
+6. **On exit**, read the last line, `LOOP_RESULT: …`, and go back to step 4 (`approval <pass>` lands on the gate, `review` on Review, `intervention` on the handoff note). Exit with no `LOOP_RESULT` line (the script was killed) is the same as any other case: step 1.
+
+What the script handles on its own, without the session: usage limits (it waits until the limit resets, then runs the step again), runs cut off with no report (it runs the step again, up to 2 times in a row), a stale lock, a step run left alive by a dead loop (it waits for it), closing a pass, and pushing the cleanup branch after each fix step. The script's header documents each rule.
+
+If the session closes while the loop runs, the loop dies with it, but its current step run may not. On the next invocation the script waits for that run, clears the stale lock, and derives the step from disk like any other time.
+
+## A step run
+
+Each step is one fresh `claude -p` process (audits on Opus, fixes on Sonnet) that the script starts with the step's ID and instruction. A step run:
+
+1. Reads this skill: Context, Shared rules, How every pass runs, and the section of its pass. Nothing about the loop or the gates.
+2. Checks: Current node `Implementation Done`, the cleanup branch, `plan.md` present. If the tree has uncommitted changes, they are partial work from an interrupted run of this step: reads `git status` and `git diff`, re-verifies every finding of the batch against the code and `git log`, and finishes or redoes the work. Changes that do not belong to this step are a stop.
+3. If a handoff note names the step, reads it first and follows the user's fix direction.
+4. Does exactly its one step, writing every status to the findings file as it changes.
+5. Prints one marker on its own line: `CLEANUP_STEP_DONE <step-id>` when the step is written to disk and the tree is clean, or `NEEDS_INTERVENTION` after writing `current/cleanup/handoff-note.md` from the template.
+
+A step run never asks the user anything, never pushes, never merges, never runs the loop script, and never invokes `update-state`.
 
 ## How every pass runs
 
-Each pass runs the same cycle. Pick the step from the pass's findings file:
+Each pass runs the same cycle. The script picks the step from the pass's findings file:
 
-| Findings file | Step |
-|---|---|
-| Missing, or `Status: Auditing` with batches not yet audited | **Audit** the next batch |
-| `Status: Auditing`, every batch audited | **Wrap the audit** and present it |
-| `Status: Draft` | **Approval gate** (resume) |
-| `Status: Approved`, a batch not yet fixed | **Fix** the next batch |
-| `Status: Approved`, every batch fixed | **Close the pass** |
+| Findings file | Step | Who |
+|---|---|---|
+| Missing, or `Status: Auditing` with batches not yet audited | **Audit** the next batch (`<pass>-audit-<k>`) | step run, Opus |
+| Docs pass only: every batch audited, `cross-document audited` not ticked | **Cross-document audit** (`docs-crossdoc`) | step run, Opus |
+| `Status: Auditing`, everything audited | **Wrap the audit** (`<pass>-wrap`) | step run, Opus |
+| `Status: Draft` | **Approval gate** | the session, with the user |
+| `Status: Approved`, a batch not yet fixed | **Fix** the next batch (`<pass>-fix-<k>`) | step run, Sonnet |
+| Sync pass only: every batch fixed, `docs sync check added` not ticked | **Permanent check** (`sync-synccheck`) | step run, Sonnet |
+| `Status: Approved`, everything fixed | **Close the pass** | the script |
+| `Status: Closed` | the next pass | |
 
-**Guard, every invocation:** Current node is `Implementation Done`; the cleanup branch is checked out; `current/cleanup/plan.md` exists; `git status` is clean and no merge is in progress. Otherwise stop and report.
+**Audit a batch — read-only.** Read the batch's files and write the batch's findings into the pass's file. If the file does not exist, create it from the template first, with `Status: Auditing` and one batch line per batch in `plan.md` (plus the pass's extra line: `cross-document audited` for docs, `docs sync check added` for sync). Findings use IDs for this file only (`C12`, `D4`, `T31`). Tick the batch audited. Audit two batches in one run when they are both under half the size budget. No commit.
 
-**Audit a batch — read-only.** Read the batch's files and write the batch's findings into the pass's file. Findings use IDs for this file only (`C12`, `D4`, `T31`). Mark the batch audited. Audit batches can be larger than fix batches: audit two batches per invocation when they are both under half the size budget. Stop after writing.
+**Wrap the audit.** Re-read only the findings file, not the code. Merge duplicates, move anything that is not cleanup to Out of scope, and write the Summary. Set `Status: Draft`. Do not ask for approval: the session presents it.
 
-**Wrap the audit.** Re-read only the findings file, not the code. Merge duplicates, move anything that is not cleanup to Out of scope, and write the Summary. Set `Status: Draft`. Present it: the Summary, then the findings per batch. Then the gate.
+**Approval gate.** In the session. Present the Summary, then the findings per batch. The user approves, strikes, or relabels findings. Edit the file to match (struck findings stay, marked `struck`). On approval set `Status: Approved` and launch the loop. Without approval, stop; re-invoking resumes here. This is one of the cleanup's user gates.
 
-**Approval gate.** The user approves, strikes, or relabels findings. Edit the file to match (struck findings stay, marked `struck`). On approval set `Status: Approved`. Without approval, stop; re-invoking resumes here. This is one of the cleanup's user gates.
+**Fix a batch.** Re-read the batch fresh. Re-verify each approved finding still applies — an earlier batch may have fixed it or moved it — and mark the stale ones `obsolete`. Apply the rest per the pass's rules below, committing per system, with the test runs the Shared rules give. At the end: lint and format, then the full suite. Tick the batch fixed with the test count.
 
-**Fix a batch.** Run the full suite first (it must be green). Re-read the batch fresh. Re-verify each approved finding still applies — an earlier batch may have fixed it or moved it — and mark the stale ones `obsolete`. Apply the rest per the pass's rules below, committing per system. Run lint, format, and the full suite at the end. Mark the batch fixed with the test count. Stop and report.
-
-**Close the pass.** Every finding is `done`, `struck`, `obsolete`, or `needs decision`. A `blocked` finding is a stop. Set the file to `Status: Closed`. The next invocation starts the next pass. Stop and report.
+**Close the pass.** Done by the script: every finding is `done`, `struck`, `obsolete`, or `needs decision`, and the file is set to `Status: Closed`. A `blocked` or `open` finding is a stop.
 
 ## Code pass — code.md
 
@@ -148,7 +214,7 @@ Each finding: `refactor` or `fix`, the file and line, what is wrong, the change.
 
 **Fix:**
 
-- **Pin before you refactor.** If the code a `refactor` changes has no test that calls it, write a test that pins its current behaviour first, and see it pass. The tests pass decides later whether it stays.
+- **Pin before you refactor.** If the code a `refactor` changes has no test that calls it, write a test that pins its current behaviour first, and see it pass. The tests pass decides later whether it stays. A comment-only refactor needs no pin and no test run.
 - `refactor` findings first, then `fix` findings (test-first). A change to a public method or signal lists every use first and changes them all in the same commit.
 - Commits: `refactor(<system>): ...`; for each fix, `test(<system>): ...` then `fix(<system>): ...`.
 - Do not touch Documentation in this pass, except the Files list when a file is renamed, moved, or deleted — the Documentation must not point at nothing. Everything else waits for the docs pass.
@@ -162,14 +228,14 @@ Each finding: `refactor` or `fix`, the file and line, what is wrong, the change.
 - A system with code but no file; an unowned code file (from the plan); a file over 150 lines.
 - Broken relative links.
 
-**Then, after the last batch, one cross-document audit** reading only the Documentation files, `docs/system-map.md`, and `docs/decisions.md`:
+**Then, after the last batch, one cross-document audit** (its own step run) reading only the Documentation files, `docs/system-map.md`, and `docs/decisions.md`, written under `## Cross-document`:
 
 - The same fact stated differently in two files, or a fact in two places that belongs in one (link, do not duplicate).
 - The same concept named two ways.
 - A Dependencies entry that does not match the other system's file.
 - The System Map: every file linked, Relationships matching the Dependencies sections.
 
-**Fix:** edit Documentation only, never code or tests. A finding that turns out to need a code change is marked `needs decision`. Commit per system, `docs(<system>): ...`; the System Map rebuild as `docs(system-map): ...`.
+**Fix:** edit Documentation only, never code or tests. A finding that turns out to need a code change is marked `needs decision`. Commit per system, `docs(<system>): ...`; the System Map rebuild as `docs(system-map): ...`. Documentation-only commits run no tests; the end-of-batch full suite still runs (it holds `tests/test_docs_sync.gd` once that exists).
 
 ## Tests pass — tests.md
 
@@ -189,9 +255,9 @@ For every `delete`, name the test that still covers the behaviour, or `behaviour
 
 **Fix:**
 
-1. Before a `delete` or `merge`, confirm the covering test exists and passes. If not, the deletion is not safe: mark `needs decision`.
-2. An `add` test must pass against the code as it is. If it fails, do not commit it and do not change the code: the code does not do what the bullet states. Mark the finding `needs decision — fix or Documentation correction` and report it; the user picks, and the answer becomes a Review fix in the code pass (a `fix`) or the docs pass (a correction). A passing `add` test proves it can fail: break the code on purpose, see red, remove the break, see green. Note it in the commit body.
-3. After each system, the test count changes by exactly what the findings say (removed, merged, added). Any other change is a stop.
+1. Before a `delete` or `merge`, confirm the covering test exists and passes (run its file). If not, the deletion is not safe: mark `needs decision`.
+2. An `add` test must pass against the code as it is. If it fails, do not commit it and do not change the code: the code does not do what the bullet states. Mark the finding `needs decision — fix or Documentation correction`; the user picks at Review, and the answer becomes a Review fix in the code pass (a `fix`) or the docs pass (a correction). A passing `add` test proves it can fail: break the code on purpose, see red, remove the break, see green. Note it in the commit body.
+3. After each system, the system's test files are run and the count changes by exactly what the findings say (removed, merged, added). Any other change is a stop. The end-of-batch full suite confirms the total.
 4. Commits: `test(<system>): ...`, with each removed test and its reason in the body. A `document` finding's bullet goes in a separate `docs(<system>): ...` commit, and the Tests section is updated there too.
 
 ## Sync pass — sync.md
@@ -207,7 +273,7 @@ Each finding says which side changes. By the shared rule, the code is the truth:
 
 **Fix:** as the earlier passes do for that side. Commits per system.
 
-**Close the pass — the permanent check.** Before closing the pass, add `tests/test_docs_sync.gd`, which checks the parts of the sync that need no IDs. It reads the files with `FileAccess` and `DirAccess` and fails, naming the Documentation file and line, when:
+**The permanent check** (`sync-synccheck`, after every batch is fixed). Add `tests/test_docs_sync.gd`, which checks the parts of the sync that need no IDs. It reads the files with `FileAccess` and `DirAccess` and fails, naming the Documentation file and line, when:
 
 1. A Files entry names a file that does not exist.
 2. A game `.gd` file (in `characters/`, `monsters/`, `projectiles/`, `rooms/`, `ui/`, `systems/`, `gear/`) is listed under Files in no Documentation file. A file may be listed by several.
@@ -215,22 +281,22 @@ Each finding says which side changes. By the shared rule, the code is the truth:
 4. A Constants entry names a constant that is not declared in its file, or whose declared value differs. The Documentation format allows two forms, and the check reads both: a list bullet, `` `NAME` = <value> <unit>, in `<path>` ``, and a table row with the name, the value (with unit), and the file in its own columns (read the columns by their header: a header containing "constant" or "name", one containing "value", one containing "file" or "where"). An entry in neither form is a failure too, naming the line, so the format cannot drift out of the check's reach.
 5. A Documentation file is not linked from `docs/system-map.md`, or a relative link in `docs/documentation/` or the System Map points to a missing file or heading.
 
-It is a test like any other: one test per check, named `test_<behavior>_<condition>`, following the testing conventions. Prove each check can fail: break one Documentation line on purpose, see that test go red, restore it. Note the breaks in the commit body. Commit `test(docs): Add the Documentation sync check`. The suite now holds every later card to these checks.
+It is a test like any other: one test per check, named `test_<behavior>_<condition>`, following the testing conventions. Prove each check can fail: break one Documentation line on purpose, run the one file and see that test go red, restore it. Note the breaks in the commit body. Then run the full suite once. Commit `test(docs): Add the Documentation sync check`. Tick `docs sync check added`. The suite now holds every later card to these checks.
 
-Delete nothing from `sync-map.md` yet; Review reads it. Set `sync.md` to `Status: Closed`. Stop. Report.
+Delete nothing from `sync-map.md` yet; Review reads it. The script then closes the pass.
 
 ## Review — review.md
 
-Runs in a fresh session, so it reads the result without having written it. Write each check's result to `current/cleanup/review.md` as it finishes, so a session that ends mid-review resumes at the first unfinished check.
+In the session, a fresh one, so it reads the result without having written it. Write each check's result to `current/cleanup/review.md` as it finishes, so a session that ends mid-review resumes at the first unfinished check.
 
-1. **Guard.** Current node is `Implementation Done`; the cleanup branch; a clean tree; all four findings files `Closed`.
+1. **Guard.** Current node is `Implementation Done`; the cleanup branch; a clean tree; all four findings files `Closed`; no loop running.
 2. **Suite and lint.** Full suite green, including `test_docs_sync.gd`; `gdformat --check` and `gdlint` clean on every `.gd` file. Compare the count to the plan's baseline and the tests pass's expected count.
 3. **Clean clone.** `git clone` the repo into the scratchpad, check out the cleanup branch, run `tools/godot/Godot_console.exe --headless --import --path <clone>` from the main checkout (`tools/godot/` is gitignored), then the full suite with `--path <clone>`. The count must match step 2; a difference means a test depends on an untracked or ignored file.
 4. **Leftovers.** Grep the game folders and `tests/` for `print(`, `TODO(scope-` for a finished scope, and unreferenced `.tres`, `.tscn`, and `.uid` files.
 4b. **Open decisions.** List every `needs decision` finding from the four findings files. The user resolves each: a cleanup change (it becomes a cleanup problem in step 6, back to its pass) or carry it forward (it goes into the milestone file at step 8).
 5. **Playtest gate.** Ask the user to play one full run on the cleanup branch against the milestone's Acceptance criteria, quoted from the milestone file, plus every system that got a `fix`. Wait for the result. This is a user gate.
 6. **Outcome.**
-   - **Cleanup problems** (a failed check above, or a playtest regression or gap): with the user's approval, add each as a finding to the findings file of the pass it belongs to, set that file back to `Status: Approved` with the batch unfixed, and set every later pass's file back to `Approved` for that batch too. Delete `review.md`. Stop. The next invocations rerun those passes for that batch only, then Review again.
+   - **Cleanup problems** (a failed check above, or a playtest regression or gap): with the user's approval, add each as a finding to the findings file of the pass it belongs to, set that file back to `Status: Approved` with the batch unticked fixed, and set every later pass's file back to `Approved` with that batch unticked fixed too. Delete `review.md`. Launch the loop (The loop, step 5): it reruns those batches only, closes the passes, and stops at `review`.
    - **A missing feature**, or an acceptance criterion that fails because something was never built: not cleanup. Report it and ask the user to pick one of two exits:
      - **Carry it forward.** Add it to the Out of scope list of the pass it was found in; it goes into the milestone file at step 8. Continue the review.
      - **Build it in this milestone.** The cleanup work so far is kept: run the full suite on the cleanup branch (red is a stop), check out the milestone branch, `git merge --no-ff <cleanup-branch> -m "Merge branch '<cleanup-branch>' (partial)"`, then delete the cleanup branch and push the milestone branch as in step 10. The user's pick is the approval for this merge and these pushes. Delete `current/cleanup/`. Stop. The user adds a scope (`/add-scope`, from `Implementation Done`, on the milestone branch). When that scope closes, `/cleanup-milestone` starts again from Setup; until a scope is merged, it refuses (see the step table).
@@ -244,29 +310,30 @@ Runs in a fresh session, so it reads the result without having written it. Write
 ## Rules
 
 - No new workflow node. Current node stays `Implementation Done`; progress lives in git and `current/cleanup/`. This skill never invokes `update-state`; the dispatched release does.
+- Every step is derived from disk, every time. No step depends on what an earlier session or run remembers.
 - `release-milestone` is reached only through this skill, after Review and the release confirmation.
 - Passes run in order: code, Documentation, tests, sync. A pass never starts before the previous one closes.
-- Each pass: audit in batches, one approval, fix in batches. One batch per fix invocation.
+- Each pass: audit in batches, one approval, fix in batches. One batch per fix run.
+- The loop runs in the background only, one at a time (`current/loop.lock`). The session never deletes a lock held by a running process.
 - The code is the truth. Documentation and tests conform to it; the code changes only through an approved `fix`. A feature is never cleanup.
 - The last test of a stated behaviour is never deleted. A deletion names the test that still covers it, and that test passes before the deletion.
-- The full suite is green, the count above zero, and lint and format clean before every commit.
-- All work is on the cleanup branch. It merges into the milestone branch only, with a merge commit, never into `main`.
+- Lint and format are clean before every commit. The full suite is green, the count above zero, at the end of every fix batch, at Setup, and in Review. Other test runs follow the Shared rules.
+- All work is on the cleanup branch. It merges into the milestone branch only, with a merge commit, never into `main`. The loop pushes the cleanup branch after each fix step; that push is part of the cleanup's approval.
 - Never resolve a merge conflict on the user's behalf. Never `--no-verify`, `-D`, or force-push.
-- The gates: the four pass approvals, the playtest, and the release confirmation. The skill does not move past one without the user.
+- The gates: the four pass approvals, the playtest, and the release confirmation. Neither the session nor the loop moves past one without the user.
 - The behaviour map is temporary: positional references in `current/cleanup/sync-map.md`, deleted at the end. No committed file carries an ID. The permanent check, `tests/test_docs_sync.gd`, uses only the Files, Tests, and Constants sections and the System Map.
 - References only the one copy of each rule it uses: implement-cards' conventions sections and write-documentation's format. Dispatches only `commit` and `release-milestone`.
 
 ## Output
 
-Every invocation reports:
+The session reports at each stop:
 
 ```
-Step: <Setup | <pass> — audit batch k of n | audit wrap | approval | fix batch k of n | pass closed | Review>
-Did: <one line per system: findings audited, or findings done / obsolete / needs decision, with commits>
-Suite: <count> green; lint and format clean
-Tests: <before> -> <after>   (tests pass and sync pass only)
+Step: <Setup | loop launched — next: <step-id> | approval: <pass> | needs you: <step-id> | Review>
+Since last stop: <passes closed, batches audited / fixed, from the findings files>
+Suite: <count from the last fixed batch> green; lint and format clean
 Release: <not yet | dispatched — release-milestone's own report follows | stopped — <why>>
-Next: /clear, then /cleanup-milestone   |   the approval, playtest, or release confirmation asked for above
+Next: <the approval, fix direction, playtest, or release confirmation asked for above | wait: the loop is running | /clear, then /cleanup-milestone (Review)>
 ```
 
 ## Edges
@@ -274,6 +341,14 @@ Next: /clear, then /cleanup-milestone   |   the approval, playtest, or release c
 | Situation | Action |
 |---|---|
 | Invoked at a node other than `Implementation Done` | Stop. Report the node and the skill it expects |
+| Invoked while a loop runs (live lock) | Report its PID and start time. Stop; touch nothing |
+| Invoked, stale lock or a dirty tree | Business as usual: launch. The script clears the lock and the step's run finishes the partial work |
+| A step run left alive by a dead loop | The script waits for it, then derives the step from disk |
+| Usage limit during a step | The script waits until the reset time it reads from the output (else 30 minutes) and runs the step again, up to 8 times in a row |
+| A step run ends with no marker | The script runs it again, up to 2 times in a row, then writes a handoff note and stops |
+| A step run reports done, but the findings file shows no progress, the tree is dirty, or an audit committed | The script writes a handoff note and stops |
+| `git pull --ff-only` cannot fast-forward | Stop. The branches diverged; report it |
+| A push of the cleanup branch fails | A warning; the next fix step pushes again |
 | A complete cleanup merge is in git, no scope merged after it | Dispatch `release-milestone`; it resumes from git |
 | A scope was merged after the cleanup merge | Setup again: the cleanup is no longer valid |
 | A partial cleanup merge, no scope merged after it | Stop. Add the scope first |
@@ -287,16 +362,17 @@ Next: /clear, then /cleanup-milestone   |   the approval, playtest, or release c
 | A finding would change behaviour and is not an approved `fix` | `needs decision`, skip, report |
 | A `fix` needs a new rule or feature | Out of scope. Skip, report |
 | The covering test for a deletion is missing or fails | Do not delete. `needs decision` |
-| Test count after a system is not what the findings say | Stop. Report the difference |
-| Suite red after 3 attempts on one finding | `blocked`, stop the invocation, report what was tried |
+| Test count after a system is not what the findings say | `NEEDS_INTERVENTION`, with the difference in the handoff note |
+| Tests red after 3 attempts on one finding | `blocked`, handoff note, `NEEDS_INTERVENTION` |
 | A finding already fixed by an earlier batch | `obsolete` |
 | The docs pass needs a code change | `needs decision` — the code pass is closed |
 | The sync check cannot be made to fail for one of its checks | The check is wrong. Fix it before committing |
 | Clean-clone count differs | Review problem: a test depends on an untracked or ignored file |
-| Playtest finds a regression or gap | Back to that pass, that batch only |
+| Playtest finds a regression or gap | Back to that pass, that batch only, through the loop |
 | Playtest finds a missing feature | Not cleanup. The user picks: carry it forward, or build it (partial merge, then a new scope, then the cleanup again) |
 | The merge conflicts | Stop. Do not resolve it |
 | Asked to merge into `main` | Stop. The cleanup branch merges into the milestone branch only |
+| Asked to run the loop in the foreground | Do not. Background only |
 
 ## Template — current/cleanup/plan.md
 
@@ -320,6 +396,8 @@ Systems in dependency order, about 1,500 lines of code plus tests per batch.
 
 ## Template — current/cleanup/<pass>.md
 
+The loop reads the `Status:` line and the batch lines; keep their shape exactly (`- [x] <k> audited — [ ] fixed`, any text may follow).
+
 ```markdown
 # Cleanup — <Code | Docs | Tests | Sync> pass
 
@@ -334,6 +412,8 @@ Expected test count after this pass: <count>   (tests pass only)
 
 - [x] 1 audited — [ ] fixed
 - [ ] 2 audited — [ ] fixed
+- [ ] cross-document audited   (docs pass only)
+- [ ] docs sync check added   (sync pass only)
 
 ## Batch 1 — <systems>
 
@@ -354,6 +434,29 @@ Status values: open | done <hash> | struck | obsolete — <why> | needs decision
 Not fixed here. Carried into the milestone file at Review.
 
 - <item> — <where found> — <why it is not cleanup>
+```
+
+## Template — current/cleanup/handoff-note.md
+
+```markdown
+# Handoff note — <step-id>
+
+Step: <step-id>
+Status: Blocked — <reason in one line>
+
+## What failed, and why
+
+## Attempts
+
+## What was already tried — do not redo
+
+## Files changed (uncommitted)
+
+## Needed from the user
+
+## Fix direction from the user
+
+<Added by the session when the user gives it.>
 ```
 
 ## Template — current/cleanup/sync-map.md
