@@ -185,17 +185,18 @@ Each pass runs the same cycle. The script picks the step from the pass's finding
 | `Status: Auditing`, everything audited | **Wrap the audit** (`<pass>-wrap`) | step run, Opus |
 | `Status: Draft` | **Approval gate** | the session, with the user |
 | `Status: Approved`, a batch not yet fixed | **Fix** the next batch (`<pass>-fix-<k>`) | step run, Sonnet |
+| Docs pass only: every batch fixed, `cross-document fixed` not ticked | **Cross-document fix** (`docs-crossdocfix`) | step run, Sonnet |
 | Sync pass only: every batch fixed, `docs sync check added` not ticked | **Permanent check** (`sync-synccheck`) | step run, Sonnet |
 | `Status: Approved`, everything fixed | **Close the pass** | the script |
 | `Status: Closed` | the next pass | |
 
-**Audit a batch — read-only.** Read the batch's files and write the batch's findings into the pass's file. If the file does not exist, create it from the template first, with `Status: Auditing` and one batch line per batch in `plan.md` (plus the pass's extra line: `cross-document audited` for docs, `docs sync check added` for sync). Findings use IDs for this file only (`C12`, `D4`, `T31`). Tick the batch audited. Audit two batches in one run when they are both under half the size budget. No commit.
+**Audit a batch — read-only.** Read the batch's files and write the batch's findings into the pass's file. If the file does not exist, create it from the template first, with `Status: Auditing` and one batch line per batch in `plan.md` (plus the pass's extra lines: `cross-document audited` and `cross-document fixed` for docs, `docs sync check added` for sync). Findings use IDs for this file only (`C12`, `D4`, `T31`). Tick the batch audited. Audit two batches in one run when they are both under half the size budget. No commit.
 
 **Wrap the audit.** Re-read only the findings file, not the code. Merge duplicates, move anything that is not cleanup to Out of scope, and write the Summary. Set `Status: Draft`. Do not ask for approval: the session presents it.
 
 **Approval gate.** In the session. Present the Summary, then the findings per batch. The user approves, strikes, or relabels findings. Edit the file to match (struck findings stay, marked `struck`). On approval set `Status: Approved` and launch the loop. Without approval, stop; re-invoking resumes here. This is one of the cleanup's user gates.
 
-**Fix a batch.** Re-read the batch fresh. Re-verify each approved finding still applies — an earlier batch may have fixed it or moved it — and mark the stale ones `obsolete`. Apply the rest per the pass's rules below, committing per system, with the test runs the Shared rules give. At the end: lint and format, then the full suite. Tick the batch fixed with the test count.
+**Fix a batch.** Re-read the batch fresh. The batch's findings are the ones under its own `## Batch <k>` heading, and only those: findings under `## Cross-document` are not batch work, even when they name a batch, and have their own step. Re-verify each approved finding still applies — an earlier batch may have fixed it or moved it — and mark the stale ones `obsolete`. Apply the rest per the pass's rules below, committing per system, with the test runs the Shared rules give. At the end: lint and format, then the full suite. Tick the batch fixed with the test count.
 
 **Close the pass.** Done by the script: every finding is `done`, `struck`, `obsolete`, or `needs decision`, and the file is set to `Status: Closed`. A `blocked` or `open` finding is a stop.
 
@@ -235,7 +236,11 @@ Each finding: `refactor` or `fix`, the file and line, what is wrong, the change.
 - A Dependencies entry that does not match the other system's file.
 - The System Map: every file linked, Relationships matching the Dependencies sections.
 
+A cross-document finding names every file it changes and the change in each. It names no batch: the batch fix runs never apply it.
+
 **Fix:** edit Documentation only, never code or tests. A finding that turns out to need a code change is marked `needs decision`. Commit per system, `docs(<system>): ...`; the System Map rebuild as `docs(system-map): ...`. Documentation-only commits run no tests; the end-of-batch full suite still runs (it holds `tests/test_docs_sync.gd` once that exists).
+
+**Then, after the last batch is fixed, one cross-document fix** (`docs-crossdocfix`, its own step run). It applies every approved finding under `## Cross-document`, across every file each one names, re-verifying each against the files as they now stand (a batch fix may already have done part of it: mark that part in the status). Then it rebuilds the System Map's Relationships from the Dependencies sections as they now stand. One `docs(<system>)` commit per Documentation file, the System Map last. Then the full suite, and it ticks `cross-document fixed`.
 
 ## Tests pass — tests.md
 
@@ -413,6 +418,7 @@ Expected test count after this pass: <count>   (tests pass only)
 - [x] 1 audited — [ ] fixed
 - [ ] 2 audited — [ ] fixed
 - [ ] cross-document audited   (docs pass only)
+- [ ] cross-document fixed   (docs pass only)
 - [ ] docs sync check added   (sync pass only)
 
 ## Batch 1 — <systems>
@@ -425,9 +431,11 @@ Expected test count after this pass: <count>   (tests pass only)
 
 Status values: open | done <hash> | struck | obsolete — <why> | needs decision — <why> | blocked — <what was tried>
 
+A finding may run over several lines (indented sub-bullets). Its status is the last `Status:` in it, and the loop reads it from there.
+
 ## Cross-document   (docs pass only)
 
-- D… …
+- D… <the files it changes, and the change in each>. Status: open
 
 ## Out of scope
 

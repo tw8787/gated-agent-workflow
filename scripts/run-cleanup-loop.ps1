@@ -26,12 +26,16 @@
 #        Status: Auditing, everything audited                            -> wrap
 #        Status: Draft                                                   -> GATE (exit 2)
 #        Status: Approved, a batch unfixed                               -> fix
+#        docs pass, every batch fixed, cross-document not fixed          -> crossdocfix
 #        sync pass, every batch fixed, docs sync check not added         -> synccheck
-#        Status: Approved, everything fixed                              -> close (done here)
+#        Status: Approved, everything fixed                              -> close (done here;
+#          stops on any open or blocked finding, its status read from the
+#          last "Status:" in the finding, which may span several lines)
 #        Status: Closed                                                  -> next pass
 #        all four Closed                                                 -> REVIEW (exit 0)
 #   4. Run one fresh headless Claude Code process for the step. Audit, crossdoc
-#      and wrap runs use Opus (judgment); fix and synccheck runs use Sonnet.
+#      and wrap runs use Opus (judgment); fix, crossdocfix, and synccheck runs
+#      use Sonnet.
 #      The run prints exactly one marker:
 #        CLEANUP_STEP_DONE <step-id>   - the step is done and written to disk
 #        NEEDS_INTERVENTION            - a real failure; the run wrote
@@ -231,7 +235,7 @@ function Test-Ticked {
 }
 
 function Get-NextStep {
-    # Returns an object: Kind (audit, crossdoc, wrap, fix, synccheck, close,
+    # Returns an object: Kind (audit, crossdoc, wrap, fix, crossdocfix, synccheck, close,
     # gate, review, broken), Pass, Batch, Id, Detail.
     $batchCount = Get-BatchCount
     if ($batchCount -le 0) {
@@ -266,6 +270,8 @@ function Get-NextStep {
             })
             if ($unfixed.Count -gt 0) {
                 $step.Kind = "fix"; $step.Batch = $unfixed[0]
+            } elseif ($pass -eq "docs" -and -not (Test-Ticked $pass "cross-document fixed")) {
+                $step.Kind = "crossdocfix"
             } elseif ($pass -eq "sync" -and -not (Test-Ticked $pass "docs sync check added")) {
                 $step.Kind = "synccheck"
             } else {
@@ -292,9 +298,19 @@ function Close-Pass {
     param([string]$Pass)
     $file = Get-PassFile $Pass
     $text = Read-Utf8File -Path $file
-    $findingLines = @([regex]::Matches($text, '(?m)^- [CDTS]\d+ .*$') | ForEach-Object { $_.Value })
-    $blocked = @($findingLines | Where-Object { $_ -match 'Status:\s*blocked' })
-    $open = @($findingLines | Where-Object { $_ -match 'Status:\s*open\b' })
+    # A finding runs from its "- X12 " line to the next top-level bullet or
+    # heading, so a finding with indented sub-bullets is read whole. Its status
+    # is the last "Status:" in it.
+    $findings = @([regex]::Matches($text, '(?ms)^- [CDTS]\d+ .*?(?=^- |^#|\z)') | ForEach-Object {
+        $block = $_.Value
+        $statuses = @([regex]::Matches($block, 'Status:[ \t]*(\S+)'))
+        [pscustomobject]@{
+            First = ($block -split '\r?\n')[0]
+            Status = $(if ($statuses.Count -gt 0) { $statuses[-1].Groups[1].Value } else { "" })
+        }
+    })
+    $blocked = @($findings | Where-Object { $_.Status -eq "blocked" } | ForEach-Object { $_.First })
+    $open = @($findings | Where-Object { $_.Status -eq "open" -or $_.Status -eq "" } | ForEach-Object { $_.First })
     if ($blocked.Count -gt 0) {
         Stop-Intervention "Loop stopped: the $Pass pass has a blocked finding. Next: read current/cleanup/$Pass.md and current/cleanup/handoff-note.md, give a fix direction, then invoke /cleanup-milestone."
     }
@@ -381,6 +397,7 @@ function Get-StepInstruction {
         "crossdoc" { return "Run the docs pass's cross-document audit, in $file, under ## Cross-document. Then tick the line '- [x] cross-document audited' in the Batches list (add the line if it is missing)." }
         "wrap" { return "Wrap the $($Step.Pass) pass's audit, in $file. Follow 'Wrap the audit': merge duplicates, move non-cleanup to Out of scope, write the Summary, set Status: Draft. Do not ask for approval: the session that launched the loop presents it." }
         "fix" { return "Fix batch $($Step.Batch) of the $($Step.Pass) pass, in $file. Follow 'Fix a batch' and the $($Step.Pass) pass's fix rules. Tick the batch fixed, with the test count, only after its last commit." }
+        "crossdocfix" { return "Run the docs pass's cross-document fix, in $file. Follow 'Then, after the last batch is fixed, one cross-document fix' in the Docs pass section: apply every approved finding under ## Cross-document, across every file it names, then rebuild the System Map's Relationships. Then run the full suite and tick the line '- [x] cross-document fixed' in the Batches list (add the line if it is missing). Do not set Status: Closed: the loop does that." }
         "synccheck" { return "Add tests/test_docs_sync.gd, following 'Close the pass - the permanent check' in the Sync pass section, and commit it. Then tick the line '- [x] docs sync check added' in $file (add the line if it is missing). Do not set Status: Closed: the loop does that." }
     }
     return ""
@@ -501,7 +518,7 @@ try {
                 Stop-Intervention "Loop stopped: $($step.Id) reported done, but the findings file still shows it as the next step. See current/cleanup/handoff-note.md."
             }
             if ((Get-HandoffForStep -StepId $step.Id) -ne "") { Remove-Item -Path $HandoffFile }
-            if ($step.Kind -in @("fix", "synccheck") -and $headAfter -ne $headBefore) {
+            if ($step.Kind -in @("fix", "crossdocfix", "synccheck") -and $headAfter -ne $headBefore) {
                 & { $ErrorActionPreference = "Continue"; git push origin $cleanupBranch 2>&1 | ForEach-Object { "$_" } } | Out-Null
                 if ($LASTEXITCODE -ne 0) {
                     Write-Host "Warning: pushing $cleanupBranch failed. The commits are safe locally; the next fix step pushes again."
