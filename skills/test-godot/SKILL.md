@@ -58,11 +58,11 @@ Ensure `artifacts/` exists before the run, or the JUnit export fails: `New-Item 
 Run headless from the project root, with the Godot executable at `tools/godot/Godot_console.exe`. Always use `-gexit`, so Godot exits after the run. Add `--path <project dir>` if not run from the project root.
 
 - Full suite:
-  `tools/godot/Godot_console.exe --headless -d -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`
+  `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`
 - One test file:
-  `tools/godot/Godot_console.exe --headless -d -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_<system>.gd -gexit`
+  `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_<system>.gd -gexit`
 - One test:
-  `tools/godot/Godot_console.exe --headless -d -s addons/gut/gut_cmdln.gd -gunit_test_name=test_<behavior>_<condition> -gexit`
+  `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gunit_test_name=test_<behavior>_<condition> -gexit`
 
 Option values use `option=value` (no spaces around `=`). A space instead of `=` after, for example, `-gselect` produces `ERROR: No loader found for resource` errors.
 
@@ -128,10 +128,10 @@ Failed tests: <names, or none>
 
 ```bash
 # Full suite (from the project root):
-tools/godot/Godot_console.exe --headless -d -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit
+tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit
 # One file only:
-tools/godot/Godot_console.exe --headless -d -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_<system>.gd -gexit
+tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_<system>.gd -gexit
 # One test only:
-tools/godot/Godot_console.exe --headless -d -s addons/gut/gut_cmdln.gd -gunit_test_name=test_<behavior>_<condition> -gexit
+tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gunit_test_name=test_<behavior>_<condition> -gexit
 # Add --path <project dir> if not run from the project root.
 ```

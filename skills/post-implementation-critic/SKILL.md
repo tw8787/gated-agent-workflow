@@ -71,7 +71,7 @@ Run `git status`, `git branch --show-current`, and `git log --oneline -3`. Stop,
 
 Run these before reading closely. Their output is evidence, and a red suite reframes everything else.
 
-- Create `artifacts/` if it is missing (`mkdir -p artifacts`). Run the full suite: `tools/godot/Godot_console.exe --headless -d -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`. It can take several minutes, so give the call a long timeout.
+- Create `artifacts/` if it is missing (`mkdir -p artifacts`). Run the full suite: `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`. It can take several minutes, so give the call a long timeout.
 - Read `artifacts/gut-junit.xml`. It is the source of truth for pass and fail. If zero tests ran, the setup failed: report it as a failure, not a pass. Any failed or errored test is a Question 1 failure.
 - Collect the `SCRIPT ERROR`, `ERROR:`, and `WARNING:` lines from the run output. For each, find the file and line, and check with `git blame` and `git merge-base --is-ancestor <commit> <base>` whether it came from this scope. Report only warnings and errors this scope introduced. An `ERROR:` that a test provokes on purpose (a `push_error` path under test) is expected, not a finding.
 - Run `gdformat --check` and `gdlint` on every `.gd` file the scope diff changed. Any problem is a Question 4 failure.

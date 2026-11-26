@@ -396,9 +396,9 @@ These are the project's testing conventions, inlined here so a fresh card run ca
 - Do not use a test to lock in a bug. If a test fails and the code is wrong, fix the code. If the test is wrong, fix the test and say so in the commit. Never change the code to hide a failure.
 - Test files follow the same formatting, naming, and typing rules as game code.
 - Run tests headless, always with `-gexit`. The JUnit XML (`artifacts/gut-junit.xml`) is the source of truth for pass/fail, not the exit code alone — a Godot crash mid-run can give exit 0. If `artifacts/` does not exist, create it before the run, or the JUnit export fails.
-  - Full suite: `tools/godot/Godot_console.exe --headless -d -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`
-  - One file: `tools/godot/Godot_console.exe --headless -d -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_<system>.gd -gexit`
-  - One test: `tools/godot/Godot_console.exe --headless -d -s addons/gut/gut_cmdln.gd -gunit_test_name=test_<behavior>_<condition> -gexit`
+  - Full suite: `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`
+  - One file: `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_<system>.gd -gexit`
+  - One test: `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gunit_test_name=test_<behavior>_<condition> -gexit`
   - Option values use `option=value` (no spaces around `=`).
 - A run that reports zero tests is a setup failure, not a pass. GUT 9.7.x silently skips test files with parse errors, and silently skips a test that references a class that does not exist. Check the test COUNT, not just the pass/fail color. To see red, the code under test must at least parse: prove red with a stub class whose method exists but is not yet implemented (an assertion failure is visible red), not with a missing class.
 - After tests are green, run `gdformat --check` and `gdlint` on the changed files. Fix every finding and re-run until both are clean. Commit only when tests are green and lint and format are clean. The configs are `.gdlintrc` and `gdformatrc` at the project root; line length is 100 in both.
