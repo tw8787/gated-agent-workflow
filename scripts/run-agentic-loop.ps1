@@ -24,7 +24,7 @@
 #      ends (all cards done). If none are unblocked but some are Blocked, the
 #      loop ends (user intervention - the Blocked cards need direction).
 #   3. Run one fresh headless Claude Code run for that card:
-#        claude -p "<card prompt>" --model sonnet --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep,Bash,Skill" --output-format text
+#        "<card prompt>" | claude -p --model sonnet --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep,Bash,Skill" --output-format text
 #      Each run is a fresh process, fresh context, and exits when the card
 #      is done. The run prints exactly one marker to stdout:
 #        CARD_DONE <card-id>   - card committed, tests green, lint/format clean, Documentation updated
@@ -541,9 +541,13 @@ If it fails, write the handoff note, mark the card Blocked in the kanban, and pr
     # when stderr is redirected with 2>&1. Relax it inside this script block
     # only (child scope), so a CLI warning cannot kill the loop. The run's
     # result is still judged by its exit code and its marker below.
+    # The prompt goes in on stdin, not as an argument: Windows PowerShell 5.1
+    # does not escape a double quote inside a native argument, so a quote in a
+    # Feedback line cut the prompt short there. Stdin is passed as is, in
+    # UTF-8 ($OutputEncoding above), by every PowerShell version.
     $runLines = & {
         $ErrorActionPreference = "Continue"
-        claude -p $prompt --model sonnet --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep,Bash,Skill" --output-format text 2>&1 |
+        $prompt | claude -p --model sonnet --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep,Bash,Skill" --output-format text 2>&1 |
             ForEach-Object { "$_" }
     }
     $exitCode = $LASTEXITCODE

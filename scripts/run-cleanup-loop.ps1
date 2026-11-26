@@ -422,9 +422,13 @@ If it cannot be done, write current/cleanup/handoff-note.md from the skill's han
 "@
     $model = Get-StepModel -Step $Step
     Write-Host "$(Get-Date -Format s) Starting $($Step.Id) on $model."
+    # The prompt goes in on stdin, not as an argument: Windows PowerShell 5.1
+    # does not escape a double quote inside a native argument, so a quote in
+    # the prompt would cut it short. Stdin is passed as is, in UTF-8
+    # ($OutputEncoding above), by every PowerShell version.
     $runLines = & {
         $ErrorActionPreference = "Continue"
-        claude -p $prompt --model $model --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep,Bash,Skill" --output-format text 2>&1 |
+        $prompt | claude -p --model $model --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep,Bash,Skill" --output-format text 2>&1 |
             ForEach-Object { "$_" }
     }
     return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = ($runLines -join "`n") }
