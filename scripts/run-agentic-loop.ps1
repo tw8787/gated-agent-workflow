@@ -189,9 +189,9 @@ function Get-AcceptanceText {
 function Get-FeedbackText {
     # Reads a card's "- Feedback (n): <item>" lines, added by user-review on a
     # feedback pass, one per line, as written. Returns "" when the card has
-    # none. On a feedback pass these items are the card's work: the
-    # Acceptance was already met in an earlier round, so without them the
-    # prompt describes a finished card.
+    # none. On a feedback pass these items are work for the round. The
+    # Acceptance may or may not still be met: a Major update can change it
+    # after the Feedback lines were written, so the prompt never claims it is.
     param([string]$Body)
     $collected = @()
     foreach ($line in ($Body -split "\r?\n")) {
@@ -364,7 +364,7 @@ function Write-NoCommitHandoffNote {
         "## Attempts`n`n" +
         "1. The run reported done without committing. See the output tail below.`n`n" +
         "## What was already tried - do not redo`n`n" +
-        "- Reporting the card done from its Acceptance alone. On a feedback pass the Acceptance is already met; the Feedback items below are the work.`n`n" +
+        "- Reporting the card done from its Acceptance alone. On a feedback pass the Feedback items below are work, and the Acceptance must be checked against the code, not assumed met.`n`n" +
         "## Files changed (uncommitted)`n`n" +
         "- Check git status: the run may have left uncommitted work.`n`n" +
         "## Decisions made`n`n" +
@@ -514,11 +514,14 @@ while ($true) {
             $handoffSection = "`nHandoff note for this card (a previous run failed on it - read it first, do not redo what it says was already tried):`n$noteText`n"
         }
     }
-    # On a feedback pass, the Feedback lines are the work. Left out on a first
-    # pass, when the card has none.
+    # On a feedback pass, the Feedback lines are work. Left out on a first
+    # pass, when the card has none. The prompt must not claim the Acceptance
+    # is met: a Major update can rewrite a card's Acceptance and Tests after
+    # its Feedback lines were written (card-07, scope-08), and a run told the
+    # Acceptance is met would skip the new criteria.
     $feedbackSection = ""
     if ($nextCard.Feedback -ne "") {
-        $feedbackSection = "`nFeedback for this round (this is the work; the Acceptance above is already met):`n$($nextCard.Feedback)`n"
+        $feedbackSection = "`nFeedback for this round (this is work; do not assume the Acceptance above is met - a Major update may have changed it, so check each criterion and each listed test against the code and build what is missing, test-first):`n$($nextCard.Feedback)`n"
     }
     $prompt = @"
 Read .claude/skills/implement-cards/SKILL.md and follow its Per-card process for one card.
