@@ -24,7 +24,7 @@ Run the GUT test suite headless in Godot and report the result: which tests ran,
 
 ## Context
 
-The run to make is in the session context: which tests to run (one test file, one test, or the full suite) and what result is expected (red or green). This skill reads the context, not a separate handoff. Read these files before running:
+The run to make is in the session context: which tests to run (the card's test files, one test, or the full suite) and what result is expected (red or green). This skill reads the context, not a separate handoff. Read these files before running:
 
 1. `.gutconfig.json` — the GUT configuration (test directories, JUnit XML output). If it is missing, the setup is wrong.
 2. The test file(s) to run, in `res://tests/` — confirm they exist and extend `GutTest`.
@@ -41,7 +41,7 @@ Verify the context, then stop and report if any of these is true:
 
   | Dispatched by | Current node | Branch | Runs allowed |
   |---|---|---|---|
-  | implement-cards (a card run) | `Implement Cards` | the scope branch | full suite, one file, or one test |
+  | implement-cards (a card run) | `Implement Cards` | the scope branch | full suite, the card's test files, or one test |
   | finish-scope (merge check) | `Delete PRD + Kanban` | the scope branch before the merge; the milestone branch after a merge that was not a fast-forward, or on a resume after a resolved merge conflict | full suite only |
   | release-milestone (merge check) | `Implementation Done` | the milestone branch before the merge; `main` after a merge that was not a fast-forward, or on a resume after the merge | full suite only |
 
@@ -59,10 +59,12 @@ Run headless from the project root, with the Godot executable at `tools/godot/Go
 
 - Full suite:
   `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`
-- One test file:
-  `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_<system>.gd -gexit`
+- Test files (one, or several comma-separated in one `-gtest=`):
+  `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gtest=res://tests/<path>/test_<script>.gd -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
 - One test:
-  `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gunit_test_name=test_<behavior>_<condition> -gexit`
+  `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests -ginclude_subdirs -gunit_test_name=test_<behavior>_<condition> -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
+
+A targeted run (files or one test) must pass `-gconfig=`. Without it GUT also loads the `dirs` in `.gutconfig.json` and runs the full suite: a "one file" run then reports every test and takes as long as the full suite. `-gconfig=` skips the config file, so the JUnit path is passed with `-gjunit_xml_file`. Check that the test count matches the targeted tests: a full-suite count on a targeted run means `-gconfig=` was left out.
 
 Option values use `option=value` (no spaces around `=`). A space instead of `=` after, for example, `-gselect` produces `ERROR: No loader found for resource` errors.
 
@@ -129,9 +131,9 @@ Failed tests: <names, or none>
 ```bash
 # Full suite (from the project root):
 tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit
-# One file only:
-tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_<system>.gd -gexit
-# One test only:
-tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gunit_test_name=test_<behavior>_<condition> -gexit
+# Test files only (one, or several comma-separated); -gconfig= is required:
+tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gtest=res://tests/<path>/test_<script>.gd -gjunit_xml_file=artifacts/gut-junit.xml -gexit
+# One test only; -gconfig= is required:
+tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests -ginclude_subdirs -gunit_test_name=test_<behavior>_<condition> -gjunit_xml_file=artifacts/gut-junit.xml -gexit
 # Add --path <project dir> if not run from the project root.
 ```

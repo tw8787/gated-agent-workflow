@@ -168,15 +168,15 @@ Read the Design details subsection the card names. Read only that section. Do no
 
 ### 3. TDD — failing test first
 
-Write the test(s) first, from the card's Tests field: one test per acceptance criterion (or per testable behavior), named `test_<behavior>_<condition>`, in `tests/` mirroring the source layout. Then dispatch `test-godot` to run them and confirm red: the test count is greater than zero and the new test fails the way expected. A run that reports zero tests is a setup failure, not a pass — stop and print NEEDS_INTERVENTION. A test that is green without the code is wrong — stop and print NEEDS_INTERVENTION. Do not write the test and the implementation in the same step. Do not write code before the failing test is seen.
+Write the test(s) first, from the card's Tests field: one test per acceptance criterion (or per testable behavior), named `test_<behavior>_<condition>`, in `tests/` mirroring the source layout. Then dispatch `test-godot` for a targeted run of the card's test files only (never the full suite here) and confirm red: the test count is greater than zero and the new test fails the way expected. A run that reports zero tests is a setup failure, not a pass — stop and print NEEDS_INTERVENTION. A test that is green without the code is wrong — stop and print NEEDS_INTERVENTION. Do not write the test and the implementation in the same step. Do not write code before the failing test is seen.
 
-Exception — a no-change criterion. A test for an acceptance criterion that ends with the marker `(no-change)` (copied from the PRD into the card's Acceptance) passes before the code exists by nature: its expected outcome is that something stays unchanged. Do not stop for it. Prove it can fail instead: after the code for the card's other criteria is written, temporarily break the code under test on purpose (for example, make it set the checked value to a wrong one), dispatch `test-godot` and see that test fail, remove the break, and see it pass again. Note the deliberate break in the commit body. If the test cannot be made to fail, it is wrong — stop and print NEEDS_INTERVENTION. The marker comes only from the PRD: never add it yourself, and a test without it that passes before the code exists is still a stop.
+Exception — a no-change criterion. A test for an acceptance criterion that ends with the marker `(no-change)` (copied from the PRD into the card's Acceptance) passes before the code exists by nature: its expected outcome is that something stays unchanged. Do not stop for it. Prove it can fail instead: after the code for the card's other criteria is written, temporarily break the code under test on purpose (for example, make it set the checked value to a wrong one), dispatch `test-godot` for a targeted run of that test's file and see that test fail, remove the break, and see it pass again with another targeted run. Note the deliberate break in the commit body. If the test cannot be made to fail, it is wrong — stop and print NEEDS_INTERVENTION. The marker comes only from the PRD: never add it yourself, and a test without it that passes before the code exists is still a stop.
 
-Exception — a behavior-preserving card. Only when all of the card's changes for this run are refactoring — every Feedback note item on the card for this round is marked `refactor (no behavior change)`, and nothing else on the card changed — is there no red step. If any item changes behavior (a tuning value, a fix, a changed Acceptance), the whole card follows normal TDD. The same holds when step 1's check finds an Acceptance criterion not met or a listed test missing: building it is not a refactor. For a pure refactor card: a change that keeps behavior the same cannot make a test fail first. Instead, dispatch `test-godot` to run the full suite and confirm it is green before changing anything, make the change, then continue at step 5. The existing tests are the safety net; do not add a test that only restates them. If the change would alter any observable behavior, it is not a refactor: stop and print NEEDS_INTERVENTION.
+Exception — a behavior-preserving card. Only when all of the card's changes for this run are refactoring — every Feedback note item on the card for this round is marked `refactor (no behavior change)`, and nothing else on the card changed — is there no red step. If any item changes behavior (a tuning value, a fix, a changed Acceptance), the whole card follows normal TDD. The same holds when step 1's check finds an Acceptance criterion not met or a listed test missing: building it is not a refactor. For a pure refactor card: a change that keeps behavior the same cannot make a test fail first. Instead, dispatch `test-godot` to run the full suite and confirm it is green before changing anything, make the change, then continue at step 5. This is the one card shape with two full-suite runs: the existing tests are its only proof, so it needs them green before and after. The existing tests are the safety net; do not add a test that only restates them. If the change would alter any observable behavior, it is not a refactor: stop and print NEEDS_INTERVENTION.
 
 ### 4. Write minimal code, then refactor
 
-Write the smallest code that makes the test pass, following the coding conventions below. Then refactor, keeping the tests green. Search first when a change crosses files: list every use of a changed public method or signal, and change them all in the same commit.
+Write the smallest code that makes the test pass, following the coding conventions below. Then dispatch `test-godot` for a targeted run of the card's test files and see green. Then refactor, keeping them green (a targeted run again). Do not run the full suite here: it runs once per card, at step 7, after lint, the conventions review, and the Documentation, so that one run covers all of them. An attempt in the step 7 budget counts from the first red run after code is written, targeted or full. Search first when a change crosses files: list every use of a changed public method or signal, and change them all in the same commit.
 
 If the card needs a system that does not exist in the PRD, or a change the PRD does not describe, stop and print NEEDS_INTERVENTION — that is invention or scope creep, not this card. Do not invent a system. Do not expand the scope. Do not add a card.
 
@@ -186,17 +186,11 @@ Existing code in the files the card edits. Every file the card edits leaves the 
 
 A behavior problem in existing code (a bug, a missing guard, an edge case nobody decided) is not this card's to fix: fixing it changes behavior the PRD does not describe. Do not fix it and do not document it as intended. Record it on the card in `current/kanban.md` as a `- Found:` line (one line: the file, the function, what goes wrong, and an example), and continue the card. User Review decides what to do with it.
 
-### 5. Run the full suite — at most 3 fix attempts
+### 5. Lint, format, and conventions review — no test run
 
-Dispatch `test-godot` to run the full suite. If it is green, go to step 6. If it is red, fix it: one fix cycle (diagnose, change code, re-run) is one attempt. This card run gets at most 3 fix attempts. After the 3rd failed attempt, stop: write the handoff note (step 8), mark the card Blocked (failure-blocked) in the kanban, and print NEEDS_INTERVENTION. Do not try a 4th time. Do not change the test to make it pass — if the test is wrong, fix the test and say so in the commit; never change the code to hide a failure.
+Run `gdformat --check` and `gdlint` on the files the card changed. Fix every finding, then re-run until both are clean. Lint and format failures are fixed inside the 3-attempt budget of step 7: a fix cycle that chases a lint finding counts as an attempt. A commit is made only when the full suite is green, lint and format are clean, and the conventions review below passes.
 
-An attempt counts from the first red run after code is written. Writing the failing test in step 3 is not an attempt.
-
-### 6. Lint, format, and conventions review — commit only if clean
-
-Run `gdformat --check` and `gdlint` on the files the card changed. Fix every finding, then re-run until both are clean. Lint and format failures are fixed inside the same 3-attempt budget as step 5: a fix cycle that chases a lint finding counts as an attempt. If the 3rd attempt does not leave tests green and lint and format clean, stop as in step 5. A commit is made only when tests are green, lint and format are clean, and the conventions review below passes.
-
-Then review the full content of every file the card changed, not only the diff, against the conventions review checklist below (the checks lint cannot do). Fix every miss, then dispatch `test-godot` once more to confirm the suite is still green. A conventions fix that turns the suite red counts as a fix attempt in the step 5 budget. Do not skip an item because the code was there before the card: step 4's rule on existing code applies.
+Then review the full content of every file the card changed, not only the diff, against the conventions review checklist below (the checks lint cannot do). Fix every miss. Do not run the tests here: step 7's full run checks these fixes. Do not skip an item because the code was there before the card: step 4's rule on existing code applies.
 
 Conventions review checklist:
 
@@ -213,9 +207,17 @@ Conventions review checklist:
 - [ ] No method, signal, or property is called that does not exist in the codebase or the engine.
 - [ ] Tests: named `test_<behavior>_<condition>`, one behavior per test, arrange / act / assert, independent of each other, through the public API. Expected values that come from a placeholder constant use the constant, not the bare number.
 
-### 7. Documentation, then commit, then kanban
+### 6. Documentation — no test run
 
-If the card changed behaviour, dispatch `write-documentation` for the card's Documentation to update field (once per file named). If the card changed no behaviour, no Documentation churn.
+If the card changed behaviour, dispatch `write-documentation` for the card's Documentation to update field (once per file named). If the card changed no behaviour, no Documentation churn. The Documentation is written before the full run so that the run's docs-sync test (`tests/test_docs_sync.gd`) checks it.
+
+### 7. Run the full suite once — at most 3 fix attempts — then commit, then kanban
+
+Dispatch `test-godot` to run the full suite. This is the card's one full run: it checks the code, the conventions fixes, and the Documentation together. If it is green, commit (below).
+
+If it is red, fix it, and go back through the steps the fix touches: change the code (or the test, or the Documentation, whichever is wrong), see the card's tests green with a targeted run, re-run lint and format and re-check the conventions on the changed lines, update the Documentation if the fix changed documented behaviour, then run the full suite again. One such round is one fix attempt. This card run gets at most 3 fix attempts. After the 3rd failed attempt, stop: write the handoff note (step 8), mark the card Blocked (failure-blocked) in the kanban, and print NEEDS_INTERVENTION. Do not try a 4th time. Do not change the test to make it pass — if the test is wrong, fix the test and say so in the commit; never change the code to hide a failure.
+
+An attempt counts from the first red run after code is written (step 4's targeted runs included). Writing the failing test in step 3 is not an attempt.
 
 Then dispatch the `commit` skill for the card's work, in typed commits (`<type>(<system>): <summary>`), one logical change per commit, one type per commit. If Documentation changed, commit it separately from the code — docs commits are separate from code commits. The exact chain of typed commits is up to the run — `test()` then `feat()` then `docs()` is a reference example, not a fixed chain. Conventions fixes to code the card did not write (step 4) go in their own `refactor(<system>)` commit, before the card's own commits, so the card's diff shows only the card's change. The commit includes the code, the tests, and the Documentation. It does not include `current/kanban.md`, `current/prd.md`, or `.state.md` — the kanban and PRD are uncommitted working files, and the state file is gitignored.
 
@@ -397,8 +399,10 @@ These are the project's testing conventions, inlined here so a fresh card run ca
 - Test files follow the same formatting, naming, and typing rules as game code.
 - Run tests headless, always with `-gexit`. The JUnit XML (`artifacts/gut-junit.xml`) is the source of truth for pass/fail, not the exit code alone — a Godot crash mid-run can give exit 0. If `artifacts/` does not exist, create it before the run, or the JUnit export fails.
   - Full suite: `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`
-  - One file: `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_<system>.gd -gexit`
-  - One test: `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gunit_test_name=test_<behavior>_<condition> -gexit`
+  - Test files (one, or several comma-separated): `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gtest=res://tests/<path>/test_<script>.gd -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
+  - One test: `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests -ginclude_subdirs -gunit_test_name=test_<behavior>_<condition> -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
+  - A targeted run needs `-gconfig=`: without it GUT also loads the `dirs` in `.gutconfig.json` and runs the full suite. Check the test count matches the targeted tests.
+  - Per card: targeted runs for red and green (steps 3–4), and one full-suite run (step 7), plus one more per fix attempt.
   - Option values use `option=value` (no spaces around `=`).
 - A run that reports zero tests is a setup failure, not a pass. GUT 9.7.x silently skips test files with parse errors, and silently skips a test that references a class that does not exist. Check the test COUNT, not just the pass/fail color. To see red, the code under test must at least parse: prove red with a stub class whose method exists but is not yet implemented (an assertion failure is visible red), not with a missing class.
 - After tests are green, run `gdformat --check` and `gdlint` on the changed files. Fix every finding and re-run until both are clean. Commit only when tests are green and lint and format are clean. The configs are `.gdlintrc` and `gdformatrc` at the project root; line length is 100 in both.
