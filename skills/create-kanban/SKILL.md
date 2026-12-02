@@ -31,6 +31,7 @@ This skill runs in a fresh session — the context was cleared before it ran. De
 2. The scope file, in `docs/scopes/` — the scope being built, for the kanban header.
 3. `current/prd.md` — the approved PRD. The kanban is derived from the PRD, not from the scope or the brainstorm. The acceptance criteria are the record: they carry what changed across the context clear.
 4. `current/kanban.md` — only if it exists. A kanban on disk means this is an update (a Major update from User Review), not a fresh creation.
+5. The code and tests the PRD's sections touch — only for the overlap check (step 4b): which acceptance criteria the existing code already meets.
 
 This skill reads only the files above.
 
@@ -86,6 +87,8 @@ Write each card with all fields, in this order: Acceptance, PRD section, Tests, 
 
 Order the cards by the PRD's Build order, then by dependencies: a card comes after the cards it depends on. The order in the file is the build order.
 
+Then run the overlap check (step 4b).
+
 ### 4. Major update — re-derive and reconcile
 
 Re-slice the whole current PRD into cards, the same way as step 3. Then reconcile the derived cards against the existing kanban, by PRD section, comparing acceptance criteria — not the section prose. The acceptance criteria are the record of what changed. For each section:
@@ -103,7 +106,18 @@ New cards get the next number after the highest existing card number. Card IDs a
 
 Every existing card is explicitly accounted for — kept, updated, removed, or flagged. No card is silently dropped.
 
-Make targeted edits to `current/kanban.md`. Do not regenerate the file. The kanban header Date does not change on an update — it is the creation date, not the last edit date.
+Make targeted edits to `current/kanban.md`. Do not regenerate the file. The kanban header Date does not change on an update — it is the creation date, not the last edit date. Then run the overlap check (step 4b) on the new and updated cards.
+
+### 4b. Overlap check — no card with nothing to build
+
+A card is new work. A criterion that an earlier card's work, or the existing code, already meets costs a card run that finds nothing to build. For each card, in build order, ask of each Acceptance criterion: does an earlier card's work, or the code already on the branch, meet it?
+
+- An earlier card's work meets it: move the criterion, and its test, onto that earlier card.
+- The existing code already meets it: the PRD should mark it `(no-change)`. If it does, keep it (the card run proves its test with the break check). If it does not, stop and tell the user — the PRD needs the marker, not a kanban workaround.
+- A card whose every criterion moved is not a card: delete it, and remove it from every Depends on.
+- An integration card (wiring systems that earlier cards built) is kept only if it has at least one criterion no earlier card meets; its other criteria move to the cards that build them.
+
+This is a judgement made from the PRD and the code before any card runs. A test that still passes before its code exists is caught by the card run's break check, which proves the test can fail and lets the card continue — so a miss here costs time, not a Blocked card.
 
 ### 5. Self-check
 
@@ -119,6 +133,7 @@ Check the kanban against the review checklist, and fix anything that fails befor
 - No design detail is copied into the kanban, except Acceptance. The PRD section link resolves.
 - Each card is a vertical slice: a working, testable piece of behavior, not a horizontal layer.
 - Card IDs are `card-[nn]-[slug]`, numbered in creation order, never renumbered.
+- The overlap check ran: no criterion is met by an earlier card's work, and no card is left with nothing to build.
 
 ### 6. Update the state, then stop
 
