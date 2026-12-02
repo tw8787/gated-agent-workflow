@@ -17,6 +17,7 @@ allowed-tools:
   - Bash(git push origin --delete *)
   - Bash(git push origin milestone-*)
   - Bash(rm *)
+  - Bash(powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1*)
 ---
 
 # finish-scope
@@ -39,6 +40,19 @@ Read these before closing the scope:
 4. The scope file in `docs/scopes/` and the milestone file in `docs/milestones/` — to confirm the scope and milestone names, and the branch names.
 
 ## Process
+
+**Merges and pushes.** Every `git merge` and `git push` in this skill runs through `scripts/git-publish.ps1`, never git directly: the project settings ask before a direct merge or push, and this script, which allows only the merges and pushes the workflow defines, does not. Run it as `powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1 <operation> <name>`:
+
+| Written below as | Run as |
+|---|---|
+| `git merge <branch>` (on the target branch) | `git-publish.ps1 merge <branch>` |
+| `git merge --no-ff <branch> -m "<message>"` | `git-publish.ps1 merge <branch> -NoFastForward -Message "<message>"` |
+| `git push origin <branch>` | `git-publish.ps1 push <branch>` |
+| `git push -u origin <branch>` | `git-publish.ps1 push <branch> -SetUpstream` |
+| `git push origin vX.Y.Z` | `git-publish.ps1 push-tag vX.Y.Z` |
+| `git push origin --delete <branch>` | `git-publish.ps1 delete-remote <branch>` |
+
+A refusal from the script is a stop: report it, never work around it.
 
 ### 1. Guard — run first, before deleting or merging
 

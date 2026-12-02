@@ -17,6 +17,7 @@ allowed-tools:
   - Bash(git add *)
   - Bash(git commit *)
   - Bash(git push *)
+  - Bash(powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1*)
 ---
 
 # add-scope
@@ -42,6 +43,19 @@ This skill reads only the three files above.
 The user writes the scope document before invoking this skill. If the scope file does not exist yet, stop.
 
 ## Process
+
+**Merges and pushes.** Every `git merge` and `git push` in this skill runs through `scripts/git-publish.ps1`, never git directly: the project settings ask before a direct merge or push, and this script, which allows only the merges and pushes the workflow defines, does not. Run it as `powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1 <operation> <name>`:
+
+| Written below as | Run as |
+|---|---|
+| `git merge <branch>` (on the target branch) | `git-publish.ps1 merge <branch>` |
+| `git merge --no-ff <branch> -m "<message>"` | `git-publish.ps1 merge <branch> -NoFastForward -Message "<message>"` |
+| `git push origin <branch>` | `git-publish.ps1 push <branch>` |
+| `git push -u origin <branch>` | `git-publish.ps1 push <branch> -SetUpstream` |
+| `git push origin vX.Y.Z` | `git-publish.ps1 push-tag vX.Y.Z` |
+| `git push origin --delete <branch>` | `git-publish.ps1 delete-remote <branch>` |
+
+A refusal from the script is a stop: report it, never work around it.
 
 ### 1. State guard — run first, before any git work
 

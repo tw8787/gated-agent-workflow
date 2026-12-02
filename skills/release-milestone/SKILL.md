@@ -4,6 +4,7 @@ model: sonnet
 description: "Release a finished milestone: merge the milestone branch into main, bump the version to the release version, and tag the release. Use when cleanup-milestone dispatches it, after the milestone cleanup is merged into the milestone branch and the user confirmed the release. Never invoked directly by the user. Not for closing a scope, starting a new milestone, or bumping the version outside a release."
 user-invocable: false
 allowed-tools: Read, Glob, Grep, Write, Bash(git status *), Bash(git branch *), Bash(git log *), Bash(git checkout *), Bash(git merge *), Bash(git merge-base *), Bash(git rev-parse *), Bash(git ls-remote *), Bash(git push *), Bash(git tag *)
+  - Bash(powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1*)
 ---
 
 # release-milestone
@@ -32,6 +33,19 @@ The milestone's Version field is the release version. During development the cod
 After the release, `main` stays at the release version. The next `-dev` version is set when the next milestone is added, by `add-milestone`, from that milestone's Version field — the release does not bump to a next version.
 
 ## Process
+
+**Merges and pushes.** Every `git merge` and `git push` in this skill runs through `scripts/git-publish.ps1`, never git directly: the project settings ask before a direct merge or push, and this script, which allows only the merges and pushes the workflow defines, does not. Run it as `powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1 <operation> <name>`:
+
+| Written below as | Run as |
+|---|---|
+| `git merge <branch>` (on the target branch) | `git-publish.ps1 merge <branch>` |
+| `git merge --no-ff <branch> -m "<message>"` | `git-publish.ps1 merge <branch> -NoFastForward -Message "<message>"` |
+| `git push origin <branch>` | `git-publish.ps1 push <branch>` |
+| `git push -u origin <branch>` | `git-publish.ps1 push <branch> -SetUpstream` |
+| `git push origin vX.Y.Z` | `git-publish.ps1 push-tag vX.Y.Z` |
+| `git push origin --delete <branch>` | `git-publish.ps1 delete-remote <branch>` |
+
+A refusal from the script is a stop: report it, never work around it.
 
 1. **Guard.** Stop and report it if any of these is true:
    - Current node is not Implementation Done.
