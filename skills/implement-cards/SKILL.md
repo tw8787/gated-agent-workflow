@@ -398,9 +398,9 @@ These are the project's testing conventions, inlined here so a fresh card run ca
 - Do not use a test to lock in a bug. If a test fails and the code is wrong, fix the code. If the test is wrong, fix the test and say so in the commit. Never change the code to hide a failure.
 - Test files follow the same formatting, naming, and typing rules as game code.
 - Run tests headless, always with `-gexit`. The JUnit XML (`artifacts/gut-junit.xml`) is the source of truth for pass/fail, not the exit code alone — a Godot crash mid-run can give exit 0. If `artifacts/` does not exist, create it before the run, or the JUnit export fails.
-  - Full suite: `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`
-  - Test files (one, or several comma-separated): `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gtest=res://tests/<path>/test_<script>.gd -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
-  - One test: `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests -ginclude_subdirs -gunit_test_name=test_<behavior>_<condition> -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
+  - Full suite: `tools/godot/Godot_console.exe --headless --fixed-fps 60 -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`
+  - Test files (one, or several comma-separated): `tools/godot/Godot_console.exe --headless --fixed-fps 60 -s addons/gut/gut_cmdln.gd -gconfig= -gtest=res://tests/<path>/test_<script>.gd -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
+  - One test: `tools/godot/Godot_console.exe --headless --fixed-fps 60 -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests -ginclude_subdirs -gunit_test_name=test_<behavior>_<condition> -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
   - A targeted run needs `-gconfig=`: without it GUT also loads the `dirs` in `.gutconfig.json` and runs the full suite. Check the test count matches the targeted tests.
   - Per card: targeted runs for red and green (steps 3–4), and one full-suite run (step 7), plus one more per fix attempt.
   - Option values use `option=value` (no spaces around `=`).

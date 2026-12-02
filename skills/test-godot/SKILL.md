@@ -58,11 +58,15 @@ Ensure `artifacts/` exists before the run, or the JUnit export fails: `New-Item 
 Run headless from the project root, with the Godot executable at `tools/godot/Godot_console.exe`. Always use `-gexit`, so Godot exits after the run. Add `--path <project dir>` if not run from the project root.
 
 - Full suite:
-  `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`
+  `tools/godot/Godot_console.exe --headless --fixed-fps 60 -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`
 - Test files (one, or several comma-separated in one `-gtest=`):
-  `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gtest=res://tests/<path>/test_<script>.gd -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
+  `tools/godot/Godot_console.exe --headless --fixed-fps 60 -s addons/gut/gut_cmdln.gd -gconfig= -gtest=res://tests/<path>/test_<script>.gd -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
 - One test:
-  `tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests -ginclude_subdirs -gunit_test_name=test_<behavior>_<condition> -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
+  `tools/godot/Godot_console.exe --headless --fixed-fps 60 -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests -ginclude_subdirs -gunit_test_name=test_<behavior>_<condition> -gjunit_xml_file=artifacts/gut-junit.xml -gexit`
+
+Every run passes `--fixed-fps 60`. It gives every frame exactly 1/60 s of engine time and stops the engine waiting on the real clock between frames, so frame-based tests run as fast as the machine allows (the full suite takes seconds, not minutes). The game never depends on the frame rate, so the results match a real-time run. Never add `-d`: debug mode stops the run at the first script error and waits for a debugger that never attaches.
+
+The frame-rate check, run only by the milestone cleanup's Review, runs the full suite twice more with `--fixed-fps 30` and `--fixed-fps 144` in place of `--fixed-fps 60`. A test that passes at 60 and fails at another rate has found a real defect, in the game or in the test: report it, never mask it.
 
 A targeted run (files or one test) must pass `-gconfig=`. Without it GUT also loads the `dirs` in `.gutconfig.json` and runs the full suite: a "one file" run then reports every test and takes as long as the full suite. `-gconfig=` skips the config file, so the JUnit path is passed with `-gjunit_xml_file`. Check that the test count matches the targeted tests: a full-suite count on a targeted run means `-gconfig=` was left out.
 
@@ -130,10 +134,10 @@ Failed tests: <names, or none>
 
 ```bash
 # Full suite (from the project root):
-tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit
+tools/godot/Godot_console.exe --headless --fixed-fps 60 -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit
 # Test files only (one, or several comma-separated); -gconfig= is required:
-tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gtest=res://tests/<path>/test_<script>.gd -gjunit_xml_file=artifacts/gut-junit.xml -gexit
+tools/godot/Godot_console.exe --headless --fixed-fps 60 -s addons/gut/gut_cmdln.gd -gconfig= -gtest=res://tests/<path>/test_<script>.gd -gjunit_xml_file=artifacts/gut-junit.xml -gexit
 # One test only; -gconfig= is required:
-tools/godot/Godot_console.exe --headless -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests -ginclude_subdirs -gunit_test_name=test_<behavior>_<condition> -gjunit_xml_file=artifacts/gut-junit.xml -gexit
+tools/godot/Godot_console.exe --headless --fixed-fps 60 -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests -ginclude_subdirs -gunit_test_name=test_<behavior>_<condition> -gjunit_xml_file=artifacts/gut-junit.xml -gexit
 # Add --path <project dir> if not run from the project root.
 ```
