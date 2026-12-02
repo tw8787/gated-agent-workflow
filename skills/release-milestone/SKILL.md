@@ -39,7 +39,7 @@ After the release, `main` stays at the release version. The next `-dev` version 
    - The milestone file does not exist in `docs/milestones/`.
    - A scope branch still exists. Every scope is closed and its branch deleted before the release. Stop and report the scope branches.
    - A merge is in progress (`git status` reports unmerged paths, or that a merge is still being concluded). The user finishes resolving the conflict and commits the merge on `main`, then re-invokes this skill.
-   - `git status` shows uncommitted changes, other than the files of one release step whose commit failed on a previous run: the milestone file (step 3), `docs/decisions.md` (step 4), or `project.godot` and `README.md` (step 6). Those are a pending commit, finished in step 1b. Any other uncommitted change is a stop: the milestone's work must be committed before the release.
+   - `git status` shows uncommitted changes, other than the files of one release step whose commit failed on a previous run: the milestone file (step 3), or `project.godot` and `README.md` (step 6). Those are a pending commit, finished in step 1b. Any other uncommitted change is a stop: the milestone's work must be committed before the release.
    - The milestone file has no Version field, or the Version is not a valid SemVer version.
    - `project.godot` carries neither the `-dev` version of the milestone's Version (for example `0.1.0-dev`) nor, on a resume past step 6, the release version itself (`0.1.0`). Report the version it carries.
    - The milestone Status is Completed, but the git log has no `docs(milestone): Mark Milestone [nn] complete` commit. The Status was set early, by hand, not by this skill.
@@ -49,25 +49,25 @@ After the release, `main` stays at the release version. The next `-dev` version 
    | Step | Done when |
    |---|---|
    | 3. Mark complete | The log has `docs(milestone): Mark Milestone [nn] complete` |
-   | 4. Release decision | The log has `docs(decisions): Record Milestone [nn] release as vX.Y.Z` |
-   | 5. Merge into main | `main` contains the step 4 commit (`git merge-base --is-ancestor <step 4 commit> main`) |
+   | 5. Merge into main | `main` contains the step 3 commit (`git merge-base --is-ancestor <step 3 commit> main`) |
    | 6. Release commit | `main` has `chore(game): Set game version to X.Y.Z`, and `project.godot` on `main` reads `X.Y.Z` |
    | 7. Tag and push | Tag `vX.Y.Z` exists and points at the step 6 commit; `git ls-remote --tags origin vX.Y.Z` lists it; `git ls-remote --heads origin main` matches `git rev-parse main` |
    | 8. Branch cleanup | `git branch --list <milestone-branch>` and `git ls-remote --heads origin <milestone-branch>` are both empty |
 
-   - A pending commit comes first. If the first step not done has its edit already in the working tree (its commit failed last time), review the diff, then make only that step's commit with its exact subject — do not redo the edit. For step 4, do not invoke `update-decisions` again; the entry is already written, and it would refuse a duplicate.
-   - If steps 3–4 are not all done, the release has not merged yet: be on the milestone branch (stop if on `main`), run step 2, then continue at the first step not done.
+   - A pending commit comes first. If the first step not done has its edit already in the working tree (its commit failed last time), review the diff, then make only that step's commit with its exact subject — do not redo the edit.
+   - If step 3 is not done, the release has not merged yet: be on the milestone branch (stop if on `main`), run step 2, then continue at the first step not done.
    - If step 5 is done but step 6 is not, be on `main` (check it out if needed). Run the full suite on `main` before going further — the merge, or a conflict resolution, may have changed the code. Then continue at step 6.
    - If step 6 is done, only the tag, the pushes, and the remote branch can be left: continue at step 7, skipping any part already done. If tag `vX.Y.Z` exists but points at a different commit, stop and report it — never move a tag.
    - If every step is done, go straight to step 9.
 2. **Run the full test suite.** Dispatch `test-godot` to run the full suite on the milestone branch, before any release commit or merge. The suite must be green with a test count above zero. If it is red, or zero tests ran, stop and report it: commit nothing, merge nothing. The user directs the fix. On a resume after the merge, this run happens on `main` instead (step 1b).
 3. **Mark the milestone complete.** Edit the milestone file in place, in the milestone document format (header fields Title, Last modified, Status, Version only — add no new header field):
-   - Status: `Completed`, then the learnings and which Documentation was updated. The learnings name the scopes the milestone shipped (from the `Merge branch 'scope-` commits on the milestone branch), the final test count (from step 2), and what the cleanup changed in one line (from the cleanup merge commit's branch log: `git log --oneline <cleanup merge>^1..<cleanup merge>^2`).
+   - Status: `Completed — shipped as vX.Y.Z on YYYY-MM-DD`, one line.
+   - The `## Release` section (the last section; it reads `Not released.` until now): the scopes the milestone shipped (from the `Merge branch 'scope-` commits on the milestone branch), the final test count (from step 2), what the cleanup changed in one line (from the cleanup merge commit's branch log: `git log --oneline <cleanup merge>^1..<cleanup merge>^2`), and which Documentation was updated. Add the section if the file predates it. The milestone document is the record of the release; the decisions log does not record releases.
    - Last modified: today.
    - Do not touch the Open items and risks section: the cleanup already carried its open items there.
 
    Commit it by invoking the `commit` skill, as `docs(milestone): Mark Milestone [nn] complete`.
-4. **Record the release decision.** Invoke the `update-decisions` skill. The decision is in context: its title (`Milestone [nn] shipped as vX.Y.Z`), the context (the milestone is complete, all scopes merged), the decision itself (ship version X.Y.Z), its consequences (the version is tagged and permanent; the next milestone sets its `-dev` version when it is added), and the rejected options (delaying the release — the milestone is complete and verified, so there is no reason to delay). Commit the decisions log change by invoking the `commit` skill, as `docs(decisions): Record Milestone [nn] release as vX.Y.Z`.
+4. **No decision entry.** A release is not a game decision: the milestone document (step 3) is its record. Go to step 5.
 5. **Merge the milestone branch into main.** First check whether the merge is a fast-forward: `git merge-base --is-ancestor main <milestone-branch>`. Exit 0 means `main` has not moved since the milestone branch was cut, so the merged code is exactly the code step 2 tested. Exit 1 means `main` has commits the milestone branch lacks (for example docs commits made directly on `main`), so the merged code has not been tested yet. Check out `main`, then merge the milestone branch. The release confirmation is the approval for the merge. A conflict is a stop — do not resolve it, do not force it. The user resolves it, commits the merge on `main`, and re-invokes this skill; step 1b finds the merge done and runs the suite on `main` before continuing. If the merge was not a fast-forward, dispatch `test-godot` to run the full suite on `main` before going further; if it is red, or zero tests ran, stop and report it, naming the `main` commits the milestone branch lacked — do not undo the merge, make no release commit, create no tag, push nothing. The user directs the fix and re-invokes this skill; step 1b resumes on `main`. Do not delete the milestone branch yet, locally or on the remote — branch cleanup happens last, in step 8, after `main` and the tag are pushed.
 6. **Release commit on main.** Edit `project.godot` in place: set `application/config/version` to the release version (drop the `-dev`, for example `0.1.0`). Edit `README.md` in place: set the version line to the release version. Commit both by invoking the `commit` skill, as `chore(game): Set game version to X.Y.Z`.
 7. **Tag and push the release.** Create an annotated tag on the release commit: `git tag -a vX.Y.Z -m "Milestone [nn]: [Title]"`. Push the tag: `git push origin vX.Y.Z`. Then push `main`: `git push origin main`. Verify both pushes succeeded. The tag still points at the release commit. If either push fails, stop and report it — keep the milestone branch, locally and on the remote; re-invoking resumes here.
@@ -89,7 +89,7 @@ After the release, `main` stays at the release version. The next `-dev` version 
 - The release is resumable. Re-invoking after any stop picks up at the first step not yet done, judged from git (step 1b). Use the commit subjects exactly as written in steps 3, 4, and 6 — step 1b finds the done steps by them.
 - Every step is safe to re-check: a step found done is skipped, never redone. No commit is made twice, and a tag is never recreated or moved.
 - Reached only through `cleanup-milestone`, after the cleanup merge and the user's release confirmation. That confirmation is the approval for every merge and push here.
-- Self-contained: it inlines the rules it needs and references only committed files plus `.state.md`, and the `test-godot`, `commit`, `update-decisions`, and `update-state` skills.
+- Self-contained: it inlines the rules it needs and references only committed files plus `.state.md`, and the `test-godot`, `commit`, and `update-state` skills.
 
 ## Output
 
@@ -124,7 +124,7 @@ From Milestone, the user picks the next milestone.
 | No cleanup merge commit, or a scope merged after it | Stop. `/cleanup-milestone` runs first |
 | The user invokes `/release-milestone` directly | Not possible (`user-invocable: false`). The user invokes `/cleanup-milestone`, which dispatches this skill |
 | Re-invoked after a stop | Resume at the first step not done (step 1b); report which steps were already done |
-| A step's commit failed last time; its edit is still uncommitted | Review the diff and make that commit only — do not redo the edit, and do not re-run `update-decisions` |
+| A step's commit failed last time; its edit is still uncommitted | Review the diff and make that commit only — do not redo the edit |
 | Resumed after the merge, before the release commit | Run the full suite on `main` first |
 | Tag `vX.Y.Z` exists but points at a different commit | Stop. Never move a tag |
 | Every step already done | Go straight to update-state |

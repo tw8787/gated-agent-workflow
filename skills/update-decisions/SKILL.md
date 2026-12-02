@@ -1,13 +1,14 @@
 ---
 name: update-decisions
 model: sonnet
-description: "Records one decision in docs/decisions.md — a new entry, or a superseding entry that changes a locked decision. Use when planning-session dispatches it after a pick becomes a decision, when user-review dispatches it for a Major update that changes a locked decision, or when release-milestone dispatches it to record the release decision. Not for recording a pick that does not pass the decision threshold, writing a PRD, creating a kanban, or updating the state."
+description: "Records one game decision in docs/decisions.md — a new entry, or a new entry that replaces an earlier one (the old entry is deleted and every link to it repointed). Use when planning-session dispatches it after a pick becomes a decision, or when user-review dispatches it for a Major update that changes a decision. Not for workflow rules or releases (never recorded in the log), recording a pick that does not pass the threshold, writing a PRD, or updating the state."
 user-invocable: false
 allowed-tools:
   - Read
   - Glob
   - Grep
   - Write
+  - Edit
   - Bash(git status *)
   - Bash(git branch *)
 ---
@@ -16,77 +17,77 @@ allowed-tools:
 
 ## Trigger
 
-The `planning-session` skill dispatches this skill when a pick becomes a decision, as it is decided. The `user-review` skill dispatches it when feedback changes a locked decision, before dispatching `write-prd` for a Major update. The `release-milestone` skill dispatches it when the milestone is complete, to record the release decision. Only `planning-session`, `user-review`, and `release-milestone` dispatch it. Claude never invokes it on its own. The user never invokes it directly.
+The `planning-session` skill dispatches this skill when a pick becomes a decision, as it is decided. The `user-review` skill dispatches it when feedback changes a decision, before dispatching `write-prd` for a Major update. Nothing else dispatches it: a workflow rule lives in the workflow, and a release is recorded in its milestone document.
 
 ## Objective
 
-Record one decision in `docs/decisions.md`. A new decision becomes a new entry. A decision that changes a locked decision becomes a new entry that supersedes the old one. Nothing else.
+Record one game decision in `docs/decisions.md`. The log holds only decisions in force: a new decision becomes a new entry, and a decision that changes an earlier one becomes a new entry that replaces it — the old entry is deleted, and every link to it is repointed. Nothing else. The dispatching skill commits.
 
 ## Context
 
-The decision is in the session context: its title, the context (why it was needed), the decision itself, its consequences (what changes if it is wrong), and the rejected options (the alternatives considered and why they lost). If it changes a locked decision, the decision it supersedes is in context. This skill reads the context, not a separate handoff. Read these files before writing:
+The decision is in the session context: its title, the decision itself, why it was made (including what was given up), the rejected options a future session could plausibly re-propose (if any), and the decision it replaces (if any).
 
-1. `docs/decisions.md` — the log. Read the index at the top for the next free number and to check whether the decision is already recorded, and read the entry being superseded (if any).
-2. `.state.md` — the current node, scope, and milestone. This skill runs while Current node is `Planning Session` (dispatched by planning-session), `User Review` (dispatched by user-review for a Major update), or `Implementation Done` (dispatched by release-milestone to record the release decision).
+1. `docs/decisions.md` — the log. Read the index at the top: the highest number ever used, and whether the decision is already recorded. Read the entry being replaced, if any.
+2. `.state.md` — the current node. This skill runs while Current node is `Planning Session` or `User Review`.
+3. For a replacement: `docs/documentation/`, `docs/system-map.md`, and the log itself — searched with Grep for links to the replaced entry's anchor.
 
 ## Process
 
-### 1. Guard — run first, before writing
+### 1. Guard and threshold
 
-Verify the context, then stop and report if any of these is true:
+Stop and report, if any of these is true:
 
-- `.state.md` is missing, or Current node is not `Planning Session`, `User Review`, or `Implementation Done`. This skill runs only when dispatched by planning-session, user-review, or release-milestone.
-- `docs/decisions.md` is missing. This skill records a decision in the log; it does not create the log.
-- No decision in context — no title, no context, no decision, no consequences, or no rejected options. A decision without its fields is a guess, not a record. Stop and report it.
-- The decision is already recorded in `docs/decisions.md` — the same title, or the same decision. Do not record a duplicate. Stop and report it.
-- The decision is a tunable value, a keybinding, or a naming convention. Those live in the PRD, the Input Map, or the coding conventions, not the log. Stop and report it.
-- The current git branch is not the scope branch or the milestone branch. Derive the expected branch: the scope branch is named after the scope file (Planning Session or User Review), the milestone branch is named after the milestone file (release-milestone, Implementation Done). Decisions are recorded on the scope branch, or on the milestone branch for a milestone decision. This is an exception to the rule that docs go directly on main.
+- No decision in context, or it is missing its title, its decision, or its why.
+- The current node is not `Planning Session` or `User Review`.
+- It is not a game decision. A workflow rule (the branch model, versioning, a release, the cycle's steps, critics, loops, gates) is never recorded in the log.
+- It fails the threshold: it is easy to reverse (one commit, nothing else changes), or a future session changing this code would not need it to avoid a mistake. It belongs in the PRD or the Documentation instead.
+- It is already recorded: an entry in force makes the same decision.
 
 ### 2. Assign the next number
 
-Read the index at the top of `docs/decisions.md`. Take the highest existing number and add 1. Numbers are zero-padded to three digits (`001`, `002`, …) and are never reused, even when an entry is superseded.
+The index's first line states the highest decision number ever used (`Highest number used: Decision NNN.`). The new entry takes that number plus 1, zero-padded to three digits. Numbers are never reused, even after an entry is deleted. Update the line. If the line is missing (a log not yet migrated to this format), take the highest number in the index, add 1, and add the line.
 
 ### 3. Write the entry
 
-Append the new entry at the bottom of `docs/decisions.md`, after the last entry, using the template below. The Date is the date the decision was made (`YYYY-MM-DD`). The Status is `Accepted`. If it supersedes a locked decision, set `Supersedes: Decision NNN`; if it supersedes nothing, set `Supersedes: —`.
+Append the entry at the bottom of `docs/decisions.md`, from the template below. Ten lines or less, not counting blank lines.
 
-### 4. Wire a supersede, if any
+- **Decision.** What was decided, affirmatively, in active voice, in one to three sentences, complete without opening anything else.
+- **Why.** Why this option, and what was given up for it, in one to three sentences.
+- **Rejected.** Only an alternative a future session could plausibly re-propose, or fall into without noticing, with why it lost, in one sentence each. Leave the part out when there is none.
+- Name systems and concepts, not file paths. Link only up the knowledge flow: to another entry, the scope, the milestone, or the brainstorm. Never to the Documentation, the System Map, the PRD, the kanban, a card, or `current/`. Never name a card.
+- Active voice, present tense, plain English, the canonical vocabulary (projectile, ability, HP, character, role, monster). No pack or vendor names: state the kind of source.
 
-If the new entry supersedes an earlier entry, flip the old entry's Status line to `Superseded by Decision MMM` and add the link. Flipping the Status line is the only in-place edit allowed on an accepted entry. Do not edit the old entry's body. Do not delete it.
+### 4. Replace an earlier entry, if this one replaces it
+
+1. Delete the old entry and its index row.
+2. Grep `docs/documentation/`, `docs/system-map.md`, and `docs/decisions.md` for the old entry's anchor (`#decision-nnn-`). Repoint every link to the new entry's anchor, with the Edit tool. The docs sync test fails on a link left pointing at a deleted anchor.
+3. A decision that no longer applies and that nothing replaced is deleted the same way, with every link removed or repointed.
 
 ### 5. Update the index
 
-Add a row to the index table at the top of the file, using the exact columns: Decision, Title, Status, Date, Supersedes, Superseded by. The Decision column holds `Decision NNN`, for example `Decision 001`. If an entry was superseded, update its row's Status and Superseded by columns.
+Add a row for the new entry: Decision, Title, Date. Every row is a decision in force; there is no status column.
 
-### 6. Hand back
+### 6. Report
 
-Report the decision number and title to the dispatching skill, then stop.
+Report the number, the title, and, for a replacement, the deleted entry and every file whose links were repointed. The dispatching skill commits `docs/decisions.md` and any repointed Documentation, on the scope branch.
 
 ## Rules
 
-- One decision per entry. One entry per invocation.
-- The dispatching skill applies the decision threshold before invoking this skill: a pick becomes a decision only if it is hard to reverse and someone will need to understand it later. This skill records decisions; it does not decide what counts as one.
-- Append-only. Never edit an accepted entry's body. Never delete an entry. Never rewrite a decision after it is Accepted. To change a decision, append a new entry that supersedes it.
-- A new entry starts as `Accepted` — there is no proposal stage, because the user approves the pick when they make it.
-- Keep the entry short: one page or less, often a few paragraphs. The Context is value-neutral (facts, not advocacy). The Decision is affirmative, in active voice, in one or two sentences. The Consequences include what becomes harder and what was given up, not only the benefits. The Rejected options name at least one alternative, with what it was, why it was considered, and why it was not chosen.
-- Link, do not duplicate. If the decision's detail lives in the PRD or the Documentation, the entry links to it; it does not copy it. The entry records the WHY and the rejected options; the PRD and the Documentation record the WHAT.
-- This skill is self-contained. It inlines the rules it needs and references only `docs/decisions.md` and `.state.md`.
-
-## Output
-
-Decision recorded: Decision NNN — [Title]
+- The log holds game decisions in force, and nothing else. Git keeps the history of a replaced entry.
+- Never edit an entry's decision in place: a changed decision is a new entry with a new number and date. A fix that does not change the decision (a typo, a stale name, a broken link) is edited in place.
+- Numbers are never reused. The highest-number line in the index guards that.
+- Files are written with the Write and Edit tools only.
+- This skill records; the dispatching skill commits.
 
 ## Edges
 
-| Situation | Action |
-| --- | --- |
-| Current node is not Planning Session, User Review, or Implementation Done | Stop. This skill runs only when dispatched by planning-session, user-review, or release-milestone |
-| `docs/decisions.md` missing | Stop. This skill records a decision in the log; it does not create the log |
-| No decision in context | Stop. A decision without its fields is a guess — report it |
-| Decision already recorded | Stop. Do not record a duplicate — report it |
-| Decision is a tunable value, a keybinding, or a naming convention | Stop. It lives in the PRD, the Input Map, or the coding conventions, not the log |
-| Not on the scope branch or the milestone branch | Stop. Decisions are recorded on the scope branch, or on the milestone branch for a milestone decision |
-| The new entry supersedes a locked decision | Set `Supersedes: Decision NNN` in the new entry, flip the old entry's Status to `Superseded by Decision MMM`, update both index rows. Do not edit the old entry's body |
+| Scenario | Action |
+|---|---|
+| A workflow rule, a release, or the branch model | Not a log entry. Stop and say where it belongs: the workflow, or the milestone document |
+| Easy to reverse, or no future session would need it | Not a log entry: it lives in the PRD or the Documentation |
+| Replaces an earlier entry | Delete the old entry and its row; repoint every link in the Documentation, the System Map, and the log |
+| A link to the old entry is in a file this skill cannot repoint | Stop and report it; never leave a dangling link |
+| Already recorded | Stop and report the existing entry |
 
 ## Template
 
@@ -94,25 +95,12 @@ Decision recorded: Decision NNN — [Title]
 ## Decision NNN: [Title]
 
 **Date:** YYYY-MM-DD
-**Status:** Accepted
-**Supersedes:** —
 
-### Context
+**Decision.** [What was decided, affirmatively, in active voice, in one to three sentences.]
 
-[The forces at play — the problem, the constraints, what was true when the decision was made. Value-neutral, as facts.]
+**Why.** [Why this option, and what was given up for it, in one to three sentences.]
 
-### Decision
+**Rejected.** [Optional. Only an alternative a future session could plausibly re-propose.]
 
-[What was decided, affirmatively, in active voice, in one or two sentences. Why this option over the alternatives.]
-
-### Consequences
-
-- [What becomes easier.]
-- [What becomes harder, or what was given up. Be honest about the trade-off.]
-- [What we are now committed to, or what we ruled out.]
-
-### Rejected options
-
-- **[Option name]:** [What it was, why it was considered, why it was not chosen.]
-- **[Option name]:** [What it was, why it was considered, why it was not chosen.]
+- **[Option name]:** [Why it lost, in one sentence.]
 ```
