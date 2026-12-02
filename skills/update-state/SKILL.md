@@ -91,13 +91,13 @@ Valid exits from each current node, with what to write and what must be on disk.
 |---|---|---|---|---|
 | Milestone | Scope | Milestone | milestone added, committed on the milestone branch, branch pushed | milestone file in `docs/milestones/`, milestone branch exists |
 | Scope | Planning Session | Scope | scope added, committed on the scope branch, branch pushed | scope file in `docs/scopes/`, scope branch exists off the milestone branch |
-| Planning Session | Kanban | Planning Session | PRD written and approved, Post-PRD Critic passed, decisions committed in `docs/decisions.md` | PRD exists in `current/prd.md`, `docs/decisions.md` has no uncommitted changes |
+| Planning Session | Kanban | Planning Session | PRD written, PRD critic loop done, user approved the PRD, decisions committed in `docs/decisions.md` | PRD exists in `current/prd.md`, `docs/decisions.md` has no uncommitted changes |
 | Kanban | Implement Cards | Kanban | kanban created | kanban exists in `current/kanban.md` |
 | Implement Cards | User Review | Implement Cards | last card done, committed; Documentation updated; tests green | kanban shows all cards done |
 | User Review | Implement Cards | User Review | feedback recorded in kanban card (and PRD + constants file if a tuning value) | edited card(s) in kanban |
 | User Review | Kanban | User Review | PRD updated via write-prd for a Major update | PRD exists in `current/prd.md`, updated |
 | User Review | Verify Documentation | User Review | accepted unchanged | nothing changed since Implement Cards finished |
-| Verify Documentation | Delete PRD + Kanban | Verify Documentation | Documentation verified and approved, System Map updated | Documentation exists for the systems, System Map updated |
+| Verify Documentation | Delete PRD + Kanban | Verify Documentation | Documentation verified, Documentation critic loop done with no open calls, System Map updated | Documentation exists for the systems, System Map updated |
 | Delete PRD + Kanban | Implementation Done | Delete PRD + Kanban | PRD and kanban deleted, scope merged, scope branch deleted | PRD and kanban deleted, scope branch merged (git log shows the merge) |
 | Implementation Done | Planning Session | Scope | scope added, committed on the scope branch, branch pushed | new scope file exists, scope branch exists |
 | Implementation Done | Milestone | Implementation Done | milestone released, merged into main, version set to the release version and tagged | milestone branch merged into main, tag exists |

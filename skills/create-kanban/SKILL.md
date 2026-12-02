@@ -25,7 +25,7 @@ Turn the approved PRD into the work queue for the cycle: one kanban, in `current
 
 ## Context
 
-This skill runs in a fresh session — the context was cleared before it ran. Derive everything from disk. Read these files, in this order:
+This skill runs in a fresh context — normally a `claude -p` run the chain (`scripts/run-chain.ps1`) starts, or a session the user starts to resume. Derive everything from disk. Read these files, in this order:
 
 1. `.state.md` — the current node, scope, and milestone.
 2. The scope file, in `docs/scopes/` — the scope being built, for the kanban header.
@@ -139,7 +139,7 @@ Check the kanban against the review checklist, and fix anything that fails befor
 
 Invoke the `update-state` skill with the argument `Implement Cards`. That argument is the destination node — the one piece of information only this skill knows, because it ran the node and knows the outcome.
 
-Then stop. The user starts a fresh session (or runs `/clear`) and invokes the next skill there.
+Then stop. The chain starts the agentic loop next.
 
 ## Rules
 
@@ -162,7 +162,7 @@ Report exactly this, in this shape, when the skill succeeds:
 Kanban: <created | updated> — current/kanban.md
 Cards: <count> total
 State: Implement Cards, last completed Kanban
-Next: the user starts a fresh session (or runs `/clear`).
+Next: the chain runs the cards.
 ```
 
 For an update, add the breakdown after the Cards line:

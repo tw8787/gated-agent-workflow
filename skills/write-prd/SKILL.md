@@ -82,7 +82,7 @@ Link to the source. If a decision lives in decisions.md, link to it. If a rule l
 
 ### 3. Self-check the PRD, then hand it back
 
-This check is not the Post-PRD Critic. The Post-PRD Critic runs separately: the user copies the PRD to a fresh context, the check runs there, covering contradictions with locked decisions, scope expansion, testability, and length, and the user decides. Claude does not run the critic in this session.
+This check is not the PRD critic. The PRD critic loop runs separately: the chain (`scripts/run-chain.ps1`) runs 2–3 critics per round in fresh contexts, covering contradictions with locked decisions, scope expansion, testability, and length, and a triage run applies the accepted findings. It never runs in this session.
 
 Before handing the PRD back to the dispatching skill, check it and fix anything that fails:
 
