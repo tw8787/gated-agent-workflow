@@ -114,6 +114,9 @@ function Invoke-ClaudeProcess {
     param([Parameter(Mandatory)][string]$Text)
     $result = $null
     $raw = New-Object System.Collections.Generic.List[string]
+    # Claude takes its project, its settings, and its hooks from the working
+    # directory, so every run starts in the repository root.
+    Push-Location -LiteralPath $RepoRoot
     # Windows PowerShell 5.1 turns each stderr line of a native command into a
     # terminating error under "Stop" when stderr is redirected; relax it in
     # this child scope only, so a CLI warning cannot kill the loop.
@@ -137,6 +140,7 @@ function Invoke-ClaudeProcess {
                 }
             }
     }
+    Pop-Location
     $result = $script:lastResult
     $script:lastResult = $null
     return [pscustomobject]@{ Result = $result; Raw = ($raw -join "`n"); ExitCode = $LASTEXITCODE }

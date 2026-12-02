@@ -542,7 +542,7 @@ function Test-CardDone {
         validated commit plan in $script:checkedPlan.
     #>
     param([Parameter(Mandatory)][pscustomobject]$Card, [Parameter(Mandatory)][string]$ExpectedBranch)
-    $branch = (Invoke-Git -Arguments @("branch", "--show-current"))[0].Trim()
+    $branch = @(Invoke-Git -Arguments @("branch", "--show-current"))[0].Trim()
     if ($branch -ne $ExpectedBranch) { return "the run left the scope branch: on $branch, expected $ExpectedBranch" }
     $changed = @(Get-ChangedPaths)
     if ($changed.Count -eq 0) { return "the run reported done but changed nothing" }
@@ -627,7 +627,7 @@ foreach ($doc in @("docs\scopes\$scopeFile", "docs\milestones\$milestoneFile")) 
     if (-not (Test-Path (Join-Path $RepoRoot $doc))) { Stop-Loop "$doc is missing. Stop. Files on disk win." }
 }
 $expectedBranch = $scopeFile -replace "\.md$", ""
-$actualBranch = (Invoke-Git -Arguments @("branch", "--show-current"))[0].Trim()
+$actualBranch = @(Invoke-Git -Arguments @("branch", "--show-current"))[0].Trim()
 if ($actualBranch -ne $expectedBranch) { Stop-Loop "Not on the scope branch. Expected $expectedBranch, on $actualBranch. Stop." }
 if (-not (Test-Path $ArtifactsDir)) { New-Item -ItemType Directory -Path $ArtifactsDir | Out-Null }
 
