@@ -1,7 +1,7 @@
 ---
 name: post-implementation-critic
 model: opus
-description: "Runs the Post-Implementation Critic on a built scope in a fresh context: reads the kanban, the PRD, and the code, runs the full test suite and lint, and checks five questions — acceptance coverage, correctness against the PRD and locked decisions (including regressions), scope and traceability, code quality, and Documentation drift — and reports only failures, with evidence, as one copy-pastable block. Use when the user invokes /post-implementation-critic in a separate fresh session at the User Review step, before giving feedback to user-review. Not for triaging or fixing feedback, implementing cards, verifying Documentation for approval, or reviewing a PRD."
+description: "Runs the Post-Implementation Critic on a built scope in a fresh context: reads the kanban, the PRD, and the code, runs the full test suite and lint, and checks five questions — acceptance coverage, correctness against the PRD and locked decisions (including regressions), scope and traceability, code quality, and Documentation drift — and reports only failures, with evidence. Used by the Post-Implementation critic loop (scripts/run-critic-loop.ps1 -Loop implementation): 2-3 critic runs in parallel and one triage run per round, which turns accepted findings into fix cards. The user may also invoke /post-implementation-critic in a fresh session. Not for fixing code, triaging feedback by hand, or verifying Documentation."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -26,7 +26,7 @@ allowed-tools:
 
 ## Trigger
 
-The user invokes `/post-implementation-critic` in a separate fresh context, after the agentic loop has finished every card and the state is at User Review. The user then carries the report into `user-review` as feedback. Only the user invokes this skill. Claude never invokes it on its own, and a session that implemented cards, ran `implement-cards`, or ran `user-review` never runs it.
+The Post-Implementation critic loop (`scripts/run-critic-loop.ps1 -Loop implementation`), started by the chain after the agentic loop has finished every card and the state is at User Review, runs this skill unattended: 2 or 3 critic runs in parallel, then one triage run, each a fresh process (see Critic run and Triage run, below). Accepted findings become fix cards, which the loop builds before the next round; findings that need the user's call wait for User Review. The user may also invoke `/post-implementation-critic` in a fresh session; that run reports in the Output format instead of writing a findings file. A session that implemented cards, ran `implement-cards`, or ran `user-review` never runs it.
 
 ## Objective
 
@@ -45,7 +45,7 @@ Always read the kanban, the PRD, and the code. Read these, in this order, before
 3. `current/prd.md` — the plan the code must match. Include the rules that apply to every subsection (time source, boundaries, parents, coordinates), the Constants table, the Existing tests table, and Inputs, including any User Review refinements.
 4. The scope file, in `docs/scopes/` — the frozen scope: Scope in, Scope out, Locked decisions, Done criteria.
 5. `docs/decisions.md` — the decisions the PRD links, and any decision that supersedes them.
-6. `.local-docs/coding-conventions.md` — how GDScript is written. Read only. Never edit `.local-docs/`.
+6. The coding conventions inlined in `.claude/skills/implement-cards/SKILL.md`, section Coding conventions (inlined) — how GDScript is written, and the conventions review checklist in its Per-card process, step 5.
 7. The scope diff: `git diff --stat <base>..HEAD` and `git log --oneline <base>..HEAD`. `<base>` is the milestone branch, named after the milestone file. Then read the code: every new or changed game file in full, and every changed test file. This is not optional. A green suite proves only that the tests pass, not that they test the PRD.
 8. `docs/system-map.md` and the Documentation files in `docs/documentation/` that the kanban's "Documentation to update" lines name, plus any Documentation file that mentions a symbol the scope changed or removed.
 9. For the sweeps (steps 4 and 6): the readers of every symbol the scope added, changed, or removed, found with Grep across the game code, `tests/`, and `docs/`. Read only the matching lines and enough around them to judge.
@@ -128,7 +128,7 @@ The code follows the coding conventions and holds up when the next scope builds 
 
 - `gdformat --check` or `gdlint` reports a problem on a changed file.
 - A warning or error in the test run was introduced by this scope (step 2).
-- The code breaks a rule in `.local-docs/coding-conventions.md`. Quote the rule.
+- The code breaks a rule in the coding conventions inlined in `.claude/skills/implement-cards/SKILL.md`. Quote the rule.
 - A number that is a gameplay value is written inline instead of coming from `systems/tuning.gd`. A safety bound the PRD marks as "not a tuning value" is fine.
 - The same logic exists in two places where the PRD names one shared component. Example: a second firing path beside the shared spawner, or a second hit check beside the shared component.
 - A class or method doc comment describes behavior the code no longer has: a stale value, a removed step, or a dependency that is gone.
@@ -180,10 +180,54 @@ Report negative findings only. No praise, no summary of what is good, no list of
 
 The verdict is `passed` only if no question has a failure. Report in the shape in Output, then stop. The user copies the report into `user-review`.
 
+## Critic run (one critic in a critic loop)
+
+`scripts/run-critic-loop.ps1` starts 2 or 3 of these in parallel, each in a fresh context, and names in the prompt the loop, the round, this critic's number, what to check this round, the rejected log, and the findings file to write. A critic run follows the Process above, from the guard on, with these differences:
+
+- **A checklist, not a hunt.** Give every checklist item a verdict, in order: `pass`, or a finding. What was checked must be countable. "No findings" is a valid result; you are not expected to find something.
+- **This round's scope.** Round 1 checks all of the work. A later round checks only what changed since the round before (the prompt names how to see it) plus every item that failed in the previous triage.
+- **Evidence, or it is not a finding.** Each finding names where (file and line, or document and section), what is wrong, and the concrete failure it causes. A finding without evidence is not written.
+- **Severity.** Each finding is `blocking` or `minor`. Blocking: code that does not match the PRD or a card, an acceptance criterion with no test, invention, scope creep, docs drift, or a coding convention the code breaks. Wording and style are `minor`.
+- **The rejected log.** Read it first. Do not raise a finding it lists again unless you bring evidence it did not have; say what is new.
+- **Change nothing** but the findings file. Never edit the work, the kanban, or another critic's file.
+- Write the findings file in this format, then print the marker the prompt asks for:
+
+```markdown
+# Critic findings — <loop>, round <n>, critic <k>
+
+## Checklist
+
+- pass — <checklist item>
+- F1 — <checklist item>
+
+## Findings
+
+### F1 — blocking — <one-line title>
+
+Where: <file:line, or document > section>
+What: <what is wrong>
+Failure: <the concrete failure it causes>
+New evidence (only if the rejected log lists it): <what is new>
+```
+
+## Triage run (one per round)
+
+After the critics, `scripts/run-critic-loop.ps1` starts one triage run in a fresh context, as the writer of the work: a fresh session standing in for the card runs that built the scope. The prompt names the findings files, the rejected log, and the open-calls file.
+
+1. Read every findings file of the round. Merge findings that describe the same problem into one, keeping the strongest evidence.
+2. Check each merged finding against the work yourself. Give it one verdict, with the evidence for it:
+   - **accept** — it is right, and it is in this loop's remit;
+   - **reject** — it is wrong, out of scope, already handled, or a duplicate of a rejected finding with no new evidence. Rejecting is expected when a finding is wrong: push back on the merits, never accept by default to make the list shorter;
+   - **needs the user's call** — it needs a design decision, or a change to a locked decision or the scope.
+3. Apply every accepted finding: add one fix card per accepted finding (or per group of findings in one system) to `current/kanban.md`, at the end, with the next card number, Status `To do`, Depends on `none` unless it needs another fix card, an Acceptance that states the observable fix, the Tests that prove it, and a `- Feedback (1): critic, round <n>: <finding title>` line. A fix card is a Minor change: it never changes a PRD section.
+4. Append each rejected finding to the rejected log (`- <title> — rejected: <reason>`), and each needs-call finding to the open-calls file (`- <title> — <the question for the user>`). Never delete a line from either.
+5. Write the triage file: one line per merged finding — its title, its severity, its verdict, and the reason. End with `Accepted blocking: <k>`.
+6. Print `TRIAGE_DONE accepted_blocking=<k>`, where k counts the accepted `blocking` findings. Accepted `minor` findings are applied but do not count: they do not start another round.
+
 ## Rules
 
 - Always read the kanban, the PRD, and the code. A review that skips one of them is not this skill.
-- This skill is read-only. It never edits code, tests, the PRD, the kanban, the scope, the decisions log, Documentation, `.local-docs/`, or `.state.md`, and it never commits, merges, or pushes. Its only writes are the test run's output in `artifacts/`.
+- This skill is read-only. It never edits code, tests, the PRD, the kanban, the scope, the decisions log, Documentation, or `.state.md`, and it never commits, merges, or pushes. Its only writes are the test run's output in `artifacts/`.
 - It runs in a fresh context, never in a session that implemented cards or ran `user-review`.
 - It runs the full suite and lint itself. It never trusts "tests green" from the state, the kanban, or a commit message.
 - It checks only the five questions: acceptance coverage, correctness, scope and traceability, code quality, and Documentation drift. Everything else is a note.
@@ -194,7 +238,7 @@ The verdict is `passed` only if no question has a failure. Report in the shape i
 - It does not triage. Minor or Major is decided by `user-review` with the user. It does not re-litigate a decision or propose a design.
 - It does not change the state. The state stays at User Review.
 - The user decides. The verdict is a recommendation that the user carries into `user-review`. The user may accept the work with findings noted.
-- This skill is self-contained. It inlines the rules it needs and references only committed files plus `.state.md`, `current/prd.md`, `current/kanban.md`, and `.local-docs/coding-conventions.md`.
+- This skill is self-contained. It inlines the rules it needs and references only committed files plus `.state.md`, `current/prd.md`, `current/kanban.md`, and the coding conventions inlined in the `implement-cards` skill.
 - If a step fails (the suite cannot start, or a file is missing), stop, report it, and wait for the user to direct the fix.
 
 ## Output

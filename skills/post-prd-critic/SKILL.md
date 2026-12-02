@@ -1,7 +1,7 @@
 ---
 name: post-prd-critic
 model: opus
-description: "Runs the Post-PRD Critic on current/prd.md in a fresh context: checks the PRD against the scope, the locked decisions, the existing Documentation, and the code, for contradictions with locked decisions (including regressions to built behavior), scope expansion, testability, and length, judging each section by whether it slices into a good kanban that card runs can build into good code, and reports only failures, with evidence. Use when the user invokes /post-prd-critic in a separate fresh session while a Planning Session waits for the critic findings. Not for writing or fixing a PRD, running a Planning Session, reviewing code after implementation, or creating a kanban."
+description: "Runs the Post-PRD Critic on current/prd.md in a fresh context: checks the PRD against the scope, the locked decisions, the existing Documentation, and the code, for contradictions with locked decisions (including regressions to built behavior), scope expansion, testability, and length, judging each section by whether it slices into a good kanban that card runs can build into good code, and reports only failures, with evidence. Used by the PRD critic loop (scripts/run-critic-loop.ps1 -Loop prd), which runs 2-3 critic runs in parallel and one triage run per round, each in a fresh context; the user may also invoke /post-prd-critic in a fresh session. Not for writing or fixing a PRD, running a Planning Session, reviewing code after implementation, or creating a kanban."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -18,7 +18,7 @@ allowed-tools:
 
 ## Trigger
 
-The user invokes `/post-prd-critic` in a separate fresh context, after `write-prd` has written or updated the PRD and the Planning Session is waiting for the critic findings. Only the user invokes this skill. Claude never invokes it on its own, and the session that produced the PRD never runs it.
+The PRD critic loop (`scripts/run-critic-loop.ps1 -Loop prd`), started by the chain after `write-prd` has written or updated the PRD, runs this skill unattended: 2 or 3 critic runs in parallel, then one triage run, each a fresh process (see Critic run and Triage run, below). The user may also invoke `/post-prd-critic` in a fresh session; that run reports in the Output format instead of writing a findings file. The session that produced the PRD never runs it.
 
 ## Objective
 
@@ -159,6 +159,50 @@ Report negative findings only. No praise, no summary of what is good, no list of
 For each finding, give the location (PRD section and subsection), a short quote, the evidence (link or file and line), and the smallest change that would fix it. Do not rewrite the PRD and do not propose new design: if a fix needs a pick, say the question goes back to the Planning Session.
 
 The verdict is `passed` only if no question has a failure. Report in the shape in Output, then stop. The user copies the report into the Planning Session, which fixes only the failed questions.
+
+## Critic run (one critic in a critic loop)
+
+`scripts/run-critic-loop.ps1` starts 2 or 3 of these in parallel, each in a fresh context, and names in the prompt the loop, the round, this critic's number, what to check this round, the rejected log, and the findings file to write. A critic run follows the Process above, from the guard on, with these differences:
+
+- **A checklist, not a hunt.** Give every checklist item a verdict, in order: `pass`, or a finding. What was checked must be countable. "No findings" is a valid result; you are not expected to find something.
+- **This round's scope.** Round 1 checks all of the work. A later round checks only what changed since the round before (the prompt names how to see it) plus every item that failed in the previous triage.
+- **Evidence, or it is not a finding.** Each finding names where (file and line, or document and section), what is wrong, and the concrete failure it causes. A finding without evidence is not written.
+- **Severity.** Each finding is `blocking` or `minor`. Blocking: a contradiction with a locked decision, scope expansion, an untestable criterion, or a PRD over its length limit. Wording and style are `minor`.
+- **The rejected log.** Read it first. Do not raise a finding it lists again unless you bring evidence it did not have; say what is new.
+- **Change nothing** but the findings file. Never edit the work, the kanban, or another critic's file.
+- Write the findings file in this format, then print the marker the prompt asks for:
+
+```markdown
+# Critic findings — <loop>, round <n>, critic <k>
+
+## Checklist
+
+- pass — <checklist item>
+- F1 — <checklist item>
+
+## Findings
+
+### F1 — blocking — <one-line title>
+
+Where: <file:line, or document > section>
+What: <what is wrong>
+Failure: <the concrete failure it causes>
+New evidence (only if the rejected log lists it): <what is new>
+```
+
+## Triage run (one per round)
+
+After the critics, `scripts/run-critic-loop.ps1` starts one triage run in a fresh context, as the writer of the work: the PRD's writer, with the Planning Session's picks as the record. The prompt names the findings files, the rejected log, and the open-calls file.
+
+1. Read every findings file of the round. Merge findings that describe the same problem into one, keeping the strongest evidence.
+2. Check each merged finding against the work yourself. Give it one verdict, with the evidence for it:
+   - **accept** — it is right, and it is in this loop's remit;
+   - **reject** — it is wrong, out of scope, already handled, or a duplicate of a rejected finding with no new evidence. Rejecting is expected when a finding is wrong: push back on the merits, never accept by default to make the list shorter;
+   - **needs the user's call** — it needs a design decision, or a change to a locked decision or the scope.
+3. Apply every accepted finding: edit `current/prd.md` for each, the smallest change that resolves it, without re-litigating a locked decision. A finding that needs a pick the Planning Session did not make is a needs-call, not an accept.
+4. Append each rejected finding to the rejected log (`- <title> — rejected: <reason>`), and each needs-call finding to the open-calls file (`- <title> — <the question for the user>`). Never delete a line from either.
+5. Write the triage file: one line per merged finding — its title, its severity, its verdict, and the reason. End with `Accepted blocking: <k>`.
+6. Print `TRIAGE_DONE accepted_blocking=<k>`, where k counts the accepted `blocking` findings. Accepted `minor` findings are applied but do not count: they do not start another round.
 
 ## Rules
 
