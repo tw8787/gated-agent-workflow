@@ -2,7 +2,9 @@
 # Location: scripts/run-cleanup-loop.ps1 in the repo root, committed.
 # The cleanup-milestone skill launches it in the background (never in the
 # foreground: a foreground Bash call in Claude Code is killed after at most
-# 10 minutes). The user runs scripts/keep-awake.ps1 in their own terminal.
+# 10 minutes). It keeps the computer awake while it runs; Windows releases
+# that when it exits. Every step runs through scripts/run-claude.ps1, the one
+# runner, which waits out usage limits and relaunches a cut-off run.
 #
 # Stateless by design. Every time round, the next step is derived from disk:
 # current/cleanup/plan.md, the four findings files (code.md, docs.md,
@@ -33,7 +35,8 @@
 #          last "Status:" in the finding, which may span several lines)
 #        Status: Closed                                                  -> next pass
 #        all four Closed                                                 -> REVIEW (exit 0)
-#   4. Run one fresh headless Claude Code process for the step. Audit, crossdoc
+#   4. Run one fresh headless Claude Code process for the step, through
+#      scripts/run-claude.ps1. Audit, crossdoc
 #      and wrap runs use Opus (judgment); fix, crossdocfix, and synccheck runs
 #      use Sonnet.
 #      The run prints exactly one marker:
@@ -41,10 +44,10 @@
 #        NEEDS_INTERVENTION            - a real failure; the run wrote
 #                                        current/cleanup/handoff-note.md
 #   5. After the run:
-#        - Usage limit: wait until the limit resets (read from the run's
-#          output, otherwise 30 minutes), then run the same step again.
-#        - No marker, no note (cut off): run the same step again, at most 2
-#          times in a row, then stop with a handoff note.
+#        - The runner already waited out any usage limit and relaunched a
+#          run cut off without a marker, at most 2 times in a row. A run
+#          still unreported after that, or one that reached the turn cap,
+#          stops the loop with a handoff note.
 #        - NEEDS_INTERVENTION: stop (exit 1). The user gives a fix direction.
 #        - CLEANUP_STEP_DONE: verify the tree is clean, an audit made no
 #          commit, and the next step differs from this one (progress). After a
@@ -74,11 +77,12 @@ $GodotExe = Join-Path $RepoRoot "tools\godot\Godot_console.exe"
 $ArtifactsDir = Join-Path $RepoRoot "artifacts"
 $LockFile = Join-Path $RepoRoot "current\loop.lock"
 
+$Runner = Join-Path $PSScriptRoot "run-claude.ps1"
+$StepMarkerPattern = '(?m)^(CLEANUP_STEP_DONE\s+\S+|NEEDS_INTERVENTION)\s*$'
+
 $Passes = @("code", "docs", "tests", "sync")
-$MaxNoReportRetries = 2
-$MaxUsageLimitWaits = 8
-$DefaultUsageWaitMinutes = 30
-$MaxUsageWaitHours = 6
+
+Import-Module (Join-Path $PSScriptRoot "LoopSupport.psm1") -Force
 
 # Encoding: see run-agentic-loop.ps1. Every file is UTF-8 without a BOM.
 # This script itself is ASCII only, because Windows PowerShell 5.1 reads a
@@ -88,21 +92,12 @@ try { [Console]::OutputEncoding = $Utf8NoBom } catch { }
 $OutputEncoding = $Utf8NoBom
 $env:PYTHONUTF8 = "1"
 
-function Write-Utf8File {
-    param([string]$Path, [string]$Text)
-    [System.IO.File]::WriteAllText($Path, $Text, $Utf8NoBom)
-}
-
-function Read-Utf8File {
-    param([string]$Path)
-    if (-not (Test-Path $Path)) { return "" }
-    return [System.IO.File]::ReadAllText($Path, $Utf8NoBom)
-}
-
 function Stop-Loop {
     # Ends the loop. Code 1 = intervention, 2 = approval gate, 0 = review.
     param([int]$Code, [string]$Message, [string]$Result)
     Write-Host $Message
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = "Milestone cleanup"; state = "stopped"; needs_you = $Message; step = "" }
+    Show-LoopNotification -Title "My Game: the cleanup needs you" -Message $Message
     Write-Host "LOOP_RESULT: $Result"
     exit $Code
 }
@@ -323,31 +318,6 @@ function Close-Pass {
     Write-Host "The $Pass pass is closed."
 }
 
-# --- Usage limit ---
-
-function Test-UsageLimitOutput {
-    param([string]$Output)
-    return ($Output -match "(?i)hit your .{0,40}limit|usage limit|limit reached|rate limit")
-}
-
-function Get-UsageWaitSeconds {
-    # Reads "resets 5:50pm" / "resets 5pm" from the output. Waits until then
-    # plus 2 minutes. Falls back to 30 minutes; never more than 6 hours.
-    param([string]$Output)
-    $fallback = $DefaultUsageWaitMinutes * 60
-    if ($Output -notmatch '(?i)resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap]m)') { return $fallback }
-    $hour = [int]$Matches[1] % 12
-    if ($Matches[3].ToLower() -eq "pm") { $hour += 12 }
-    $minute = 0
-    if ($Matches[2]) { $minute = [int]$Matches[2] }
-    $now = Get-Date
-    $reset = Get-Date -Hour $hour -Minute $minute -Second 0
-    if ($reset -le $now) { $reset = $reset.AddDays(1) }
-    $seconds = [int]($reset - $now).TotalSeconds + 120
-    if ($seconds -gt $MaxUsageWaitHours * 3600) { return $fallback }
-    return $seconds
-}
-
 # --- Handoff note ---
 
 function Write-MinimalHandoffNote {
@@ -359,7 +329,7 @@ function Write-MinimalHandoffNote {
         "Step: $($Step.Id)`n" +
         "Status: Blocked - $Reason`n`n" +
         "## What failed, and why`n`n" +
-        "$Reason (exit code $ExitCode). This is what the loop script observed, not what the run reported.`n`n" +
+        "$Reason. This is what the loop script observed, not what the run reported.`n`n" +
         "## Files changed (uncommitted)`n`n" +
         "```````n$tree`n```````n`n" +
         "## Needed from the user`n`n" +
@@ -422,16 +392,16 @@ If it cannot be done, write current/cleanup/handoff-note.md from the skill's han
 "@
     $model = Get-StepModel -Step $Step
     Write-Host "$(Get-Date -Format s) Starting $($Step.Id) on $model."
-    # The prompt goes in on stdin, not as an argument: Windows PowerShell 5.1
-    # does not escape a double quote inside a native argument, so a quote in
-    # the prompt would cut it short. Stdin is passed as is, in UTF-8
-    # ($OutputEncoding above), by every PowerShell version.
-    $runLines = & {
-        $ErrorActionPreference = "Continue"
-        $prompt | claude -p --model $model --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep,Bash,Skill" --output-format text 2>&1 |
-            ForEach-Object { "$_" }
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = "Milestone cleanup"; state = "running"; needs_you = ""; current = $Step.Id }
+    # The runner's own retry notice applies unless this step already found
+    # partial work in the tree and says so in its prompt.
+    $runnerArguments = @{
+        RepoRoot = $RepoRoot; Prompt = $prompt; Model = $model; Label = $Step.Id; Kind = "cleanup"
+        MarkerPattern = $StepMarkerPattern
     }
-    return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = ($runLines -join "`n") }
+    if ($RetryNotice -ne "") { $runnerArguments["RetryNotice"] = $RetryNotice }
+    $run = & $Runner @runnerArguments
+    return [pscustomobject]@{ Outcome = $run.Outcome; Output = $run.Output; RawOutput = $run.RawOutput }
 }
 
 # --- Preconditions ---
@@ -465,17 +435,12 @@ if (-not (Test-Path $ArtifactsDir)) { New-Item -ItemType Directory -Path $Artifa
 
 # --- Main loop ---
 
+Enable-KeepAwake
 Enter-LoopLock
 try {
     $lastStepId = ""
-    $noReportRetries = 0
-    $usageWaits = 0
     while ($true) {
         $step = Get-NextStep
-        if ($step.Id -ne $lastStepId) {
-            $noReportRetries = 0
-            $usageWaits = 0
-        }
         $lastStepId = $step.Id
 
         # if, not switch: inside a PowerShell switch, continue applies to the
@@ -508,17 +473,17 @@ try {
         if ($output -match ('(?m)^CLEANUP_STEP_DONE\s+' + [regex]::Escape($step.Id) + '\s*$')) {
             $treeAfter = Get-GitStatusShort
             if ($treeAfter -ne "") {
-                Write-MinimalHandoffNote -Step $step -ExitCode $run.ExitCode -Output $output -Reason "the run reported done but left uncommitted changes"
+                Write-MinimalHandoffNote -Step $step -ExitCode 0 -Output $output -Reason "the run reported done but left uncommitted changes"
                 Stop-Intervention "Loop stopped: $($step.Id) reported done with uncommitted changes. See current/cleanup/handoff-note.md."
             }
             $headAfter = (git rev-parse HEAD).Trim()
             if ($step.Kind -in @("audit", "crossdoc", "wrap") -and $headAfter -ne $headBefore) {
-                Write-MinimalHandoffNote -Step $step -ExitCode $run.ExitCode -Output $output -Reason "an audit step made a commit; audits are read-only"
+                Write-MinimalHandoffNote -Step $step -ExitCode 0 -Output $output -Reason "an audit step made a commit; audits are read-only"
                 Stop-Intervention "Loop stopped: $($step.Id) committed during a read-only step. See current/cleanup/handoff-note.md."
             }
             $nextStep = Get-NextStep
             if ($nextStep.Id -eq $step.Id) {
-                Write-MinimalHandoffNote -Step $step -ExitCode $run.ExitCode -Output $output -Reason "the run reported done but the findings file does not show the step done"
+                Write-MinimalHandoffNote -Step $step -ExitCode 0 -Output $output -Reason "the run reported done but the findings file does not show the step done"
                 Stop-Intervention "Loop stopped: $($step.Id) reported done, but the findings file still shows it as the next step. See current/cleanup/handoff-note.md."
             }
             if ((Get-HandoffForStep -StepId $step.Id) -ne "") { Remove-Item -Path $HandoffFile }
@@ -534,31 +499,18 @@ try {
 
         if ($output -match '(?m)^NEEDS_INTERVENTION\s*$') {
             if ((Get-HandoffForStep -StepId $step.Id) -eq "") {
-                Write-MinimalHandoffNote -Step $step -ExitCode $run.ExitCode -Output $output -Reason "the run asked for intervention without writing a handoff note"
+                Write-MinimalHandoffNote -Step $step -ExitCode 0 -Output $output -Reason "the run asked for intervention without writing a handoff note"
             }
             Stop-Intervention "Loop stopped: $($step.Id) needs the user. The reason is in current/cleanup/handoff-note.md."
         }
 
-        if (Test-UsageLimitOutput -Output $output) {
-            $usageWaits++
-            if ($usageWaits -gt $MaxUsageLimitWaits) {
-                Write-MinimalHandoffNote -Step $step -ExitCode $run.ExitCode -Output $output -Reason "the usage limit stopped this step $MaxUsageLimitWaits times in a row"
-                Stop-Intervention "Loop stopped: the usage limit stopped $($step.Id) $MaxUsageLimitWaits times in a row."
-            }
-            $seconds = Get-UsageWaitSeconds -Output $output
-            $resume = (Get-Date).AddSeconds($seconds).ToString("HH:mm")
-            Write-Host "$(Get-Date -Format s) Usage limit during $($step.Id). Waiting until about $resume, then running it again."
-            Start-Sleep -Seconds $seconds
-            continue
+        $reason = switch ($run.Outcome) {
+            "TurnCap" { "the run reached the 100-turn cap; a run that long is stuck, and it is not retried" }
+            "UsageLimit" { "the usage limit stopped the run again and again; the runner's waits are spent" }
+            default { "the run ended without reporting, after the runner's retries" }
         }
-
-        $noReportRetries++
-        if ($noReportRetries -gt $MaxNoReportRetries) {
-            Write-MinimalHandoffNote -Step $step -ExitCode $run.ExitCode -Output $output -Reason "the run ended with no marker $($MaxNoReportRetries + 1) times in a row"
-            Stop-Intervention "Loop stopped: $($step.Id) ended without reporting $($MaxNoReportRetries + 1) times in a row. See current/cleanup/handoff-note.md."
-        }
-        Write-Host "$(Get-Date -Format s) $($step.Id) ended with no marker (exit code $($run.ExitCode)). Running it again ($noReportRetries of $MaxNoReportRetries)."
-        Start-Sleep -Seconds 60
+        Write-MinimalHandoffNote -Step $step -ExitCode 0 -Output $run.RawOutput -Reason $reason
+        Stop-Intervention "Loop stopped: $($step.Id): $reason. See current/cleanup/handoff-note.md."
     }
 } finally {
     Exit-LoopLock

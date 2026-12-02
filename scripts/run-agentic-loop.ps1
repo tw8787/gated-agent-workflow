@@ -1,51 +1,49 @@
-# Agentic loop script - iterates the kanban, one card at a time.
-# Location: scripts/run-agentic-loop.ps1 in the repo root, committed.
-# The implement-cards skill checks the preconditions and launches this script
-# in the background (never in the foreground: a foreground Bash call in Claude
-# Code is killed after at most 10 minutes). The user runs
-# scripts/keep-awake.ps1 in their own terminal. The script iterates the
-# cards, one at a time, and the skill reads the outcome when it exits.
-# A card run never writes .state.md. This script updates only the Kanban list
-# in it, after a card is done. Current node and Last completed are untouched
-# here; update-state writes those, at the end of the loop.
-# NO_CARDS is determined by this script (a card run never prints it), and a
-# failed run must write a handoff note that says why it failed.
-#
-# How it works, in order:
-#   1. Check .state.md (Current node is Implement Cards), current/kanban.md,
-#      current/prd.md, the scope branch, tools/godot/Godot_console.exe, the claude CLI,
-#      and artifacts/ (created if missing, for the JUnit export). If any check
-#      fails, stop and warn the user.
-#   1b. Take current/loop.lock (one loop at a time). A live lock is a stop;
-#      a stale lock (its process is gone) is reported, never cleared here.
-#      The lock is released on every exit except a killed process.
-#   2. Find the next unblocked card in the kanban (Status To do, Depends on
-#      all Done, in Build order). If none remain and all are Done, the loop
-#      ends (all cards done). If none are unblocked but some are Blocked, the
-#      loop ends (user intervention - the Blocked cards need direction).
-#   3. Run one fresh headless Claude Code run for that card:
-#        "<card prompt>" | claude -p --model sonnet --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep,Bash,Skill" --output-format text
-#      Each run is a fresh process, fresh context, and exits when the card
-#      is done. The run prints exactly one marker to stdout:
-#        CARD_DONE <card-id>   - card committed, tests green, lint/format clean, Documentation updated
-#        NEEDS_INTERVENTION    - 3 failed fix attempts, invention, scope creep, docs drift, or a failed commit
-#      NO_CARDS is not a run marker: this script determines it in step 2.
-#   4. On CARD_DONE, verify the kanban shows the card Done and git log shows
-#      a new commit, update the Kanban list in .state.md, delete the handoff
-#      note if it names that card, and loop to the next card.
-#      On NEEDS_INTERVENTION, a non-zero exit, or no marker, stop:
-#      verify current/handoff-note.md exists (write a minimal one from the
-#      run's output if it does not), make sure the card is marked Blocked in
-#      the kanban, and exit 1. The state is unchanged.
-#   5. When the loop ends with all cards done, exit 0. Either way, the
-#      implement-cards session is notified of the exit and reads the outcome
-#      from the kanban: all Done -> update-state to User Review; a Blocked
-#      card -> report the handoff note and wait for the user.
-#
-# Model: implementation runs on Sonnet. Each card run passes --model sonnet
-# explicitly, so a card run is Sonnet regardless of the parent session's model.
-# A fresh claude -p process takes its model from the --model flag.
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+    The Agentic loop: builds the kanban's cards one at a time, unattended.
 
+.DESCRIPTION
+    Launched in the background by the implement-cards skill (never in the
+    foreground: a foreground Bash call in Claude Code is killed after at most
+    10 minutes), or by scripts/run-chain.ps1. The session is notified when it
+    exits and reads the outcome from the kanban.
+
+    For each card, in Build order, the loop:
+
+      1. picks the next unblocked card (Status To do, every Depends on Done)
+         and sets it In progress;
+      2. runs it through scripts/run-claude.ps1, a fresh Sonnet process that
+         follows the implement-cards skill's Per-card process. The run writes
+         the code, the tests, the Documentation, and a commit plan
+         (current/commit-plan.json), and prints one marker: CARD_DONE <id> or
+         NEEDS_INTERVENTION. It never commits and never writes a Status line;
+      3. treats CARD_DONE as a claim and checks the card itself: still on the
+         scope branch; no protected path changed; no protected test changed;
+         lint and format clean; the full suite green with tests counted; the
+         commit plan well formed and covering the diff exactly;
+      4. makes the commits from the plan, marks the card Done, updates the
+         Kanban list in .state.md, and moves to the next card.
+
+    Any failed check, a NEEDS_INTERVENTION, a run that reached the turn cap,
+    or a run that stayed interrupted after the runner's retries marks the card
+    Blocked, makes sure current/handoff-note.md states the reason, notifies
+    the user, and exits 1. All cards Done exits 0.
+
+    The loop holds current/loop.lock for its whole run. It recovers from a
+    shutdown, an update restart, or a closed session on its own: a lock left
+    by a loop that is provably dead (no process with its ID, and no Claude
+    process it started) is cleared and logged; a card left In progress goes
+    back to To do, with its partial work kept in the working tree and named
+    in the handoff note.
+
+    The loop never writes Current node or Last completed in .state.md; the
+    update-state skill does, at the end.
+
+.PARAMETER RepoRoot
+    The repository root. Defaults to the current directory.
+#>
+[CmdletBinding()]
 param(
     [string]$RepoRoot = (Get-Location).Path
 )
@@ -53,44 +51,76 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+Import-Module (Join-Path $PSScriptRoot "LoopSupport.psm1") -Force
+
 $StateFile = Join-Path $RepoRoot ".state.md"
 $KanbanFile = Join-Path $RepoRoot "current\kanban.md"
 $PrdFile = Join-Path $RepoRoot "current\prd.md"
 $HandoffFile = Join-Path $RepoRoot "current\handoff-note.md"
+$CommitPlanFile = Join-Path $RepoRoot "current\commit-plan.json"
 $SkillFile = Join-Path $RepoRoot ".claude\skills\implement-cards\SKILL.md"
 $GodotExe = Join-Path $RepoRoot "tools\godot\Godot_console.exe"
 $ArtifactsDir = Join-Path $RepoRoot "artifacts"
+$JunitFile = Join-Path $ArtifactsDir "gut-junit.xml"
 $LockFile = Join-Path $RepoRoot "current\loop.lock"
+$Runner = Join-Path $PSScriptRoot "run-claude.ps1"
 
-# Encoding. Windows PowerShell 5.1 reads files without a byte order mark as
-# Windows-1252, writes Set-Content in Windows-1252, and decodes a native
-# command's output with the console code page (437). Every file here is UTF-8
-# without a BOM, and claude prints UTF-8, so all three are set to UTF-8 below.
-# Without this, a character such as an em dash or a middle dot is garbled in
-# the kanban, the state file, the handoff note, and the card prompt.
-$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-try { [Console]::OutputEncoding = $Utf8NoBom } catch { }
-$OutputEncoding = $Utf8NoBom
-# Card runs inherit this. Python on Windows otherwise opens files in the
-# locale code page (Windows-1252): an inline script that rewrites a UTF-8
-# file then saves non-ASCII characters as Windows-1252 bytes.
+# The markers a card run prints when it reports.
+$CardMarkerPattern = '(?m)^(CARD_DONE\s+card-\S+|NEEDS_INTERVENTION)\s*$'
+# Paths no card may change. The protection hook blocks them during the run;
+# this second check, on the diff, catches anything the hook's text match missed.
+$ProtectedPathPattern = '^(\.local-docs/|\.state\.md$|scripts/|\.claude/|CLAUDE\.md$)'
+# Commit subjects follow the commit skill: <type>(<system>): <summary>.
+$CommitSubjectPattern = '^(feat|fix|test|docs|refactor|chore)\([a-z0-9-]+\): \S.*$'
+# The full suite is fast at a fixed frame rate; ten minutes means it hung.
+$SuiteTimeoutSeconds = 600
+
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+try { [Console]::OutputEncoding = $utf8 } catch { }
+$OutputEncoding = $utf8
 $env:PYTHONUTF8 = "1"
 
-function Write-Utf8File {
-    # Writes text as UTF-8 without a BOM, exactly as given (no added newline).
-    param([string]$Path, [string]$Text)
-    [System.IO.File]::WriteAllText($Path, $Text, $Utf8NoBom)
+Enable-KeepAwake
+
+
+# --- Small helpers ---
+
+function Invoke-Git {
+    <#
+    .SYNOPSIS
+        Runs git with the given arguments and returns its output lines; throws on failure.
+    #>
+    param([Parameter(Mandatory)][string[]]$Arguments)
+    $lines = & {
+        $ErrorActionPreference = "Continue"
+        & git -C $RepoRoot @Arguments 2>&1 | ForEach-Object { "$_" }
+    }
+    if ($LASTEXITCODE -ne 0) {
+        throw "git $($Arguments -join ' ') failed: $($lines -join ' ')"
+    }
+    return @($lines)
 }
 
-function Stop-WithMessage {
-    param([string]$Message)
+function Stop-Loop {
+    <#
+    .SYNOPSIS
+        Ends the loop: updates the status, notifies the user, and exits.
+    #>
+    param([Parameter(Mandatory)][string]$Message, [int]$Code = 1)
     Write-Host $Message
-    exit 1
+    $needsYou = if ($Code -eq 0) { "User Review: playtest and review the scope." } else { $Message }
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ state = $(if ($Code -eq 0) { "finished" } else { "stopped" }); needs_you = $needsYou; step = "" }
+    $title = if ($Code -eq 0) { "My Game: all cards done" } else { "My Game: the loop needs you" }
+    Show-LoopNotification -Title $title -Message $Message
+    exit $Code
 }
+
+
+# --- The lock ---
 
 function Get-LockProcessId {
     # Reads the process ID from current/loop.lock ("pid=<n>" line), or 0.
-    $lockText = Get-Content -Encoding UTF8 -Path $LockFile -Raw -ErrorAction SilentlyContinue
+    $lockText = Read-Utf8File -Path $LockFile
     if ($lockText -match '(?m)^pid=(\d+)') { return [int]$Matches[1] }
     return 0
 }
@@ -104,53 +134,59 @@ function Test-LoopProcessAlive {
     return ($null -ne $process -and $process.ProcessName -in @("powershell", "pwsh"))
 }
 
-$CardRunMarker = "follow its Per-card process for one card"
-
-function Get-RunningCardRuns {
-    # Card runs still alive from an earlier loop. Killing a loop does not kill
-    # its claude -p child: the run keeps working and committing on its own.
-    # A card run is recognised by the first line of the prompt this script
-    # builds, which appears on its process command line.
-    @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue |
-        Where-Object { $null -ne $_.CommandLine -and $_.CommandLine.Contains($CardRunMarker) })
+function Get-ChildProcesses {
+    # Processes still running whose parent was the given process: the Claude
+    # runs a dead loop started. Killing a loop does not kill its children.
+    param([int]$ParentId)
+    return @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.ParentProcessId -eq $ParentId })
 }
 
 function Enter-LoopLock {
-    # One loop at a time, and never alongside an orphaned card run.
-    # Creates current/loop.lock atomically (CreateNew fails if the file
-    # exists), so two loops started together cannot both get it. A lock held
-    # by a live loop is a stop. A lock left by a dead loop is reported, never
-    # cleared silently: that loop may have left a card In progress.
-    try {
-        $stream = [System.IO.File]::Open($LockFile, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
-    } catch {
-        if (-not (Test-Path $LockFile)) { throw }
+    <#
+    .SYNOPSIS
+        Takes current/loop.lock: one loop at a time, never beside an orphaned run.
+
+    .DESCRIPTION
+        Creates the lock atomically (CreateNew fails if it exists), so two
+        loops started together cannot both get it. A lock held by a live loop
+        is a stop. A lock left by a dead loop is cleared, and the clearing
+        logged, only when the loop is provably dead: no process with its ID,
+        and no process it started still running. Anything less is reported
+        to the user and never cleared.
+    #>
+    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+        try {
+            $stream = [System.IO.File]::Open($LockFile, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+            $writer = New-Object System.IO.StreamWriter($stream)
+            $writer.Write("pid=$PID`nstarted=$(Get-Date -Format s)`n")
+            $writer.Close()
+            return
+        } catch {
+            if (-not (Test-Path $LockFile)) { throw }
+        }
         # A loop that just created the lock may not have written its PID yet.
         $lockPid = 0
-        for ($attempt = 0; $attempt -lt 20 -and $lockPid -eq 0; $attempt++) {
+        for ($wait = 0; $wait -lt 20 -and $lockPid -eq 0; $wait++) {
             $lockPid = Get-LockProcessId
             if ($lockPid -eq 0) { Start-Sleep -Milliseconds 100 }
         }
         if ($lockPid -eq 0) {
-            Stop-WithMessage "Loop not started: current/loop.lock exists but names no process. Check that no loop is running, then delete current/loop.lock and start again."
+            Stop-Loop "Loop not started: current/loop.lock exists but names no process. Check that no loop is running, then delete current/loop.lock and start again."
         }
         if (Test-LoopProcessAlive -ProcessId $lockPid) {
-            Stop-WithMessage "Loop not started: another loop is running (PID $lockPid, current/loop.lock). Only one loop runs at a time."
+            Stop-Loop "Loop not started: another loop is running (PID $lockPid). Only one loop runs at a time."
         }
-        Stop-WithMessage "Loop not started: stale lock current/loop.lock (PID $lockPid is not running). A previous loop died without cleaning up. Check the kanban for a card left In progress, then delete current/loop.lock and start again."
+        $children = @(Get-ChildProcesses -ParentId $lockPid)
+        if ($children.Count -gt 0) {
+            $childIds = ($children | ForEach-Object { $_.ProcessId }) -join ", "
+            Stop-Loop "Loop not started: a run started by a dead loop is still running (PID $childIds). Wait for it to finish, check the kanban, then start again."
+        }
+        Remove-Item -Path $LockFile
+        Add-RunLogEntry -RepoRoot $RepoRoot -Label "stale-lock" -Kind card -Model "none" -Outcome "ClearedLockOfDeadLoop$lockPid"
+        Write-Host "Cleared the lock of a loop that is no longer running (PID $lockPid)."
     }
-    $writer = New-Object System.IO.StreamWriter($stream)
-    $writer.Write("pid=$PID`nstarted=$(Get-Date -Format s)`n")
-    $writer.Close()
-    # Checked after taking the lock, so a live loop is reported as a live
-    # loop, not as an orphan. No loop holds the lock here, so any card run
-    # still alive was left by a loop that died.
-    $orphans = @(Get-RunningCardRuns)
-    if ($orphans.Count -gt 0) {
-        Exit-LoopLock
-        $orphanIds = ($orphans | ForEach-Object { $_.ProcessId }) -join ", "
-        Stop-WithMessage "Loop not started: a card run is still running (PID $orphanIds), left by a loop that died. Wait for it to finish, check the kanban, then start again."
-    }
+    Stop-Loop "Loop not started: could not take current/loop.lock."
 }
 
 function Exit-LoopLock {
@@ -160,14 +196,13 @@ function Exit-LoopLock {
     }
 }
 
+
+# --- The kanban ---
+
 function Get-AcceptanceText {
-    # Reads a card's Acceptance field in either form create-kanban may write:
-    #   - Acceptance: <criteria on the same line>
-    #   - Acceptance:
-    #     - <criterion>        (indented sub-bullets, one criterion each)
-    # Collects the same-line text plus every indented line after it, up to the
-    # next unindented line (the next "- Field:" bullet). Criteria are returned
-    # one per line, so markers such as (no-change) reach the card run intact.
+    # Reads a card's Acceptance in either form create-kanban writes: on the
+    # same line, or as indented sub-bullets. Criteria come back one per line,
+    # so markers such as (no-change) reach the card run intact.
     param([string]$Body)
     $collected = @()
     $inAcceptance = $false
@@ -187,11 +222,7 @@ function Get-AcceptanceText {
 }
 
 function Get-FeedbackText {
-    # Reads a card's "- Feedback (n): <item>" lines, added by user-review on a
-    # feedback pass, one per line, as written. Returns "" when the card has
-    # none. On a feedback pass these items are work for the round. The
-    # Acceptance may or may not still be met: a Major update can change it
-    # after the Feedback lines were written, so the prompt never claims it is.
+    # Reads a card's "- Feedback (n): <item>" lines, one per line, as written.
     param([string]$Body)
     $collected = @()
     foreach ($line in ($Body -split "\r?\n")) {
@@ -202,26 +233,16 @@ function Get-FeedbackText {
 
 function Get-KanbanCards {
     # Parses current/kanban.md into one object per card, in file (Build) order.
-    # Card format: "### card-nn-slug: Goal" followed by "- Field: value" bullets.
-    $text = Get-Content -Encoding UTF8 -Path $KanbanFile -Raw
+    $text = Read-Utf8File -Path $KanbanFile
     $cards = @()
-    $matches = [regex]::Matches($text, '(?ms)^### (card-\d+-[a-z0-9-]+): (.+?)$\r?\n(.*?)(?=^### |\z)')
-    foreach ($m in $matches) {
+    $found = [regex]::Matches($text, '(?ms)^### (card-\d+-[a-z0-9-]+): (.+?)$\r?\n(.*?)(?=^### |\z)')
+    foreach ($m in $found) {
         $body = $m.Groups[3].Value
         $card = [pscustomobject]@{
-            Id = $m.Groups[1].Value
-            Goal = $m.Groups[2].Value.Trim()
-            Acceptance = ""
-            Feedback = ""
-            PrdSection = ""
-            Tests = ""
-            Docs = ""
-            Status = ""
-            DependsOn = @()
-            CodeFiles = ""
+            Id = $m.Groups[1].Value; Goal = $m.Groups[2].Value.Trim()
+            Acceptance = (Get-AcceptanceText -Body $body); Feedback = (Get-FeedbackText -Body $body)
+            PrdSection = ""; Tests = ""; Docs = ""; Status = ""; DependsOn = @(); CodeFiles = ""
         }
-        $card.Acceptance = Get-AcceptanceText -Body $body
-        $card.Feedback = Get-FeedbackText -Body $body
         if ($body -match '(?m)^- PRD section: (.+)$') { $card.PrdSection = $Matches[1].Trim() }
         if ($body -match '(?m)^- Tests: (.+)$') { $card.Tests = $Matches[1].Trim() }
         if ($body -match '(?m)^- Documentation to update: (.+)$') { $card.Docs = $Matches[1].Trim() }
@@ -240,25 +261,26 @@ function Get-KanbanCards {
 
 function Get-CardStatus {
     param([pscustomobject]$Card)
-    if ($Card.Status -eq "Done") { return "Done" }
-    if ($Card.Status -eq "To do") { return "To do" }
-    if ($Card.Status -eq "In progress") { return "In progress" }
-    if ($Card.Status -like "Blocked*") { return "Blocked" }
+    switch -Wildcard ($Card.Status) {
+        "Done" { return "Done" }
+        "To do" { return "To do" }
+        "In progress" { return "In progress" }
+        "Blocked*" { return "Blocked" }
+    }
     return "Unknown"
 }
 
 function Set-CardStatus {
-    # Sets one card's Status line in current/kanban.md, by line edit. No other lines change.
+    # Sets one card's Status line in current/kanban.md. No other line changes.
     param([string]$CardId, [string]$NewStatus)
-    $text = Get-Content -Encoding UTF8 -Path $KanbanFile -Raw
-    $newline = "`n"
-    if ($text -match "`r`n") { $newline = "`r`n" }
+    $text = Read-Utf8File -Path $KanbanFile
+    $newline = if ($text -match "`r`n") { "`r`n" } else { "`n" }
     $lines = $text -split '\r?\n'
     $headerIndex = -1
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match "^### $CardId`:") { $headerIndex = $i; break }
     }
-    if ($headerIndex -lt 0) { Stop-WithMessage "Kanban has no card $CardId. Stop." }
+    if ($headerIndex -lt 0) { Stop-Loop "Kanban has no card $CardId. Stop." }
     for ($i = $headerIndex + 1; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match "^### ") { break }
         if ($lines[$i] -match "^- Status: ") {
@@ -267,29 +289,20 @@ function Set-CardStatus {
             return
         }
     }
-    Stop-WithMessage "Kanban card $CardId has no Status line. Stop."
+    Stop-Loop "Kanban card $CardId has no Status line. Stop."
 }
 
 function Update-StateKanbanList {
-    # Updates the Kanban list in .state.md for one finished card. Only that
-    # card's segment changes; Current node and Last completed are untouched.
-    # The state file is otherwise written only by the update-state skill.
+    # Sets one card to Done in the Kanban list of .state.md. Only that card's
+    # line changes; Current node and Last completed are update-state's.
     param([string]$CardId)
-    $text = Get-Content -Encoding UTF8 -Path $StateFile -Raw
-    # update-state writes each card as "- <card-id>: <Status>". Match the id
-    # followed by a colon, whitespace, or the line end (never a longer id that shares the
-    # prefix) and rewrite the status in that same form, so the line is
-    # replaced in place instead of a second line being added for the card.
+    $text = Read-Utf8File -Path $StateFile
     $escapedId = [regex]::Escape($CardId)
     $pattern = "(?m)(^\s*-\s*$escapedId)(?::[ \t]*|[ \t]+|(?=\r?$))[^;\r\n]*"
     $hasLine = $text -match "(?m)^\s*-\s*$escapedId(?::|[ \t]|\r?$)"
     $updated = [regex]::Replace($text, $pattern, '${1}: Done')
-    if ($hasLine -and $updated -eq $text) {
-        # The card's line already reads Done: nothing to write.
-        return
-    }
+    if ($hasLine -and $updated -eq $text) { return }
     if (-not $hasLine) {
-        # No line for this card yet: add one after the Kanban: line.
         $updated = [regex]::Replace($text, "(?m)^(Kanban:.*)$", "`$1`n  - ${CardId}: Done", 1)
     }
     if ($updated -eq $text) {
@@ -300,7 +313,6 @@ function Update-StateKanbanList {
 }
 
 function Test-DependenciesDone {
-    # True when every card this card depends on is Done.
     param([pscustomobject]$Card, [object[]]$Cards)
     foreach ($depId in $Card.DependsOn) {
         $dep = $Cards | Where-Object { $_.Id -eq $depId } | Select-Object -First 1
@@ -309,221 +321,378 @@ function Test-DependenciesDone {
     return $true
 }
 
-function Write-MinimalHandoffNote {
-    # A run that fails without writing a handoff note leaves no reason behind.
-    # Write a minimal one from what this script observed, so the user still
-    # has the card, the exit code, and the run's last output.
-    param([pscustomobject]$Card, [int]$ExitCode, [string]$Output)
+
+# --- Handoff notes ---
+
+function Write-LoopHandoffNote {
+    <#
+    .SYNOPSIS
+        Writes the handoff note for a card the run could not report on itself.
+
+    .DESCRIPTION
+        Every stop states its reason. When the run crashed, reached the turn
+        cap, stayed interrupted, or failed the loop's own check, the loop
+        writes the note from what it saw. A note the run wrote is kept, and
+        the loop's reason is appended to it.
+    #>
+    param(
+        [Parameter(Mandatory)][pscustomobject]$Card,
+        [Parameter(Mandatory)][string]$Reason,
+        [Parameter(Mandatory)][string]$Detail,
+        [string]$Output = ""
+    )
     $tail = ($Output -split "`n" | Select-Object -Last 40) -join "`n"
-    if (Test-UsageLimitOutput -Output $Output) {
-        Write-UsageLimitHandoffNote -Card $Card -ExitCode $ExitCode -Tail $tail
+    $tree = (Invoke-Git -Arguments @("status", "--short")) -join "`n"
+    if ($tree -eq "") { $tree = "None." }
+    $section = "## Stopped by the loop: $Reason`n`n$Detail`n`n" +
+        "### Uncommitted changes in the working tree`n`n``````n$tree`n```````n`n" +
+        "### Run output (last 40 lines)`n`n``````n$tail`n```````n"
+    $existing = Read-Utf8File -Path $HandoffFile
+    if ($existing -match [regex]::Escape($Card.Id)) {
+        Write-Utf8File -Path $HandoffFile -Text "$existing`n$section"
         return
     }
     $note = "# Handoff note - $($Card.Id)`n`n" +
         "Card: $($Card.Id) - $($Card.Goal)`n" +
-        "Status: Blocked (failure-blocked) - run ended without a handoff note`n" +
+        "Status: Blocked (failure-blocked) - $Reason`n" +
         "PRD section: $($Card.PrdSection)`n`n" +
-        "## What failed, and why`n`n" +
-        "The card run ended without writing a handoff note (exit code $ExitCode). " +
-        "The reason below is what this script observed, not what the run reported.`n`n" +
-        "## Attempts`n`n" +
-        "1. The card run ended without reporting. See the output tail below.`n`n" +
-        "## What was already tried - do not redo`n`n" +
-        "- Unknown: the run did not report what it tried.`n`n" +
-        "## Files changed (uncommitted)`n`n" +
-        "- Unknown: check git status for the working tree.`n`n" +
-        "## Decisions made`n`n" +
-        "- None recorded.`n`n" +
-        "## Suspected cause`n`n" +
-        "Unknown: the run ended without a marker or a note.`n`n" +
         "## Needed from the user`n`n" +
-        "Direction on how to proceed with this card.`n`n" +
-        "## Next step`n`n" +
-        "Decide the fix direction, then re-run the loop for this card.`n`n" +
-        "## Run output (last 40 lines)`n`n" +
-        "```````n$tail`n```````n"
+        "A fix direction for this card, or 'retry as is'.`n`n" + $section
     Write-Utf8File -Path $HandoffFile -Text $note
 }
 
-function Write-NoCommitHandoffNote {
-    # The run printed CARD_DONE but made no commit. Most often a feedback pass
-    # where the run judged the card finished from its Acceptance and skipped
-    # the Feedback items. Its Status line differs from the interrupted-run
-    # notes, so implement-cards treats it as a failure, not an automatic retry.
-    param([pscustomobject]$Card, [string]$Output)
-    $tail = ($Output -split "`n" | Select-Object -Last 40) -join "`n"
-    $feedback = "None on the card."
-    if ($Card.Feedback -ne "") { $feedback = $Card.Feedback }
-    $note = "# Handoff note - $($Card.Id)`n`n" +
-        "Card: $($Card.Id) - $($Card.Goal)`n" +
-        "Status: Blocked (failure-blocked) - reported done with no commit`n" +
-        "PRD section: $($Card.PrdSection)`n`n" +
-        "## What failed, and why`n`n" +
-        "The card run printed CARD_DONE $($Card.Id) and marked the card Done, but git log shows no new commit. " +
-        "A card is done only after at least one commit for the run.`n`n" +
-        "## Attempts`n`n" +
-        "1. The run reported done without committing. See the output tail below.`n`n" +
-        "## What was already tried - do not redo`n`n" +
-        "- Reporting the card done from its Acceptance alone. On a feedback pass the Feedback items below are work, and the Acceptance must be checked against the code, not assumed met.`n`n" +
-        "## Files changed (uncommitted)`n`n" +
-        "- Check git status: the run may have left uncommitted work.`n`n" +
-        "## Decisions made`n`n" +
-        "- None recorded.`n`n" +
-        "## Suspected cause`n`n" +
-        "The run judged the card finished without applying its Feedback items, or every item was kanban only.`n`n" +
-        "## Feedback on the card`n`n" +
-        "$feedback`n`n" +
-        "## Needed from the user`n`n" +
-        "Direction: apply the Feedback items above (name them), or confirm the card needs no work this round.`n`n" +
-        "## Next step`n`n" +
-        "Give the fix direction, then re-run the loop for this card.`n`n" +
-        "## Run output (last 40 lines)`n`n" +
-        "```````n$tail`n```````n"
-    Write-Utf8File -Path $HandoffFile -Text $note
+function Stop-Card {
+    # Blocks the card with its reason in the handoff note, then ends the loop.
+    param(
+        [Parameter(Mandatory)][pscustomobject]$Card,
+        [Parameter(Mandatory)][string]$Reason,
+        [Parameter(Mandatory)][string]$Detail,
+        [string]$Output = ""
+    )
+    Write-LoopHandoffNote -Card $Card -Reason $Reason -Detail $Detail -Output $Output
+    Set-CardStatus -CardId $Card.Id -NewStatus "Blocked (failure-blocked) - $Reason - see current/handoff-note.md"
+    Stop-Loop "Card $($Card.Id) is Blocked: $Reason. The reason is in current/handoff-note.md. Next: invoke /implement-cards and give a fix direction."
 }
 
-function Test-UsageLimitOutput {
-    # True when the run's output says it stopped on a Claude usage limit, for
-    # example "You've hit your 5-hour limit - resets 5:50pm". Checked only on
-    # a run that ended without a note and without CARD_DONE.
-    param([string]$Output)
-    return ($Output -match "(?i)hit your .{0,40}limit|usage limit|limit reached|rate limit")
+
+# --- The loop's own check of a finished card ---
+
+function Get-ChangedPaths {
+    # Every path the working tree changes against HEAD, tracked or new, with
+    # forward slashes. Gitignored files (current/, artifacts/) are not listed.
+    $paths = @()
+    foreach ($line in (Invoke-Git -Arguments @("status", "--porcelain", "--untracked-files=all"))) {
+        if ($line.Length -lt 4) { continue }
+        $path = $line.Substring(3)
+        if ($path -match ' -> (.+)$') { $path = $Matches[1] }
+        $paths += $path.Trim('"').Replace("\", "/")
+    }
+    return @($paths)
 }
 
-function Write-UsageLimitHandoffNote {
-    # The card did not fail: the run was cut off by the Claude usage limit.
-    # Say so, so the user does not debug a card that has nothing wrong with it.
-    param([pscustomobject]$Card, [int]$ExitCode, [string]$Tail)
-    $note = "# Handoff note - $($Card.Id)`n`n" +
-        "Card: $($Card.Id) - $($Card.Goal)`n" +
-        "Status: Blocked (failure-blocked) - usage limit, retry as is`n" +
-        "PRD section: $($Card.PrdSection)`n`n" +
-        "## What failed, and why`n`n" +
-        "Nothing in the card failed. The card run stopped because the Claude usage limit was reached (exit code $ExitCode). " +
-        "The run's own output says so; see the output tail below.`n`n" +
-        "## Attempts`n`n" +
-        "1. The run was cut off by the usage limit before it finished.`n`n" +
-        "## What was already tried - do not redo`n`n" +
-        "- Nothing to avoid: the run did not reach a failure. Check git status and git log for any partial work it left.`n`n" +
-        "## Files changed (uncommitted)`n`n" +
-        "- Check git status: the run may have left partial, uncommitted work.`n`n" +
-        "## Decisions made`n`n" +
-        "- None recorded.`n`n" +
-        "## Suspected cause`n`n" +
-        "Usage limit. Not a card problem.`n`n" +
-        "## Needed from the user`n`n" +
-        "Wait until the limit resets (the output tail says when), then give the fix direction: retry as is.`n`n" +
-        "## Next step`n`n" +
-        "Retry as is: set the card to To do and re-run the loop after the limit resets.`n`n" +
-        "## Run output (last 40 lines)`n`n" +
-        "```````n$Tail`n```````n"
-    Write-Utf8File -Path $HandoffFile -Text $note
+function Get-TestFunctionBodies {
+    # Splits GDScript text into a map of function name -> body text.
+    param([string]$Text)
+    $bodies = @{}
+    $found = [regex]::Matches($Text, '(?ms)^func\s+([A-Za-z0-9_]+)\s*\(.*?(?=^func\s|^class\s|\z)')
+    foreach ($m in $found) { $bodies[$m.Groups[1].Value] = $m.Value.TrimEnd() }
+    return $bodies
 }
 
-# --- Preconditions: stop before any card if the setup is wrong. ---
+function Find-ProtectedTestChanges {
+    <#
+    .SYNOPSIS
+        Lists the test functions a card changed that its Tests field does not list.
 
-if (-not (Test-Path $StateFile)) {
-    Stop-WithMessage ".state.md is missing. Stop. Tell the user, offer to recreate it with approval, otherwise assume Waiting for scope."
-}
-if (-not (Test-Path $KanbanFile)) {
-    Stop-WithMessage "current/kanban.md is missing. Stop. The state guard should have caught this."
-}
-if (-not (Test-Path $PrdFile)) {
-    Stop-WithMessage "current/prd.md is missing. Stop. The state guard should have caught this."
-}
-if (-not (Test-Path $SkillFile)) {
-    Stop-WithMessage ".claude/skills/implement-cards/SKILL.md is missing. Stop. A card run cannot read the skill it must follow."
-}
-if (-not (Test-Path $GodotExe)) {
-    Stop-WithMessage "tools/godot/Godot_console.exe is missing. Stop. Tests cannot run without the Godot executable."
-}
-if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
-    Stop-WithMessage "The claude CLI is not on PATH. Stop. Card runs need it."
+    .DESCRIPTION
+        A card adds or changes only the tests it lists. For every test file
+        that existed at HEAD and changed, it compares each function with its
+        HEAD version. A changed or deleted test_ function the card does not
+        list is a violation. A changed helper (a _ function) is a violation
+        when an unlisted test calls it. A deleted test file is a violation
+        unless the card lists every test in it.
+    #>
+    param([Parameter(Mandatory)][pscustomobject]$Card, [Parameter(Mandatory)][string[]]$ChangedPaths)
+    $listed = @([regex]::Matches($Card.Tests, 'test_[A-Za-z0-9_]+') | ForEach-Object { $_.Value })
+    $violations = @()
+    foreach ($path in $ChangedPaths) {
+        if ($path -notmatch '^tests/.+\.gd$') { continue }
+        $headText = & { $ErrorActionPreference = "Continue"; git -C $RepoRoot show "HEAD:$path" 2>$null }
+        if ($LASTEXITCODE -ne 0) { continue }  # a new file: nothing to protect
+        $before = Get-TestFunctionBodies -Text ($headText -join "`n")
+        $fullPath = Join-Path $RepoRoot $path
+        $after = @{}
+        if (Test-Path -LiteralPath $fullPath) { $after = Get-TestFunctionBodies -Text (Read-Utf8File -Path $fullPath) }
+        foreach ($name in $before.Keys) {
+            $changed = (-not $after.ContainsKey($name)) -or ($after[$name] -replace '\r', '') -ne ($before[$name] -replace '\r', '')
+            if (-not $changed) { continue }
+            if ($name.StartsWith("test_")) {
+                if ($listed -notcontains $name) { $violations += "$path`: $name (not on the card)" }
+                continue
+            }
+            $callers = @($before.Keys | Where-Object { $_.StartsWith("test_") -and $listed -notcontains $_ -and $before[$_] -match "\b$name\(" })
+            if ($callers.Count -gt 0) { $violations += "$path`: helper $name, used by unlisted $($callers -join ', ')" }
+        }
+    }
+    return @($violations)
 }
 
-$stateText = Get-Content -Encoding UTF8 -Path $StateFile -Raw
+function Invoke-FullSuite {
+    <#
+    .SYNOPSIS
+        Runs the full GUT suite headless at the fixed frame rate.
+
+    .OUTPUTS
+        A PSCustomObject: Passed (bool), Tests (int), Failures (int), Detail (string).
+    #>
+    if (Test-Path $JunitFile) { Remove-Item $JunitFile }
+    $arguments = @("--headless", "--fixed-fps", "60", "--path", $RepoRoot, "-s", "addons/gut/gut_cmdln.gd",
+        "-gconfig=", "-gdir=res://tests", "-ginclude_subdirs", "-gjunit_xml_file=$JunitFile", "-gexit")
+    $logFile = Join-Path $ArtifactsDir "loop-suite.log"
+    $process = Start-Process -FilePath $GodotExe -ArgumentList $arguments -NoNewWindow -PassThru `
+        -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
+    if (-not $process.WaitForExit($SuiteTimeoutSeconds * 1000)) {
+        $process.Kill()
+        return [pscustomobject]@{ Passed = $false; Tests = 0; Failures = 0; Detail = "The full suite did not finish in $SuiteTimeoutSeconds s; it was stopped." }
+    }
+    if (-not (Test-Path $JunitFile)) {
+        return [pscustomobject]@{ Passed = $false; Tests = 0; Failures = 0; Detail = "The full suite wrote no JUnit file; see artifacts/loop-suite.log." }
+    }
+    [xml]$junit = Read-Utf8File -Path $JunitFile
+    $tests = 0
+    $failures = 0
+    $failed = @()
+    foreach ($suite in $junit.SelectNodes("//testsuite")) {
+        $tests += [int]$suite.tests
+        foreach ($case in $suite.SelectNodes("testcase[failure]")) {
+            $failures++
+            $failed += "$($suite.name) :: $($case.name)"
+        }
+    }
+    if ($tests -eq 0) {
+        return [pscustomobject]@{ Passed = $false; Tests = 0; Failures = 0; Detail = "Zero tests ran: a setup failure, not a pass." }
+    }
+    $detail = if ($failures -gt 0) { "Failing: " + ($failed -join "; ") } else { "$tests tests, all green." }
+    return [pscustomobject]@{ Passed = ($failures -eq 0); Tests = $tests; Failures = $failures; Detail = $detail }
+}
+
+function Test-LintClean {
+    # Runs gdformat --check and gdlint on the changed GDScript files.
+    param([string[]]$ChangedPaths)
+    $scripts = @($ChangedPaths | Where-Object { $_ -match '\.gd$' -and (Test-Path -LiteralPath (Join-Path $RepoRoot $_)) })
+    if ($scripts.Count -eq 0) { return "" }
+    $problems = @()
+    Push-Location $RepoRoot
+    try {
+        $format = & { $ErrorActionPreference = "Continue"; gdformat --check @scripts 2>&1 | ForEach-Object { "$_" } }
+        if ($LASTEXITCODE -ne 0) { $problems += ($format -join "`n") }
+        $lint = & { $ErrorActionPreference = "Continue"; gdlint @scripts 2>&1 | ForEach-Object { "$_" } }
+        if ($LASTEXITCODE -ne 0) { $problems += ($lint -join "`n") }
+    } finally {
+        Pop-Location
+    }
+    return ($problems -join "`n")
+}
+
+function Get-CommitPlan {
+    <#
+    .SYNOPSIS
+        Reads and validates current/commit-plan.json against the diff.
+
+    .DESCRIPTION
+        The plan is {"commits": [{"message": "...", "files": ["..."]}]}, in the
+        order the commits are made. Each subject follows the commit skill's
+        format; a docs commit holds only docs/ files and a code commit none;
+        every changed path is in exactly one commit, and no commit names a
+        path that did not change. Returns the plan, or throws with the reason.
+    #>
+    param([Parameter(Mandatory)][string[]]$ChangedPaths)
+    if (-not (Test-Path $CommitPlanFile)) { throw "The run wrote no current/commit-plan.json." }
+    try { $plan = (Read-Utf8File -Path $CommitPlanFile) | ConvertFrom-Json } catch { throw "current/commit-plan.json is not valid JSON: $($_.Exception.Message)" }
+    $commits = @($plan.commits)
+    if ($commits.Count -eq 0) { throw "The commit plan has no commits." }
+    $planned = @{}
+    foreach ($commit in $commits) {
+        $subject = ([string]$commit.message -split "\r?\n")[0]
+        if ($subject -notmatch $CommitSubjectPattern) { throw "Commit subject '$subject' is not <type>(<system>): <summary> with an allowed type." }
+        $type = $subject.Substring(0, $subject.IndexOf("("))
+        foreach ($file in @($commit.files)) {
+            $path = ([string]$file).Replace("\", "/")
+            if ($planned.ContainsKey($path)) { throw "$path is in more than one commit." }
+            $planned[$path] = $true
+            $isDocs = $path.StartsWith("docs/")
+            if ($type -eq "docs" -and -not $isDocs) { throw "Docs commit '$subject' includes $path, which is not Documentation." }
+            if ($type -in @("feat", "fix", "test", "refactor") -and $isDocs) { throw "Code commit '$subject' includes Documentation $path; docs commits are separate." }
+        }
+    }
+    $missing = @($ChangedPaths | Where-Object { -not $planned.ContainsKey($_) })
+    $extra = @($planned.Keys | Where-Object { $ChangedPaths -notcontains $_ })
+    if ($missing.Count -gt 0) { throw "The commit plan leaves out changed files: $($missing -join ', ')." }
+    if ($extra.Count -gt 0) { throw "The commit plan names files that did not change: $($extra -join ', ')." }
+    return $commits
+}
+
+function Test-CardDone {
+    <#
+    .SYNOPSIS
+        The loop's own check of a card the run reported done.
+
+    .OUTPUTS
+        "" when the card passes, otherwise the reason it does not; plus the
+        validated commit plan in $script:checkedPlan.
+    #>
+    param([Parameter(Mandatory)][pscustomobject]$Card, [Parameter(Mandatory)][string]$ExpectedBranch)
+    $branch = (Invoke-Git -Arguments @("branch", "--show-current"))[0].Trim()
+    if ($branch -ne $ExpectedBranch) { return "the run left the scope branch: on $branch, expected $ExpectedBranch" }
+    $changed = @(Get-ChangedPaths)
+    if ($changed.Count -eq 0) { return "the run reported done but changed nothing" }
+    $protected = @($changed | Where-Object { $_ -match $ProtectedPathPattern })
+    if ($protected.Count -gt 0) { return "the run changed protected paths: $($protected -join ', ')" }
+    $testChanges = @(Find-ProtectedTestChanges -Card $Card -ChangedPaths $changed)
+    if ($testChanges.Count -gt 0) { return "the run changed tests the card does not list: $($testChanges -join '; ')" }
+    $lint = Test-LintClean -ChangedPaths $changed
+    if ($lint -ne "") { return "lint or format is not clean:`n$lint" }
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ step = "Loop check: running the full suite" }
+    $suite = Invoke-FullSuite
+    if (-not $suite.Passed) { return "the full suite is not green: $($suite.Detail)" }
+    try { $script:checkedPlan = Get-CommitPlan -ChangedPaths $changed } catch { return "the commit plan is wrong: $($_.Exception.Message)" }
+    $script:lastSuite = $suite
+    return ""
+}
+
+function Invoke-CommitPlan {
+    # Makes the plan's commits in order, with the local hooks running.
+    param([Parameter(Mandatory)][object[]]$Commits)
+    $messageFile = Join-Path $RepoRoot "current\commit-message.txt"
+    foreach ($commit in $Commits) {
+        $files = @($commit.files | ForEach-Object { ([string]$_).Replace("\", "/") })
+        Invoke-Git -Arguments (@("add", "--all", "--") + $files) | Out-Null
+        Write-Utf8File -Path $messageFile -Text ([string]$commit.message).Trim()
+        Invoke-Git -Arguments @("commit", "--quiet", "--file", $messageFile) | Out-Null
+    }
+    Remove-Item -Path $messageFile -ErrorAction SilentlyContinue
+    Remove-Item -Path $CommitPlanFile -ErrorAction SilentlyContinue
+}
+
+
+# --- Status ---
+
+function Update-Progress {
+    # Writes the overall progress fields of the status file.
+    param([object[]]$Cards, [pscustomobject]$Current, [string]$LastResult)
+    $done = @($Cards | Where-Object { (Get-CardStatus $_) -eq "Done" }).Count
+    $total = $Cards.Count
+    $eta = ""
+    if ($script:finishedDurations.Count -gt 0) {
+        $average = ($script:finishedDurations | Measure-Object -Average).Average
+        $eta = "{0:N0} min" -f (($total - $done) * $average / 60)
+    }
+    $fields = @{
+        node = "Implement Cards"; state = "running"; needs_you = ""
+        progress_done = $done; progress_total = $total
+        progress_percent = $(if ($total -gt 0) { [int](100 * $done / $total) } else { 0 })
+        eta = $eta; loop_started = $script:loopStarted.ToString("s")
+    }
+    if ($null -ne $Current) { $fields["current"] = "$($Current.Id) - $($Current.Goal)" }
+    if ($LastResult -ne "") { $fields["last_result"] = $LastResult }
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields $fields
+}
+
+
+# --- Preconditions ---
+
+foreach ($required in @(
+        @{ Path = $StateFile; Message = ".state.md is missing. Stop. Tell the user; offer to recreate it with approval." },
+        @{ Path = $KanbanFile; Message = "current/kanban.md is missing. Stop. The state guard should have caught this." },
+        @{ Path = $PrdFile; Message = "current/prd.md is missing. Stop. The state guard should have caught this." },
+        @{ Path = $SkillFile; Message = ".claude/skills/implement-cards/SKILL.md is missing. Stop. A card run cannot follow it." },
+        @{ Path = $GodotExe; Message = "tools/godot/Godot_console.exe is missing. Stop. Tests cannot run without it." },
+        @{ Path = $Runner; Message = "scripts/run-claude.ps1 is missing. Stop." })) {
+    if (-not (Test-Path $required.Path)) { Stop-Loop $required.Message }
+}
+if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { Stop-Loop "The claude CLI is not on PATH. Stop. Card runs need it." }
+
+$stateText = Read-Utf8File -Path $StateFile
 if ($stateText -notmatch '(?m)^Current node:\s*Implement Cards\s*$') {
-    Stop-WithMessage ".state.md does not say Current node: Implement Cards. Stop. The loop runs only in Implement Cards."
+    Stop-Loop ".state.md does not say Current node: Implement Cards. Stop. The loop runs only in Implement Cards."
 }
 $scopeFile = ""
 $milestoneFile = ""
 if ($stateText -match '(?m)^Scope:\s*(.+?)\s*$') { $scopeFile = $Matches[1].Trim() }
 if ($stateText -match '(?m)^Milestone:\s*(.+?)\s*$') { $milestoneFile = $Matches[1].Trim() }
-if ($scopeFile -eq "" -or $scopeFile -eq "not yet picked" -or $milestoneFile -eq "" -or $milestoneFile -eq "not yet picked") {
-    Stop-WithMessage ".state.md has no scope or milestone picked. Stop."
+if ($scopeFile -in @("", "not yet picked") -or $milestoneFile -in @("", "not yet picked")) {
+    Stop-Loop ".state.md has no scope or milestone picked. Stop."
 }
-if (-not (Test-Path (Join-Path $RepoRoot "docs\scopes\$scopeFile"))) {
-    Stop-WithMessage "The scope file docs/scopes/$scopeFile is missing. Stop. Files on disk win."
-}
-if (-not (Test-Path (Join-Path $RepoRoot "docs\milestones\$milestoneFile"))) {
-    Stop-WithMessage "The milestone file docs/milestones/$milestoneFile is missing. Stop. Files on disk win."
+foreach ($doc in @("docs\scopes\$scopeFile", "docs\milestones\$milestoneFile")) {
+    if (-not (Test-Path (Join-Path $RepoRoot $doc))) { Stop-Loop "$doc is missing. Stop. Files on disk win." }
 }
 $expectedBranch = $scopeFile -replace "\.md$", ""
-$actualBranch = (git branch --show-current).Trim()
-if ($actualBranch -ne $expectedBranch) {
-    Stop-WithMessage "Not on the scope branch. Expected $expectedBranch, on $actualBranch. Stop."
-}
-if (-not (Test-Path $ArtifactsDir)) {
-    New-Item -ItemType Directory -Path $ArtifactsDir | Out-Null
-}
+$actualBranch = (Invoke-Git -Arguments @("branch", "--show-current"))[0].Trim()
+if ($actualBranch -ne $expectedBranch) { Stop-Loop "Not on the scope branch. Expected $expectedBranch, on $actualBranch. Stop." }
+if (-not (Test-Path $ArtifactsDir)) { New-Item -ItemType Directory -Path $ArtifactsDir | Out-Null }
 
-# --- Main loop: one fresh Sonnet session per card. ---
 
-# Held for the whole loop; released in the finally block on every exit path
-# (exit 0, Stop-WithMessage, an uncaught error). A killed process cannot run
-# the finally block, which is what leaves a stale lock to be reported.
+# --- Main loop ---
+
+$script:checkedPlan = $null
+$script:lastSuite = $null
+$script:finishedDurations = @()
+$script:loopStarted = Get-Date
+
 Enter-LoopLock
 try {
-while ($true) {
-    # @() keeps a one-card kanban an array; PowerShell unrolls a single-item
-    # return, and StrictMode throws on .Count of a bare object.
-    $cards = @(Get-KanbanCards)
-    if ($cards.Count -eq 0) {
-        Stop-WithMessage "current/kanban.md has no cards. Stop. The kanban is malformed or empty."
-    }
-    $doneCount = @($cards | Where-Object { (Get-CardStatus $_) -eq "Done" }).Count
-    $blockedCards = @($cards | Where-Object { (Get-CardStatus $_) -eq "Blocked" })
-    $unknownCards = @($cards | Where-Object { (Get-CardStatus $_) -eq "Unknown" })
-    if ($unknownCards.Count -gt 0) {
-        $unknownIds = ($unknownCards | ForEach-Object { "$($_.Id) (Status: $($_.Status))" }) -join ", "
-        Stop-WithMessage "Loop stopped: kanban has card(s) with an unknown Status: $unknownIds. Status must be To do, In progress, Done, or Blocked."
-    }
-
-    $nextCard = $null
-    foreach ($card in $cards) {
-        if ((Get-CardStatus $card) -ne "To do") { continue }
-        if (Test-DependenciesDone -Card $card -Cards $cards) { $nextCard = $card; break }
-    }
-
-    if ($null -eq $nextCard) {
-        if ($doneCount -eq $cards.Count) {
-            Write-Host "Loop ended: all $($cards.Count) cards done. implement-cards hands off to User Review."
-            exit 0
+    # Recovery: a card left In progress by a loop that stopped (a shutdown, a
+    # closed session) goes back to To do; its partial work stays in the tree.
+    foreach ($card in @(Get-KanbanCards)) {
+        if ((Get-CardStatus $card) -ne "In progress") { continue }
+        $tree = (Invoke-Git -Arguments @("status", "--short")) -join "`n"
+        Set-CardStatus -CardId $card.Id -NewStatus "To do"
+        if ($tree -ne "") {
+            $existing = Read-Utf8File -Path $HandoffFile
+            $partial = "## Partial attempt in the working tree`n`nA loop stopped while $($card.Id) was In progress (a shutdown, an update restart, or a closed session). Its uncommitted changes are still in the working tree:`n`n``````n$tree`n```````n`nRead git diff first. Keep what is right, finish the rest; nothing was deleted.`n"
+            if ($existing -match [regex]::Escape($card.Id)) {
+                Write-Utf8File -Path $HandoffFile -Text "$existing`n$partial"
+            } else {
+                Write-Utf8File -Path $HandoffFile -Text "# Handoff note - $($card.Id)`n`nCard: $($card.Id) - $($card.Goal)`n`n$partial"
+            }
         }
-        $blockedIds = ($blockedCards | ForEach-Object { $_.Id }) -join ", "
-        Stop-WithMessage "Loop stopped: no unblocked cards left, but not all cards are done. Blocked: $blockedIds. Next: read current/handoff-note.md, decide the fix, then invoke /implement-cards in Claude Code."
+        Write-Host "Recovered $($card.Id): it was left In progress; set back to To do."
     }
 
-    # Build the card-run prompt: the card's fields, plus its handoff note if
-    # a previous run failed on this card. The run reads the skill and follows
-    # its Per-card process. The prompt loads only this card's PRD section.
-    $handoffSection = ""
-    if (Test-Path $HandoffFile) {
-        $noteText = Get-Content -Encoding UTF8 -Path $HandoffFile -Raw
+    while ($true) {
+        $cards = @(Get-KanbanCards)
+        if ($cards.Count -eq 0) { Stop-Loop "current/kanban.md has no cards. Stop. The kanban is malformed or empty." }
+        $unknown = @($cards | Where-Object { (Get-CardStatus $_) -eq "Unknown" })
+        if ($unknown.Count -gt 0) {
+            $unknownIds = ($unknown | ForEach-Object { "$($_.Id) (Status: $($_.Status))" }) -join ", "
+            Stop-Loop "Loop stopped: card(s) with an unknown Status: $unknownIds. Status must be To do, In progress, Done, or Blocked."
+        }
+
+        $nextCard = $null
+        foreach ($card in $cards) {
+            if ((Get-CardStatus $card) -eq "To do" -and (Test-DependenciesDone -Card $card -Cards $cards)) { $nextCard = $card; break }
+        }
+        if ($null -eq $nextCard) {
+            if (@($cards | Where-Object { (Get-CardStatus $_) -eq "Done" }).Count -eq $cards.Count) {
+                Update-Progress -Cards $cards -Current $null -LastResult "All $($cards.Count) cards done."
+                Stop-Loop "Loop ended: all $($cards.Count) cards done." -Code 0
+            }
+            $blockedIds = (@($cards | Where-Object { (Get-CardStatus $_) -eq "Blocked" }) | ForEach-Object { $_.Id }) -join ", "
+            Stop-Loop "Loop stopped: no unblocked cards left, but not all cards are done. Blocked: $blockedIds. Next: read current/handoff-note.md, then invoke /implement-cards and give a fix direction."
+        }
+
+        # The card-run prompt: the card's fields, its Feedback on a feedback
+        # pass, and its handoff note if an earlier run stopped on it.
+        $handoffSection = ""
+        $noteText = Read-Utf8File -Path $HandoffFile
         if ($noteText -match [regex]::Escape($nextCard.Id)) {
-            $handoffSection = "`nHandoff note for this card (a previous run failed on it - read it first, do not redo what it says was already tried):`n$noteText`n"
+            $handoffSection = "`nHandoff note for this card (an earlier run stopped on it - read it first, follow the user's fix direction, do not redo what it says was tried):`n$noteText`n"
         }
-    }
-    # On a feedback pass, the Feedback lines are work. Left out on a first
-    # pass, when the card has none. The prompt must not claim the Acceptance
-    # is met: a Major update can rewrite a card's Acceptance and Tests after
-    # its Feedback lines were written (card-07, scope-08), and a run told the
-    # Acceptance is met would skip the new criteria.
-    $feedbackSection = ""
-    if ($nextCard.Feedback -ne "") {
-        $feedbackSection = "`nFeedback for this round (this is work; do not assume the Acceptance above is met - a Major update may have changed it, so check each criterion and each listed test against the code and build what is missing, test-first):`n$($nextCard.Feedback)`n"
-    }
-    $prompt = @"
+        $feedbackSection = ""
+        if ($nextCard.Feedback -ne "") {
+            $feedbackSection = "`nFeedback for this round (this is work; do not assume the Acceptance above is met - a Major update may have changed it, so check each criterion and each listed test against the code and build what is missing, test-first):`n$($nextCard.Feedback)`n"
+        }
+        $prompt = @"
 Read .claude/skills/implement-cards/SKILL.md and follow its Per-card process for one card.
 
 Card: $($nextCard.Id) - $($nextCard.Goal)
@@ -533,94 +702,71 @@ Tests: $($nextCard.Tests)
 Documentation to update: $($nextCard.Docs)
 Code files: $($nextCard.CodeFiles)
 $feedbackSection$handoffSection
-Work the card. When it is done, print exactly one marker on its own line: CARD_DONE $($nextCard.Id).
-If it fails, write the handoff note, mark the card Blocked in the kanban, and print exactly one marker on its own line: NEEDS_INTERVENTION.
+Work the card. Do not commit and do not change any Status line: write current/commit-plan.json as the skill describes, and the loop checks the card and makes the commits.
+When the card is done, print exactly one marker on its own line: CARD_DONE $($nextCard.Id).
+If it cannot be done, write current/handoff-note.md as the skill describes and print exactly one marker on its own line: NEEDS_INTERVENTION.
 "@
 
-    Write-Host "Starting card $($nextCard.Id) - $($nextCard.Goal)"
-    $headBefore = (git rev-parse HEAD).Trim()
-    # Windows PowerShell 5.1 turns each stderr line of a native command into a
-    # terminating NativeCommandError under the script-wide "Stop" preference
-    # when stderr is redirected with 2>&1. Relax it inside this script block
-    # only (child scope), so a CLI warning cannot kill the loop. The run's
-    # result is still judged by its exit code and its marker below.
-    # The prompt goes in on stdin, not as an argument: Windows PowerShell 5.1
-    # does not escape a double quote inside a native argument, so a quote in a
-    # Feedback line cut the prompt short there. Stdin is passed as is, in
-    # UTF-8 ($OutputEncoding above), by every PowerShell version.
-    $runLines = & {
-        $ErrorActionPreference = "Continue"
-        $prompt | claude -p --model sonnet --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep,Bash,Skill" --output-format text 2>&1 |
-            ForEach-Object { "$_" }
-    }
-    $exitCode = $LASTEXITCODE
-    $output = $runLines -join "`n"
+        Set-CardStatus -CardId $nextCard.Id -NewStatus "In progress"
+        Update-Progress -Cards $cards -Current $nextCard -LastResult ""
+        Write-Host "$(Get-Date -Format s) Starting card $($nextCard.Id) - $($nextCard.Goal)"
+        Remove-Item -Path $CommitPlanFile -ErrorAction SilentlyContinue
+        $cardStarted = Get-Date
 
-    if ($output -match '(?m)^NEEDS_INTERVENTION\s*$' -or $exitCode -ne 0) {
-        Write-Host "Card $($nextCard.Id) needs intervention (exit code $exitCode)."
-        if (-not (Test-Path $HandoffFile)) {
-            Write-MinimalHandoffNote -Card $nextCard -ExitCode $exitCode -Output $output
-        }
-        $currentCards = Get-KanbanCards
-        $currentCard = $currentCards | Where-Object { $_.Id -eq $nextCard.Id } | Select-Object -First 1
-        $blockedReason = "Blocked (failure-blocked) - see current/handoff-note.md"
-        $stopMessage = "Loop stopped: user intervention required. The failed card is Blocked in the kanban and the reason is in current/handoff-note.md. Next: read the note, decide the fix, then invoke /implement-cards in Claude Code."
-        if (Test-UsageLimitOutput -Output $output) {
-            $blockedReason = "Blocked (failure-blocked) - usage limit, retry as is - see current/handoff-note.md"
-            $stopMessage = "Loop stopped: the Claude usage limit was reached during card $($nextCard.Id). The card did not fail. Next: after the limit resets, invoke /implement-cards and give the fix direction: retry as is."
-        }
-        if ($null -ne $currentCard -and (Get-CardStatus $currentCard) -ne "Blocked") {
-            Set-CardStatus -CardId $nextCard.Id -NewStatus $blockedReason
-        }
-        Stop-WithMessage $stopMessage
-    }
-    if ($output -match '(?m)^CARD_DONE\s+(card-\S+)\s*$') {
-        $doneId = $Matches[1]
-        if ($doneId -ne $nextCard.Id) {
-            Write-Host "Card run reported CARD_DONE $doneId, but the card attempted was $($nextCard.Id). Treating it as a failed run."
-            if (-not (Test-Path $HandoffFile)) {
-                Write-MinimalHandoffNote -Card $nextCard -ExitCode $exitCode -Output $output
+        $run = & $Runner -RepoRoot $RepoRoot -Prompt $prompt -Model sonnet -Label $nextCard.Id -Kind card -MarkerPattern $CardMarkerPattern
+
+        switch ($run.Outcome) {
+            "TurnCap" {
+                Stop-Card -Card $nextCard -Reason "reached the turn cap" -Output $run.RawOutput `
+                    -Detail "The run used its 100 turns without finishing. A run that long is stuck: it is not retried."
             }
-            Stop-WithMessage "Loop stopped: user intervention required. The run's marker did not match the card it was given."
-        }
-        $headAfter = (git rev-parse HEAD).Trim()
-        $currentCards = Get-KanbanCards
-        $currentCard = $currentCards | Where-Object { $_.Id -eq $nextCard.Id } | Select-Object -First 1
-        if ($null -eq $currentCard -or (Get-CardStatus $currentCard) -ne "Done") {
-            Stop-WithMessage "Loop stopped: user intervention required. The run reported CARD_DONE $($nextCard.Id), but the kanban does not show it Done."
-        }
-        if ($headAfter -eq $headBefore) {
-            # The run marked the card Done without committing anything: the
-            # card was not done. Block it with a note, so the kanban does not
-            # show a wrong Done and implement-cards handles it like any failure.
-            if (-not (Test-Path $HandoffFile)) {
-                Write-NoCommitHandoffNote -Card $nextCard -Output $output
+            "Interrupted" {
+                Stop-Card -Card $nextCard -Reason "ended without reporting" -Output $run.RawOutput `
+                    -Detail "The run ended with no marker $($run.Attempts) times in a row (the runner retried it). It was not a usage limit and not the turn cap."
             }
-            Set-CardStatus -CardId $nextCard.Id -NewStatus "Blocked (failure-blocked) - reported done with no commit - see current/handoff-note.md"
-            Stop-WithMessage "Loop stopped: user intervention required. The run reported CARD_DONE $($nextCard.Id), but git log shows no new commit. The card is Blocked. Next: read current/handoff-note.md, decide the fix, then invoke /implement-cards in Claude Code."
+            "UsageLimit" {
+                Stop-Card -Card $nextCard -Reason "usage limit, retry as is" -Output $run.RawOutput `
+                    -Detail "The Claude usage limit stopped the run again and again; the runner's waits are spent. Nothing in the card failed."
+            }
         }
+
+        if ($run.Output -match '(?m)^NEEDS_INTERVENTION\s*$') {
+            $note = Read-Utf8File -Path $HandoffFile
+            if ($note -notmatch [regex]::Escape($nextCard.Id)) {
+                Stop-Card -Card $nextCard -Reason "asked for intervention without a handoff note" -Output $run.RawOutput `
+                    -Detail "The run printed NEEDS_INTERVENTION but wrote no handoff note for this card. Its last output is below."
+            }
+            Set-CardStatus -CardId $nextCard.Id -NewStatus "Blocked (failure-blocked) - see current/handoff-note.md"
+            Stop-Loop "Card $($nextCard.Id) is Blocked: the run asked for intervention. The reason is in current/handoff-note.md. Next: invoke /implement-cards and give a fix direction."
+        }
+
+        if ($run.Output -notmatch ('(?m)^CARD_DONE\s+' + [regex]::Escape($nextCard.Id) + '\s*$')) {
+            Stop-Card -Card $nextCard -Reason "reported the wrong card" -Output $run.RawOutput `
+                -Detail "The run's marker does not name $($nextCard.Id)."
+        }
+
+        Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ step = "Loop check: verifying the card" }
+        $problem = Test-CardDone -Card $nextCard -ExpectedBranch $expectedBranch
+        if ($problem -ne "") {
+            Stop-Card -Card $nextCard -Reason "failed the loop's check" -Output $run.Output `
+                -Detail "The run reported CARD_DONE, but the loop's own check found: $problem"
+        }
+        try {
+            Invoke-CommitPlan -Commits $script:checkedPlan
+        } catch {
+            Stop-Card -Card $nextCard -Reason "a commit failed" -Output $run.Output `
+                -Detail "The card passed every check, but making its commits failed: $($_.Exception.Message). A commit hook may have refused it; it is never bypassed."
+        }
+
+        Set-CardStatus -CardId $nextCard.Id -NewStatus "Done"
         Update-StateKanbanList -CardId $nextCard.Id
-        if (Test-Path $HandoffFile) {
-            $noteText = Get-Content -Encoding UTF8 -Path $HandoffFile -Raw
-            if ($noteText -match [regex]::Escape($nextCard.Id)) {
-                Remove-Item -Path $HandoffFile
-            }
-        }
-        Write-Host "Card $($nextCard.Id) done, continuing to the next unblocked card."
-        continue
+        if ((Read-Utf8File -Path $HandoffFile) -match [regex]::Escape($nextCard.Id)) { Remove-Item -Path $HandoffFile }
+        $minutes = ((Get-Date) - $cardStarted).TotalMinutes
+        $script:finishedDurations += ((Get-Date) - $cardStarted).TotalSeconds
+        $result = "$($nextCard.Id) done in {0:N0} min - full suite $($script:lastSuite.Tests)/$($script:lastSuite.Tests) green" -f $minutes
+        Update-Progress -Cards @(Get-KanbanCards) -Current $null -LastResult $result
+        Write-Host "$(Get-Date -Format s) $result"
     }
-
-    Write-Host "Card run finished with no marker and exit code $exitCode."
-    if (-not (Test-Path $HandoffFile)) {
-        Write-MinimalHandoffNote -Card $nextCard -ExitCode $exitCode -Output $output
-    }
-    $currentCards = Get-KanbanCards
-    $currentCard = $currentCards | Where-Object { $_.Id -eq $nextCard.Id } | Select-Object -First 1
-    if ($null -ne $currentCard -and (Get-CardStatus $currentCard) -ne "Blocked") {
-        Set-CardStatus -CardId $nextCard.Id -NewStatus "Blocked (failure-blocked) - see current/handoff-note.md"
-    }
-    Stop-WithMessage "Loop stopped: user intervention required. The run ended without reporting. Next: read current/handoff-note.md, decide the fix, then invoke /implement-cards in Claude Code."
-}
 } finally {
     Exit-LoopLock
 }

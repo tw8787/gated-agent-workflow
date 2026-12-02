@@ -143,19 +143,13 @@ The session orchestrates; the script does the work. Every invocation that reache
    - **`<pass>-gate`:** the approval gate (see How every pass runs). On approval, launch.
    - **`review`:** if this session launched or watched a loop, tell the user to `/clear` and invoke `/cleanup-milestone` again: Review reads the result in a fresh session. Otherwise run Review.
    - **Anything else:** launch.
-5. **Launch.** Once per session, print the keep-awake command for the user's own terminal and wait for them to confirm it is running (or not needed):
-
-   ```
-   powershell -ExecutionPolicy Bypass -File scripts/keep-awake.ps1
-   ```
-
-   Then launch the loop with the Bash tool's background option (`run_in_background: true`), from the repo root, never in the foreground (a foreground call is killed after at most 10 minutes):
+5. **Launch.** Launch the loop with the Bash tool's background option (`run_in_background: true`), from the repo root, never in the foreground (a foreground call is killed after at most 10 minutes):
 
    ```
    powershell -ExecutionPolicy Bypass -File scripts/run-cleanup-loop.ps1
    ```
 
-   Tell the user the loop is running, that this session must stay open, and what it will stop for. End the turn. Do not poll its output: the exit notification wakes the session.
+   The loop keeps the computer awake while it runs, and Windows releases that when it exits; there is no separate keep-awake step. Every step runs through `scripts/run-claude.ps1`, which waits out a usage limit and relaunches a step run cut off without a marker, at most 2 times in a row. Tell the user the loop is running, that this session must stay open, what it will stop for, that `powershell -ExecutionPolicy Bypass -File scripts/watch-loop.ps1` shows it live in a second terminal, and that a Windows notification appears when it needs them. End the turn. Do not poll its output: the exit notification wakes the session.
 6. **On exit**, read the last line, `LOOP_RESULT: …`, and go back to step 4 (`approval <pass>` lands on the gate, `review` on Review, `intervention` on the handoff note). Exit with no `LOOP_RESULT` line (the script was killed) is the same as any other case: step 1.
 
 What the script handles on its own, without the session: usage limits (it waits until the limit resets, then runs the step again), runs cut off with no report (it runs the step again, up to 2 times in a row), a stale lock, a step run left alive by a dead loop (it waits for it), closing a pass, and pushing the cleanup branch after each fix step. The script's header documents each rule.
@@ -350,8 +344,9 @@ Next: <the approval, fix direction, playtest, or release confirmation asked for 
 | Invoked while a loop runs (live lock) | Report its PID and start time. Stop; touch nothing |
 | Invoked, stale lock or a dirty tree | Business as usual: launch. The script clears the lock and the step's run finishes the partial work |
 | A step run left alive by a dead loop | The script waits for it, then derives the step from disk |
-| Usage limit during a step | The script waits until the reset time it reads from the output (else 30 minutes) and runs the step again, up to 8 times in a row |
-| A step run ends with no marker | The script runs it again, up to 2 times in a row, then writes a handoff note and stops |
+| Usage limit during a step | The runner waits until the reset time it reads from the output (else 30 minutes) and runs the step again, up to 6 times in a row, then the loop writes a handoff note and stops |
+| A step run reaches the 100-turn cap | Stuck, not interrupted: never relaunched. The loop writes a handoff note and stops |
+| A step run ends with no marker | The runner runs it again, up to 2 times in a row, then the loop writes a handoff note and stops |
 | A step run reports done, but the findings file shows no progress, the tree is dirty, or an audit committed | The script writes a handoff note and stops |
 | `git pull --ff-only` cannot fast-forward | Stop. The branches diverged; report it |
 | A push of the cleanup branch fails | A warning; the next fix step pushes again |
