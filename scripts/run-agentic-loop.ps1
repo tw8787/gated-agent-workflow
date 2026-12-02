@@ -42,10 +42,16 @@
 
 .PARAMETER RepoRoot
     The repository root. Defaults to the current directory.
+
+.PARAMETER FixCards
+    Builds the fix cards a critic loop added, while the state is at User
+    Review or Verify Documentation (the chain passes it). Without it, the
+    loop runs only at Implement Cards.
 #>
 [CmdletBinding()]
 param(
-    [string]$RepoRoot = (Get-Location).Path
+    [string]$RepoRoot = (Get-Location).Path,
+    [switch]$FixCards
 )
 
 Set-StrictMode -Version Latest
@@ -613,8 +619,9 @@ foreach ($required in @(
 if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { Stop-Loop "The claude CLI is not on PATH. Stop. Card runs need it." }
 
 $stateText = Read-Utf8File -Path $StateFile
-if ($stateText -notmatch '(?m)^Current node:\s*Implement Cards\s*$') {
-    Stop-Loop ".state.md does not say Current node: Implement Cards. Stop. The loop runs only in Implement Cards."
+$allowedNodes = if ($FixCards) { "Implement Cards|User Review|Verify Documentation" } else { "Implement Cards" }
+if ($stateText -notmatch "(?m)^Current node:\s*($allowedNodes)\s*$") {
+    Stop-Loop ".state.md does not say Current node: $($allowedNodes -replace '\|', ' or '). Stop."
 }
 $scopeFile = ""
 $milestoneFile = ""

@@ -111,7 +111,7 @@ New evidence (only if the rejected log lists it): <what is new>
 
 After the critics, the loop starts one triage run in a fresh context, standing in for the cards that wrote the Documentation. The prompt names the findings files, the rejected log, and the open-calls file.
 
-1. Read every findings file of the round. Merge findings that describe the same problem into one, keeping the strongest evidence.
+1. Read every findings file of the round. In round 1, also read `current/critic/documentation/verify-findings.md`, if it exists: the checklist failures, coverage gaps, and broken links verify-documentation reported; treat each line as a finding. Merge findings that describe the same problem into one, keeping the strongest evidence.
 2. Check each merged finding against the code and tests yourself. Give it one verdict, with the evidence for it:
    - **accept** — it is right;
    - **reject** — it is wrong, out of scope (a list, a link, or style), already handled, or a duplicate of a rejected finding with no new evidence. Push back on the merits; never accept by default;

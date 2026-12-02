@@ -111,6 +111,17 @@ if ($Loop -eq "prd") {
     Write-Utf8File -Path (Join-Path $CriticDir "base-round-$round.txt") -Text $head
 }
 $scopeNote = "Round 1: check all of the work, every checklist item."
+# A pass the Planning Session started after the user changed the PRD checks
+# only the changed sections, against the PRD as it was before the change.
+if ($Loop -eq "prd" -and $round -eq 1 -and (Test-Path (Join-Path $CriticDir "recheck-base.md"))) {
+    $scopeNote = "Round 1 of a recheck after the user changed the PRD: check only the sections that changed - compare current/prd.md with $RelativeDir/recheck-base.md - and the sections that depend on them."
+}
+# A pass User Review started after the user's feedback checks only the code
+# the feedback changed, from the commit the pass started at.
+if ($Loop -ne "prd" -and $round -eq 1 -and (Test-Path (Join-Path $CriticDir "recheck-base.txt"))) {
+    $recheckBase = (Read-Utf8File -Path (Join-Path $CriticDir "recheck-base.txt")).Trim()
+    $scopeNote = "Round 1 of a recheck after the user's feedback: check only what changed since the feedback - git diff $recheckBase..HEAD - and what depends on it."
+}
 if ($round -gt 1) {
     $previous = $round - 1
     if ($Loop -eq "prd") {

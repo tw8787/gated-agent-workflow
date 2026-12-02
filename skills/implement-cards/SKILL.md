@@ -13,6 +13,7 @@ allowed-tools:
   - Bash(git branch *)
   - Bash(git log *)
   - Bash(powershell -ExecutionPolicy Bypass -File scripts/run-agentic-loop.ps1*)
+  - Bash(powershell -ExecutionPolicy Bypass -File scripts/run-chain.ps1*)
   - Bash(powershell -NoProfile -Command Get-Process *)
 ---
 
@@ -95,17 +96,19 @@ The failed card is the one card that is Blocked (failure-blocked). There is at m
 
 ### 4. Launch the loop in the background
 
-1. Launch the loop with the Bash tool's background option (`run_in_background: true`), from the repo root:
+1. Launch the chain with the Bash tool's background option (`run_in_background: true`), from the repo root:
 
    ```
-   powershell -ExecutionPolicy Bypass -File scripts/run-agentic-loop.ps1
+   powershell -ExecutionPolicy Bypass -File scripts/run-chain.ps1
    ```
+
+   At Implement Cards the chain runs the agentic loop (`scripts/run-agentic-loop.ps1`); when every card is Done it moves the state to User Review itself, runs the Post-Implementation critic loop with its fix cards, and stops at the User Review gate. A Blocked card stops it with `CHAIN_RESULT: intervention`.
 
 2. Tell the user the loop is running in the background, that this session must stay open until it exits, and that you will report when it does. Tell them they can watch it live in a second terminal with `powershell -ExecutionPolicy Bypass -File scripts/watch-loop.ps1`, and that a Windows notification appears when it needs them or finishes. Then end the turn.
 
 Never run the script in the foreground. Do not poll the script's output while it runs; the exit notification wakes the session. Do not run cards by hand. Do not start a second loop while one is running.
 
-When the exit notification arrives, read the exit code and the script's last lines, re-read `current/kanban.md`, and apply step 2's table again: every card Done goes to step 5; a Blocked card goes to step 3 (show the note, ask for the fix direction). Exit 0 with cards not all Done, or exit 1 with no Blocked card, is an inconsistency: report the exit code, the script's last lines, and the card statuses, and stop.
+When the exit notification arrives, read the chain's last line (`CHAIN_RESULT: …`). `gate review` means every card is built and the critic loop is done: report it (step 5) and stop. Otherwise re-read `current/kanban.md` and apply step 2's table again: every card Done goes to step 5; a Blocked card goes to step 3 (show the note, ask for the fix direction). Exit 0 with cards not all Done, or exit 1 with no Blocked card, is an inconsistency: report the exit code, the script's last lines, and the card statuses, and stop.
 
 If the session closed or the computer shut down before the loop exited, invoking this skill again resumes the work: step 2 sends an In progress card or a stale lock to step 4, and the loop recovers both from disk. A run a dead loop started may still be alive (killing a loop does not kill its `claude -p` child); the loop then refuses to start and names it. Report that and wait; do not retry until it has finished.
 
@@ -117,7 +120,7 @@ Every card is Done. Before handing off, verify:
 - `current/handoff-note.md` does not exist. If it does, a note was left behind: report it and stop.
 - `git status` shows no uncommitted changes outside ignored files. If it does, a card run left work uncommitted: report the files and stop.
 
-Then invoke the `update-state` skill with the argument `User Review`. Then stop and report. The report lists every `- Found:` line in the kanban, with its card, so the user can bring each one to User Review. The user starts a fresh session (or runs `/clear`).
+When the chain ran the loop, it already moved the state to User Review and ran the Post-Implementation critic loop; do not invoke `update-state` again. Only if the state still reads Implement Cards (the loop was run without the chain), invoke the `update-state` skill with the argument `User Review`. Then stop and report. The report lists every `- Found:` line in the kanban, with its card, so the user can bring each one to User Review. The user starts a fresh session (or runs `/clear`).
 
 ## Per-card process (followed by each fresh card run)
 

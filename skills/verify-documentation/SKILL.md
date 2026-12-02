@@ -1,7 +1,7 @@
 ---
 name: verify-documentation
 model: sonnet
-description: "Verifies the Documentation is complete and correct, rebuilds the System Map, and gets approval before the PRD and kanban are deleted. Use when all cards are done and user-reviewed, at the Verify Documentation step. Not for writing Documentation per card, or for deleting the PRD and kanban."
+description: "Verifies the Documentation is complete and correct, fixes stale limitations, rebuilds the System Map, and commits them, before the Documentation critic loop checks the cycle's Documentation against the code and tests. Run by the chain (scripts/run-chain.ps1) at Verify Documentation, after User Review is accepted; there is no separate user approval of the Documentation - the Documentation critic replaces it, and invoking finish-scope is the approval. Not for writing a system's Documentation from scratch, the critic itself, or deleting the PRD and kanban."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -18,11 +18,11 @@ allowed-tools:
 
 ## Trigger
 
-The user invokes this skill when all cards are done and user-reviewed, to verify the Documentation before it is finalized. The user invokes it directly, at the Verify Documentation step. Claude never invokes it on its own.
+The chain (`scripts/run-chain.ps1`) runs this skill unattended at the Verify Documentation step, after the user accepts User Review. The user may also invoke it to resume, at the same step.
 
 ## Objective
 
-Verify the Documentation is complete, correct, and consistent; rebuild the System Map from all Depends on lists; and get the user's approval. Nothing else.
+Verify the Documentation is complete, correct, and consistent; fix stale limitations; rebuild the System Map from all Depends on lists; and commit them. Nothing else. The Documentation critic loop then checks the cycle's Documentation against the code and the tests (missing, wrong, and untested behavior), and its accepted findings become fix cards. There is no separate user approval: the critic replaces it, and the user's invocation of finish-scope is the approval.
 
 ## Context
 
@@ -66,9 +66,9 @@ Run the review checklist against every file in `docs/documentation/`:
 - A new file is linked from the System Map.
 - If a system was deleted, its entry is removed from the System Map and no other file's Depends on list references it.
 
-If a file fails a checklist item, record the failure and continue checking the other files. Do not fix the file — this skill verifies, it does not write Documentation. Report all failures at the approval step.
+If a file fails a checklist item, record the failure and continue checking the other files. Do not fix the file — this skill verifies, it does not write Documentation. Write all failures to `current/critic/documentation/verify-findings.md` (step 5).
 
-Exception — stale limitations. Earlier cards write limitations that later cards in the same scope make untrue, so they are expected at the end of every scope. Fix them all here, in one pass, before presenting: for each stale limitation, check the code to confirm it is really done, then remove it or reword it to what is still not done, with the Edit tool. If a file's Limitations section ends up empty, write `None.` Change nothing else in the file. List every change at the approval step (file, old line, new line). Nothing is committed until the user approves.
+Exception — stale limitations. Earlier cards write limitations that later cards in the same scope make untrue, so they are expected at the end of every scope. Fix them all here, in one pass, before committing: for each stale limitation, check the code to confirm it is really done, then remove it or reword it to what is still not done, with the Edit tool. If a file's Limitations section ends up empty, write `None.` Change nothing else in the file. List every change in the report (file, old line, new line); they are committed at step 5.
 
 ### 3. Check coverage
 
@@ -79,7 +79,7 @@ Exception — stale limitations. Earlier cards write limitations that later card
 
 Check every relative Markdown link in the Documentation files, `docs/system-map.md`, and the current milestone and scope files. Each link must point to a file that exists on the current branch (the scope branch, where the milestone and scope files live), and a link with an anchor (`file.md#heading`) must match a heading in that file. Do not check external `http` links.
 
-Record each broken link as a failure, with the file, the link, and why it is broken (no such file, or no such heading). Links in the System Map are fixed in step 4, because this skill rebuilds it. Links in other files are not fixed here: report them at the approval step.
+Record each broken link as a failure, with the file, the link, and why it is broken (no such file, or no such heading). Links in the System Map are fixed in step 4, because this skill rebuilds it. Links in other files are not fixed here: write them to `current/critic/documentation/verify-findings.md` (step 5).
 
 ### 4. Rebuild the System Map
 
@@ -94,45 +94,36 @@ The invariant after the rebuild: every Documentation file is linked from the Sys
 
 Update `Last modified` to today. Edit the System Map in place; do not regenerate the whole file if only the Relationships and Build order changed.
 
-### 5. Present for approval
+### 5. Commit, then hand over to the Documentation critic
 
-Present the verification result to the user: the Documentation files checked, the stale limitations fixed (file, old line, new line), the checklist failures (if any), the coverage gaps (if any), the broken links (if any), and the rebuilt System Map. The user approves the Documentation. This is the gate — no approval, no state change.
+Commit in this order, by invoking the `commit` skill once per commit. First, every Documentation file this skill changed (stale limitations), together in one commit, as `docs(documentation): <what changed>` (for example `docs(documentation): Remove stale limitations from Party and Energy`); if only one file changed, use that system instead, as `docs(<system>): <what changed>`. Then the System Map, as `docs(system-map): Update System Map`. Never fold a Documentation fix into the System Map commit. Nothing to commit is fine: say so.
 
-### 6. Finish
+Checklist failures, coverage gaps, and broken links that this skill does not fix itself go to `current/critic/documentation/verify-findings.md`, one line each, for the Documentation critic's triage to turn into fix cards; they are not fixed here.
 
-- **If the user asks for specific Documentation changes** (a wording fix, a missing rule, an inconsistent example): make exactly those changes with the Edit tool, nothing more, then re-run steps 2–4 on the changed files and present again (step 5). A requested change that would document behavior the code does not have, or that would document a bug as intended, is not a Documentation change: report it as a code issue for User Review, and do not write it. Nothing is committed until the user approves.
-- **If the user approves:** commit in this order, by invoking the `commit` skill once per commit. First, every Documentation file this skill changed (stale limitations and changes the user asked for), together in one commit, as `docs(documentation): <what changed>` (for example `docs(documentation): Remove stale limitations and reword Party summary`); if only one file changed, use that system instead, as `docs(<system>): <what changed>`. Then the System Map, as `docs(system-map): Update System Map`. Never fold a Documentation fix into the System Map commit. Then invoke the `update-state` skill with the argument `Delete PRD + Kanban`, then stop. The user starts a fresh session (or runs `/clear`) and invokes the next skill there.
-- **If the user does not approve and gives no specific change:** report what needs changing (the checklist failures and coverage gaps), then stop. Do not commit anything. Do not update the state — it stays Current Verify Documentation, Last completed User Review, for changes and re-verification. The user re-invokes this skill after the fixes.
+Then write `current/critic/documentation/verified` (one line: the date and the commits), so the chain knows this step is done and runs the Documentation critic loop. Do not move the state: the chain moves it to `Delete PRD + Kanban` when the critic loop is clean and nothing needs the user's call.
 
 ## Rules
 
-- This skill verifies. It does not write Documentation on its own: a file that fails the checklist is reported, not fixed. The only Documentation edits it makes are stale-limitation fixes (step 2) and the specific changes the user asks for at the approval gate.
+- This skill verifies. It does not write Documentation on its own: a file that fails the checklist is reported (step 5), not fixed. The only Documentation edits it makes are stale-limitation fixes (step 2).
 - Commits name exactly what they contain. All Documentation fixes go in one commit, separate from the System Map update.
 - The System Map Relationships and Build order are rebuilt here, at Verify Documentation, and nowhere else. Per card, only the Systems list is updated.
 - Dependencies are recorded once, in the depending system's Depends on list. The System Map carries the full graph, rebuilt from those lists.
-- The user approves the Documentation. No approval, no commit, no state change.
-- The PRD and kanban are not deleted here. They are deleted at the next step (Delete PRD + Kanban), after approval.
+- There is no user approval here. The Documentation critic loop checks the Documentation next; the user's invocation of finish-scope is the approval.
+- This skill never moves the state; the chain does.
+- The PRD and kanban are not deleted here. They are deleted at the next step (Delete PRD + Kanban), when the user invokes finish-scope.
 - This skill is self-contained. It inlines the rules it needs and references only committed files plus `.state.md`, `current/prd.md`, and `current/kanban.md`.
 - If a step fails, stop and report it, and wait for the user to direct the fix.
 
 ## Output
 
-Report exactly this, in this shape, when the skill succeeds (the user approved):
+Report exactly this, in this shape:
 
 ```
-Documentation: verified — <count> files; changed at the user's request: <files, or none>
-Commits: <hash> — <message>, one line per commit
+Documentation: verified — <count> files; stale limitations fixed: <files, or none>
+Reported for the critic's triage: <count> (current/critic/documentation/verify-findings.md)
+Commits: <hash> — <message>, one line per commit, or none
 System Map: rebuilt
-State: Delete PRD + Kanban, last completed Verify Documentation
-Next: the user starts a fresh session (or runs `/clear`).
-```
-
-If the user does not approve, report the failures and gaps, and the state that stays:
-
-```
-Documentation: needs changes — <count> files checked, <count> failures
-System Map: rebuilt, not committed
-State: unchanged (Current Verify Documentation, last completed User Review)
+Next: the Documentation critic loop (the chain runs it)
 ```
 
 ## Edges
@@ -144,17 +135,15 @@ State: unchanged (Current Verify Documentation, last completed User Review)
 | No Documentation files exist | Stop. Nothing to verify — report it |
 | System Map does not exist | Stop, report it |
 | Kanban does not exist | Stop. Coverage cannot be checked — report it |
-| A Documentation file fails the review checklist | Record the failure, continue checking the other files, report all failures at the approval step |
+| A Documentation file fails the review checklist | Record the failure, continue checking the other files, write all failures to `current/critic/documentation/verify-findings.md` |
 | A Documentation file is over 150 lines | Record it for splitting — the system has become two systems |
 | A card names a Documentation file that does not exist | Record it as a coverage gap |
 | A system was built but has no Documentation file | Record it as a coverage gap |
 | A Depends on link names a file that does not exist | Record it as a failure — the missing system needs a file, or the link needs removing |
 | A link in the milestone, scope, or a Documentation file is broken | Record it as a failure and report it. Do not fix it here (the System Map's own links are fixed in its rebuild) |
-| The user asks for specific Documentation changes | Make exactly those, re-verify the changed files, present again. Commit nothing until approval |
-| A requested change would document a bug or behavior the code does not have | Do not write it. Report it as a code issue for User Review |
-| A limitation is stale (the code or a later card now does it) | Confirm in the code, remove or reword it, list the change at the approval step |
-| The user approves after Documentation changes | One `docs(documentation)` commit for all changed Documentation files, then the `docs(system-map)` commit |
-| The user does not approve and gives no specific change | Report what needs changing and stop. Do not commit anything, do not update the state |
+| A limitation is stale (the code or a later card now does it) | Confirm in the code, remove or reword it, and list it in the report |
+| Stale limitations fixed | One `docs(documentation)` commit for all changed Documentation files, then the `docs(system-map)` commit |
+| Verification done | Write `current/critic/documentation/verified`; never move the state (the chain does) |
 
 ## Template
 
