@@ -137,7 +137,7 @@ Check the kanban against the review checklist, and fix anything that fails befor
 
 ### 6. Update the state, then stop
 
-Invoke the `update-state` skill with the argument `Implement Cards`. That argument is the destination node — the one piece of information only this skill knows, because it ran the node and knows the outcome.
+When the chain runs this skill (unattended), skip this step: an unattended run never writes `.state.md`, and the chain moves the state itself once the kanban is written. Otherwise, invoke the `update-state` skill with the argument `Implement Cards`. That argument is the destination node — the one piece of information only this skill knows, because it ran the node and knows the outcome.
 
 Then stop. The chain starts the agentic loop next.
 
