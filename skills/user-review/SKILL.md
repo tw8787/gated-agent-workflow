@@ -123,7 +123,7 @@ Then launch the chain with the Bash tool's background option (`run_in_background
 
 ### 7. Report the outcome
 
-Report what was done: each item, the opinion on it, its category, and the exit. The user reads this to confirm the triage was right. Tell the user the chain is running, that a status window opens by itself and closes when it ends, and that a Windows notification says when it next needs them; the session can be closed.
+Report what was done: each item, the opinion on it, its category, and the exit. The user reads this to confirm the triage was right. Tell the user the chain is running, that a status window opens by itself and closes when it ends, and that a Windows notification says when it next needs them. Tell them the session stays open until the chain exits: the chain runs in its background, and closing the session stops it (the work resumes from disk when the user invokes the skill for the Current node in `.state.md`).
 
 ## Rules
 
@@ -151,6 +151,7 @@ Minor: <card IDs edited, or none>
 Major: <PRD updated via write-prd | none>
 State: <Implement Cards | Kanban | Verify Documentation>, last completed User Review
 Chain: running in the background — next stop: <User Review | the end of Verify Documentation>
+Next: keep this session open; closing it stops the chain.
 ```
 
 ## Edges

@@ -40,7 +40,7 @@ The chain and the loops never start Claude themselves; they call the runner. Two
 
 ## Who starts what
 
-- The user invokes every skill. A skill that needs unattended work launches its script with the Bash tool's background option and ends its turn; the session is notified when the script exits. A script launched in the foreground is killed after at most 10 minutes, so no loop ever runs in the foreground.
+- The user invokes every skill. A skill that needs unattended work launches its script with the Bash tool's background option and ends its turn; the session is notified when the script exits. The script belongs to that session, so the session stays open while it runs: closing it stops the script, and the next launch resumes from disk. A script launched in the foreground is killed after at most 10 minutes, so no loop ever runs in the foreground.
 - planning-session, implement-cards, and user-review launch `run-chain.ps1`. cleanup-milestone launches `run-cleanup-loop.ps1`. finish-scope and release-milestone call `git-publish.ps1` directly.
 - The chain and the cleanup loop open `watch-loop.ps1` in its own window when they start (`-NoWatch` skips it). The window watches the process that opened it and closes itself a few seconds after that process exits, however it exits.
 - Every script prints its progress one short line at a time, `HH:mm` then the card or step and what happened (for example `21:19  card-19 done in 2 min, suite 1065/1065 green`). A Claude session shows a background script as its last line, cut to one line, so each line leads with what matters. The full detail is in the status file and the watch window.

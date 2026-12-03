@@ -96,7 +96,7 @@ After `write-prd` writes the PRD, launch the chain with the Bash tool's backgrou
 powershell -ExecutionPolicy Bypass -File scripts/run-chain.ps1
 ```
 
-The chain runs the PRD critic loop: each round, 2–3 critics in fresh contexts check the PRD against its checklist (contradictions with locked decisions, scope expansion, testability, length), and a fresh triage run accepts, rejects with a reason, or holds each finding for the user's call, and updates the PRD from the accepted ones. The loop ends when a round accepts no blocking finding, or after 3 rounds. Do not run a critic in this session, and do not review the PRD as a stand-in for it — the session that produced the work never critiques it. Tell the user the chain is running, that a status window opens by itself and closes when it ends, and that a Windows notification appears when the PRD is ready. End the turn; the exit notification wakes the session.
+The chain runs the PRD critic loop: each round, 2–3 critics in fresh contexts check the PRD against its checklist (contradictions with locked decisions, scope expansion, testability, length), and a fresh triage run accepts, rejects with a reason, or holds each finding for the user's call, and updates the PRD from the accepted ones. The loop ends when a round accepts no blocking finding, or after 3 rounds. Do not run a critic in this session, and do not review the PRD as a stand-in for it — the session that produced the work never critiques it. Tell the user the chain is running, that a status window opens by itself and closes when it ends, and that a Windows notification appears when the PRD is ready, and that the session stays open until the chain exits: the chain runs in its background, and closing the session stops it (the work resumes from disk when the user invokes the skill for the Current node in `.state.md`). End the turn; the exit notification wakes the session.
 
 When the chain stops at the PRD gate (its last line is `CHAIN_RESULT: gate prd`), present to the user, in this order:
 
@@ -118,7 +118,7 @@ After the user approves the PRD, commit the decisions recorded in this session. 
 
 Then invoke the `update-state` skill with the argument `Kanban`. That argument is the destination node — the one piece of information only this skill knows, because it ran the node and knows the outcome.
 
-Then launch the chain again in the background (as in step 6). From Kanban it runs on its own: the kanban, the agentic loop, the Post-Implementation critic loop, then it stops at User Review. Tell the user, and that they can close this session: the chain runs without it, and the Windows notification says when User Review is ready.
+Then launch the chain again in the background (as in step 6). From Kanban it runs on its own: the kanban, the agentic loop, the Post-Implementation critic loop, then it stops at User Review. Tell the user, that the Windows notification says when User Review is ready, and that the session stays open until the chain exits: the chain runs in its background, and closing the session stops it (the work resumes from disk when the user invokes the skill for the Current node in `.state.md`).
 
 ## Rules
 
@@ -143,6 +143,7 @@ Decisions commit: <hash | none — no decisions this session>
 Critic loop: <clean | max-rounds>, <n> rounds
 State: Kanban, last completed Planning Session
 Chain: running in the background — next stop: User Review
+Next: keep this session open; closing it stops the chain.
 ```
 
 If the skill stopped at the guard or at any step, report instead: what the current state is, which check failed, and what to invoke instead. Report only. The report itself does no work.
