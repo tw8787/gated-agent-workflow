@@ -202,6 +202,14 @@ Start from the files, never from memory: `.state.md`, `git status`, `git log`, `
 
 To resume after any stop, invoke the skill for the Current node in `.state.md`.
 
+## Checking a script change
+
+Before a script change is committed, from the repository root:
+
+- **Parse.** Every `.ps1` and `.psm1` parses with `[System.Management.Automation.Language.Parser]::ParseFile` and no errors.
+- **Lint.** `Invoke-ScriptAnalyzer -Path scripts -Recurse -Settings scripts/PSScriptAnalyzerSettings.psd1` prints nothing. The settings file says which rules are off and why. A false positive is suppressed at its site with `SuppressMessageAttribute` and a comment, never by turning its rule off.
+- **Characters.** No control character other than tab and line feed, and no non-ASCII character, in a `.ps1` or `.psm1` (see Known weak points).
+
 ## Known weak points
 
 - **Untested in a real cycle.** The card loop has run end to end, and a critic loop has run a clean round. These have not yet run for real: the create-kanban node, the chain's move from the agentic loop to the Post-Implementation critic loop with fix cards, the relaunch after user-review, verify-documentation and the Documentation critic loop, finish-scope through `git-publish.ps1`, the cleanup loop, and the release. The first run of each is watched.

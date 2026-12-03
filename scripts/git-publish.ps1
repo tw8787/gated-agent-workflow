@@ -73,6 +73,8 @@ function Invoke-GitQuiet {
     # Runs git for a check: returns its exit code, prints nothing. Windows
     # PowerShell 5.1 turns a native command's stderr into a terminating error
     # under "Stop", so the preference is relaxed in this child scope only.
+    # $Arguments is used in the child scope, which the analyzer does not follow.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Arguments')]
     param([Parameter(Mandatory)][string[]]$Arguments)
     & { $ErrorActionPreference = "Continue"; git @Arguments 2>&1 | Out-Null }
     return $LASTEXITCODE

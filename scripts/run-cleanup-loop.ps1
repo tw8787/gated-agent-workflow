@@ -88,7 +88,7 @@ Import-Module (Join-Path $PSScriptRoot "LoopSupport.psm1") -Force
 # This script itself is ASCII only, because Windows PowerShell 5.1 reads a
 # .ps1 without a BOM as Windows-1252.
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-try { [Console]::OutputEncoding = $Utf8NoBom } catch { }
+try { [Console]::OutputEncoding = $Utf8NoBom } catch { Write-Verbose "No console to set the output encoding on (a background job)." }
 $OutputEncoding = $Utf8NoBom
 $env:PYTHONUTF8 = "1"
 
@@ -321,7 +321,7 @@ function Close-Pass {
 # --- Handoff note ---
 
 function Write-MinimalHandoffNote {
-    param([pscustomobject]$Step, [int]$ExitCode, [string]$Output, [string]$Reason)
+    param([pscustomobject]$Step, [string]$Output, [string]$Reason)
     $tail = ($Output -split "`n" | Select-Object -Last 40) -join "`n"
     $tree = Get-GitStatusShort
     if ($tree -eq "") { $tree = "none" }
@@ -438,10 +438,8 @@ if (-not (Test-Path $ArtifactsDir)) { New-Item -ItemType Directory -Path $Artifa
 Enable-KeepAwake
 Enter-LoopLock
 try {
-    $lastStepId = ""
     while ($true) {
         $step = Get-NextStep
-        $lastStepId = $step.Id
 
         # if, not switch: inside a PowerShell switch, continue applies to the
         # switch, not to this while loop.
@@ -473,17 +471,17 @@ try {
         if ($output -match ('(?m)^CLEANUP_STEP_DONE\s+' + [regex]::Escape($step.Id) + '\s*$')) {
             $treeAfter = Get-GitStatusShort
             if ($treeAfter -ne "") {
-                Write-MinimalHandoffNote -Step $step -ExitCode 0 -Output $output -Reason "the run reported done but left uncommitted changes"
+                Write-MinimalHandoffNote -Step $step -Output $output -Reason "the run reported done but left uncommitted changes"
                 Stop-Intervention "Loop stopped: $($step.Id) reported done with uncommitted changes. See current/cleanup/handoff-note.md."
             }
             $headAfter = (git rev-parse HEAD).Trim()
             if ($step.Kind -in @("audit", "crossdoc", "wrap") -and $headAfter -ne $headBefore) {
-                Write-MinimalHandoffNote -Step $step -ExitCode 0 -Output $output -Reason "an audit step made a commit; audits are read-only"
+                Write-MinimalHandoffNote -Step $step -Output $output -Reason "an audit step made a commit; audits are read-only"
                 Stop-Intervention "Loop stopped: $($step.Id) committed during a read-only step. See current/cleanup/handoff-note.md."
             }
             $nextStep = Get-NextStep
             if ($nextStep.Id -eq $step.Id) {
-                Write-MinimalHandoffNote -Step $step -ExitCode 0 -Output $output -Reason "the run reported done but the findings file does not show the step done"
+                Write-MinimalHandoffNote -Step $step -Output $output -Reason "the run reported done but the findings file does not show the step done"
                 Stop-Intervention "Loop stopped: $($step.Id) reported done, but the findings file still shows it as the next step. See current/cleanup/handoff-note.md."
             }
             if ((Get-HandoffForStep -StepId $step.Id) -ne "") { Remove-Item -Path $HandoffFile }
@@ -499,7 +497,7 @@ try {
 
         if ($output -match '(?m)^NEEDS_INTERVENTION\s*$') {
             if ((Get-HandoffForStep -StepId $step.Id) -eq "") {
-                Write-MinimalHandoffNote -Step $step -ExitCode 0 -Output $output -Reason "the run asked for intervention without writing a handoff note"
+                Write-MinimalHandoffNote -Step $step -Output $output -Reason "the run asked for intervention without writing a handoff note"
             }
             Stop-Intervention "Loop stopped: $($step.Id) needs the user. The reason is in current/cleanup/handoff-note.md."
         }
@@ -509,7 +507,7 @@ try {
             "UsageLimit" { "the usage limit stopped the run again and again; the runner's waits are spent" }
             default { "the run ended without reporting, after the runner's retries" }
         }
-        Write-MinimalHandoffNote -Step $step -ExitCode 0 -Output $run.RawOutput -Reason $reason
+        Write-MinimalHandoffNote -Step $step -Output $run.RawOutput -Reason $reason
         Stop-Intervention "Loop stopped: $($step.Id): $reason. See current/cleanup/handoff-note.md."
     }
 } finally {

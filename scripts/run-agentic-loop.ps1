@@ -83,7 +83,7 @@ $CommitSubjectPattern = '^(feat|fix|test|docs|refactor|chore)\([a-z0-9-]+\): \S.
 $SuiteTimeoutSeconds = 600
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-try { [Console]::OutputEncoding = $utf8 } catch { }
+try { [Console]::OutputEncoding = $utf8 } catch { Write-Verbose "No console to set the output encoding on (a background job)." }
 $OutputEncoding = $utf8
 $env:PYTHONUTF8 = "1"
 

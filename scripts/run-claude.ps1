@@ -41,6 +41,10 @@
     $run = & "$PSScriptRoot\run-claude.ps1" -RepoRoot $root -Prompt $prompt -Model sonnet `
         -Label "card-05-hp-bar" -Kind card -MarkerPattern '(?m)^(CARD_DONE \S+|NEEDS_INTERVENTION)\s*$'
 #>
+# AllowedTools and MaxTurns are read inside Invoke-ClaudeProcess's child
+# scope, which the analyzer does not follow.
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'AllowedTools')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'MaxTurns')]
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$RepoRoot,
@@ -63,7 +67,7 @@ Import-Module (Join-Path $PSScriptRoot "LoopSupport.psm1") -Force
 
 # Claude prints UTF-8, and the prompt is sent as UTF-8 on stdin.
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-try { [Console]::OutputEncoding = $utf8 } catch { }
+try { [Console]::OutputEncoding = $utf8 } catch { Write-Verbose "No console to set the output encoding on (a background job)." }
 $OutputEncoding = $utf8
 # Inherited by the run: Python on Windows otherwise writes files in the locale
 # code page, and the protection hooks recognise an unattended run by this flag.
@@ -111,6 +115,8 @@ function Invoke-ClaudeProcess {
     .SYNOPSIS
         Starts one claude -p process and returns its result event and raw output.
     #>
+    # $Text is used in the child scope below, which the analyzer does not follow.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Text')]
     param([Parameter(Mandatory)][string]$Text)
     $result = $null
     $raw = New-Object System.Collections.Generic.List[string]
