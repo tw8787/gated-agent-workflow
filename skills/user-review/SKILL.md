@@ -123,7 +123,7 @@ Then launch the chain with the Bash tool's background option (`run_in_background
 
 ### 7. Report the outcome
 
-Report what was done: each item, the opinion on it, its category, and the exit. The user reads this to confirm the triage was right. Tell the user the chain is running, that `scripts/watch-loop.ps1` shows it live, and that a Windows notification says when it next needs them; the session can be closed.
+Report what was done: each item, the opinion on it, its category, and the exit. The user reads this to confirm the triage was right. Tell the user the chain is running, that a status window opens by itself and closes when it ends, and that a Windows notification says when it next needs them; the session can be closed.
 
 ## Rules
 

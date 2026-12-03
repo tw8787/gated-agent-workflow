@@ -108,13 +108,20 @@ function Invoke-Git {
     return @($lines)
 }
 
+function Get-ShortCardId {
+    # "card-19" from "card-19-gold-widening-recentres-group", for short progress lines.
+    param([Parameter(Mandatory)][string]$CardId)
+    if ($CardId -match '^(card-[0-9]+)') { return $Matches[1] }
+    return $CardId
+}
+
 function Stop-Loop {
     <#
     .SYNOPSIS
         Ends the loop: updates the status, notifies the user, and exits.
     #>
     param([Parameter(Mandatory)][string]$Message, [int]$Code = 1)
-    Write-Host $Message
+    Write-LoopLine $Message
     $needsUser = if ($Code -eq 0) { "User Review: playtest and review the scope." } else { $Message }
     Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ state = $(if ($Code -eq 0) { "finished" } else { "stopped" }); needs_user = $needsUser; step = "" }
     $title = if ($Code -eq 0) { "My Game: all cards done" } else { "My Game: the loop needs attention" }
@@ -191,7 +198,7 @@ function Enter-LoopLock {
         }
         Remove-Item -Path $LockFile
         Add-RunLogEntry -RepoRoot $RepoRoot -Label "stale-lock" -Kind card -Model "none" -Outcome "ClearedLockOfDeadLoop$lockPid"
-        Write-Host "Cleared the lock of a loop that is no longer running (PID $lockPid)."
+        Write-LoopLine "Cleared the lock of a loop that is no longer running (PID $lockPid)."
     }
     Stop-Loop "Loop not started: could not take current/loop.lock."
 }
@@ -313,7 +320,7 @@ function Update-StateKanbanList {
         $updated = [regex]::Replace($text, "(?m)^(Kanban:.*)$", "`$1`n  - ${CardId}: Done", 1)
     }
     if ($updated -eq $text) {
-        Write-Host "Warning: could not update the Kanban list in .state.md for $CardId. The kanban is the source of truth for card status."
+        Write-LoopLine "Warning: could not update the Kanban list in .state.md for $CardId. The kanban is the source of truth for card status."
         return
     }
     Write-Utf8File -Path $StateFile -Text $updated
@@ -664,7 +671,7 @@ try {
                 Write-Utf8File -Path $HandoffFile -Text "# Handoff note - $($card.Id)`n`nCard: $($card.Id) - $($card.Goal)`n`n$partial"
             }
         }
-        Write-Host "Recovered $($card.Id): it was left In progress; set back to To do."
+        Write-LoopLine "Recovered $($card.Id): it was left In progress; set back to To do."
     }
 
     while ($true) {
@@ -717,7 +724,8 @@ If it cannot be done, write current/handoff-note.md as the skill describes and p
 
         Set-CardStatus -CardId $nextCard.Id -NewStatus "In progress"
         Update-Progress -Cards $cards -Current $nextCard -LastResult ""
-        Write-Host "$(Get-Date -Format s) Starting card $($nextCard.Id) - $($nextCard.Goal)"
+        $doneCount = @($cards | Where-Object { $_.Status -eq "Done" }).Count
+        Write-LoopLine "$(Get-ShortCardId $nextCard.Id) started ($($doneCount + 1) of $($cards.Count)): $($nextCard.Goal)"
         Remove-Item -Path $CommitPlanFile -ErrorAction SilentlyContinue
         $cardStarted = Get-Date
 
@@ -771,9 +779,9 @@ If it cannot be done, write current/handoff-note.md as the skill describes and p
         if ((Read-Utf8File -Path $HandoffFile) -match [regex]::Escape($nextCard.Id)) { Remove-Item -Path $HandoffFile }
         $minutes = ((Get-Date) - $cardStarted).TotalMinutes
         $script:finishedDurations += ((Get-Date) - $cardStarted).TotalSeconds
-        $result = "$($nextCard.Id) done in {0:N0} min - full suite $($script:lastSuite.Tests)/$($script:lastSuite.Tests) green" -f $minutes
+        $result = "$(Get-ShortCardId $nextCard.Id) done in {0:N0} min, suite $($script:lastSuite.Tests)/$($script:lastSuite.Tests) green" -f $minutes
         Update-Progress -Cards @(Get-KanbanCards) -Current $null -LastResult $result
-        Write-Host "$(Get-Date -Format s) $result"
+        Write-LoopLine $result
     }
 } finally {
     Exit-LoopLock

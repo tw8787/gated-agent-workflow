@@ -230,5 +230,44 @@ function Get-UsageWaitSeconds {
 }
 
 
+function Write-LoopLine {
+    <#
+    .SYNOPSIS
+        Prints one progress line: the time, then the message.
+
+    .DESCRIPTION
+        A Claude session shows a background script as its last line, cut to
+        the width of one line, so each progress line leads with what matters
+        (the card or step, and what happened) and leaves long detail out.
+        The full detail is in the status file and the watch window.
+    #>
+    param([Parameter(Mandatory)][string]$Message)
+    Write-Host ("{0}  {1}" -f (Get-Date -Format "HH:mm"), $Message)
+}
+
+function Open-LoopWatcher {
+    <#
+    .SYNOPSIS
+        Opens watch-loop.ps1 in its own window, tied to the calling process.
+
+    .DESCRIPTION
+        The window shows the live status while the calling process runs, and
+        closes itself a few seconds after that process exits, however it
+        exits. A window that cannot open (no desktop session) is a printed
+        warning, never a stop: the status file and the notifications still
+        work.
+    #>
+    param([Parameter(Mandatory)][string]$RepoRoot)
+    $watcher = Join-Path $PSScriptRoot "watch-loop.ps1"
+    try {
+        $arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$watcher`"",
+            "-RepoRoot", "`"$RepoRoot`"", "-OwnerProcessId", $PID)
+        Start-Process -FilePath "powershell.exe" -ArgumentList $arguments | Out-Null
+    } catch {
+        Write-LoopLine "The watch window did not open: $($_.Exception.Message)"
+    }
+}
+
 Export-ModuleMember -Function Read-Utf8File, Write-Utf8File, Get-LoopLogDirectory, Enable-KeepAwake,
-    Show-LoopNotification, Update-LoopStatus, Add-RunLogEntry, Test-UsageLimitText, Get-UsageWaitSeconds
+    Show-LoopNotification, Update-LoopStatus, Add-RunLogEntry, Test-UsageLimitText, Get-UsageWaitSeconds,
+    Write-LoopLine, Open-LoopWatcher

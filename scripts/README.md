@@ -33,7 +33,7 @@ flowchart TD
 | `run-critic-loop.ps1` | One round of a critic loop: the PRD, the implementation, or the Documentation. |
 | `run-cleanup-loop.ps1` | The milestone cleanup's audits and fixes, one step at a time. |
 | `git-publish.ps1` | The only way the workflow merges and pushes. |
-| `watch-loop.ps1` | Shows the unattended work live, in a second terminal. |
+| `watch-loop.ps1` | Shows the unattended work live. The chain and the cleanup loop open it in its own window, and it closes itself a few seconds after they exit. |
 | `LoopSupport.psm1` | Shared support: keep-awake, notifications, the status file, the run log, usage-limit parsing, UTF-8 file access. |
 
 The chain and the loops never start Claude themselves; they call the runner. Two hooks in `.claude/hooks/` guard every run. Everything else is files on disk.
@@ -42,6 +42,8 @@ The chain and the loops never start Claude themselves; they call the runner. Two
 
 - The user invokes every skill. A skill that needs unattended work launches its script with the Bash tool's background option and ends its turn; the session is notified when the script exits. A script launched in the foreground is killed after at most 10 minutes, so no loop ever runs in the foreground.
 - planning-session, implement-cards, and user-review launch `run-chain.ps1`. cleanup-milestone launches `run-cleanup-loop.ps1`. finish-scope and release-milestone call `git-publish.ps1` directly.
+- The chain and the cleanup loop open `watch-loop.ps1` in its own window when they start (`-NoWatch` skips it). The window watches the process that opened it and closes itself a few seconds after that process exits, however it exits.
+- Every script prints its progress one short line at a time, `HH:mm` then the card or step and what happened (for example `21:19  card-19 done in 2 min, suite 1065/1065 green`). A Claude session shows a background script as its last line, cut to one line, so each line leads with what matters. The full detail is in the status file and the watch window.
 - The chain runs `run-agentic-loop.ps1` and `run-critic-loop.ps1` as child processes and waits for them. It also runs two nodes itself, create-kanban and verify-documentation, as single runs.
 - The skill the user is in moves the state at a gate, through update-state: planning-session to Kanban after the PRD approval; user-review to Kanban (Major), Implement Cards (Minor), or Verify Documentation (accepted); finish-scope to Implementation Done. The chain moves the state for the transitions it runs (see The chain). No unattended run writes `.state.md`: the unattended-run hook blocks it.
 

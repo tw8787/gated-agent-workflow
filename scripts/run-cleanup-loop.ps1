@@ -62,7 +62,10 @@ param(
     [string]$RepoRoot = (Get-Location).Path,
     # Prints the step the loop would run next, then exits. Takes no lock,
     # runs nothing, changes nothing.
-    [switch]$DryRun
+    [switch]$DryRun,
+    # Does not open the watch window, which otherwise shows the live status
+    # and closes itself a few seconds after the loop exits.
+    [switch]$NoWatch
 )
 
 Set-StrictMode -Version Latest
@@ -315,7 +318,7 @@ function Close-Pass {
     }
     $updated = ([regex]'(?m)^Status:[ \t]*Approved[ \t]*(?=\r?$)').Replace($text, 'Status: Closed', 1)
     Write-Utf8File -Path $file -Text $updated
-    Write-Host "The $Pass pass is closed."
+    Write-LoopLine "The $Pass pass is closed."
 }
 
 # --- Handoff note ---
@@ -391,7 +394,7 @@ When the step is done and written to disk, print exactly one marker on its own l
 If it cannot be done, write current/cleanup/handoff-note.md from the skill's handoff template and print exactly one marker on its own line: NEEDS_INTERVENTION
 "@
     $model = Get-StepModel -Step $Step
-    Write-Host "$(Get-Date -Format s) Starting $($Step.Id) on $model."
+    Write-LoopLine "$($Step.Id) started ($model)"
     Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = "Milestone cleanup"; state = "running"; needs_user = ""; current = $Step.Id }
     # The runner's own retry notice applies unless this step already found
     # partial work in the tree and says so in its prompt.
@@ -436,6 +439,7 @@ if (-not (Test-Path $ArtifactsDir)) { New-Item -ItemType Directory -Path $Artifa
 # --- Main loop ---
 
 Enable-KeepAwake
+if (-not $NoWatch) { Open-LoopWatcher -RepoRoot $RepoRoot }
 Enter-LoopLock
 try {
     while ($true) {
@@ -491,7 +495,7 @@ try {
                     Write-Host "Warning: pushing $cleanupBranch failed. The commits are safe locally; the next fix step pushes again."
                 }
             }
-            Write-Host "$(Get-Date -Format s) $($step.Id) done."
+            Write-LoopLine "$($step.Id) done"
             continue
         }
 

@@ -9,11 +9,23 @@
     it never changes a file, so it can be opened and closed at any time, in
     a second terminal, while a loop runs.
 
+    The chain and the cleanup loop open it themselves, in its own window,
+    with -OwnerProcessId set to their own process: the window then closes
+    itself a few seconds after that process exits.
+
 .PARAMETER RepoRoot
     The repository root. Defaults to the current directory.
 
 .PARAMETER IntervalSeconds
     Seconds between redraws.
+
+.PARAMETER OwnerProcessId
+    The process this window watches over. When it exits, the window shows
+    the final status for CloseAfterSeconds, then closes. 0 (the default)
+    keeps the window open until it is closed by hand.
+
+.PARAMETER CloseAfterSeconds
+    Seconds the final status stays on screen once the owner has exited.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/watch-loop.ps1
@@ -21,7 +33,9 @@
 [CmdletBinding()]
 param(
     [string]$RepoRoot = (Get-Location).Path,
-    [ValidateRange(1, 60)][int]$IntervalSeconds = 3
+    [ValidateRange(1, 60)][int]$IntervalSeconds = 3,
+    [int]$OwnerProcessId = 0,
+    [ValidateRange(0, 600)][int]$CloseAfterSeconds = 10
 )
 
 Set-StrictMode -Version Latest
@@ -31,6 +45,7 @@ Import-Module (Join-Path $PSScriptRoot "LoopSupport.psm1") -Force
 
 $StatusFile = Join-Path $RepoRoot ".loop-logs\status.json"
 $BarWidth = 30
+$Owned = $OwnerProcessId -gt 0
 
 
 function Get-Field {
@@ -93,11 +108,24 @@ function Show-Status {
     if ($needs -ne "") { Write-Host "Needs attention: $needs" -ForegroundColor Yellow }
     else { Write-Host "Needs attention: nothing" -ForegroundColor Green }
     Write-Host ""
-    Write-Host ("Updated {0} ago. Ctrl+C to close; the loop keeps running." -f (Format-Elapsed (Get-Field $status "updated"))) -ForegroundColor DarkGray
+    $closeText = if ($Owned) { "Closes by itself when the loop ends." } else { "Ctrl+C to close; the loop keeps running." }
+    Write-Host ("Updated {0} ago. {1}" -f (Format-Elapsed (Get-Field $status "updated")), $closeText) -ForegroundColor DarkGray
+}
+
+function Test-OwnerRunning {
+    # True while the owner process runs, or when the window has no owner (0).
+    param([int]$ProcessId)
+    if ($ProcessId -le 0) { return $true }
+    return $null -ne (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)
 }
 
 
-while ($true) {
+$Host.UI.RawUI.WindowTitle = "My Game - loop status"
+while (Test-OwnerRunning -ProcessId $OwnerProcessId) {
     Show-Status
     Start-Sleep -Seconds $IntervalSeconds
 }
+Show-Status
+Write-Host ""
+Write-Host "The loop has ended. This window closes in $CloseAfterSeconds s." -ForegroundColor Cyan
+Start-Sleep -Seconds $CloseAfterSeconds

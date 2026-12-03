@@ -104,7 +104,7 @@ The failed card is the one card that is Blocked (failure-blocked). There is at m
 
    At Implement Cards the chain runs the agentic loop (`scripts/run-agentic-loop.ps1`); when every card is Done it moves the state to User Review itself, runs the Post-Implementation critic loop with its fix cards, and stops at the User Review gate. A Blocked card stops it with `CHAIN_RESULT: intervention`.
 
-2. Tell the user the loop is running in the background, that this session must stay open until it exits, and that the session will report when it does. Tell them they can watch it live in a second terminal with `powershell -ExecutionPolicy Bypass -File scripts/watch-loop.ps1`, and that a Windows notification appears when it needs them or finishes. Then end the turn.
+2. Tell the user the loop is running in the background, that this session must stay open until it exits, and that the session will report when it does. Tell them a status window opens by itself and closes when it ends, and that a Windows notification appears when it needs them or finishes. Then end the turn.
 
 Never run the script in the foreground. Do not poll the script's output while it runs; the exit notification wakes the session. Do not run cards by hand. Do not start a second loop while one is running.
 

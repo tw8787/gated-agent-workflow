@@ -193,7 +193,7 @@ while ($true) {
         if ($usageWaits -gt $MaxUsageLimitWaits) { break }
         $seconds = Get-UsageWaitSeconds -Text $process.Raw
         $resume = (Get-Date).AddSeconds($seconds).ToString("HH:mm")
-        Write-Host "$(Get-Date -Format s) Usage limit during $Label. Waiting until about $resume, then running it again."
+        Write-LoopLine "$Label hit the usage limit; waiting until about $resume, then running it again."
         Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ step = "Waiting for the usage limit to reset (about $resume)" }
         Start-Sleep -Seconds $seconds
         $text = "$Prompt`n`n$RetryNotice"
@@ -201,7 +201,7 @@ while ($true) {
     }
     if ($outcome -eq "Interrupted" -and $interruptRetries -lt $MaxInterruptRetries) {
         $interruptRetries++
-        Write-Host "$(Get-Date -Format s) $Label ended without reporting (exit code $($process.ExitCode)). Running it again ($interruptRetries of $MaxInterruptRetries)."
+        Write-LoopLine "$Label ended without reporting (exit code $($process.ExitCode)); running it again ($interruptRetries of $MaxInterruptRetries)."
         Start-Sleep -Seconds 30
         $text = "$Prompt`n`n$RetryNotice"
         continue

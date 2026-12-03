@@ -37,13 +37,25 @@
     files count the rounds, and a "done" file marks a finished loop. Every
     Claude process runs through scripts/run-claude.ps1.
 
+    The chain opens scripts/watch-loop.ps1 in its own window, which closes
+    itself a few seconds after the chain exits. It prints one short line per
+    step (a node, a critic round, a card), led by the time, so the last line
+    reads on its own.
+
     The last line printed is "CHAIN_RESULT: <gate prd | gate review | gate
     calls <loop> | done | intervention>". Exit codes: 0 = done, 2 = a gate,
     1 = intervention.
+
+.PARAMETER RepoRoot
+    The repository root. Defaults to the current directory.
+
+.PARAMETER NoWatch
+    Does not open the watch window.
 #>
 [CmdletBinding()]
 param(
-    [string]$RepoRoot = (Get-Location).Path
+    [string]$RepoRoot = (Get-Location).Path,
+    [switch]$NoWatch
 )
 
 Set-StrictMode -Version Latest
@@ -57,8 +69,10 @@ $KanbanFile = Join-Path $RepoRoot "current\kanban.md"
 $CriticRoot = Join-Path $RepoRoot "current\critic"
 $Runner = Join-Path $PSScriptRoot "run-claude.ps1"
 $NodeMarkerPattern = '(?m)^(NODE_DONE|NEEDS_INTERVENTION)\s*$'
+$CriticNames = @{ prd = "PRD critic"; implementation = "Post-Implementation critic"; documentation = "Documentation critic" }
 
 Enable-KeepAwake
+if (-not $NoWatch) { Open-LoopWatcher -RepoRoot $RepoRoot }
 
 
 function Stop-Chain {
@@ -107,10 +121,12 @@ This run is unattended, started by scripts/run-chain.ps1, in a fresh context: th
 When the node is done and written to disk, print exactly one marker on its own line: NODE_DONE
 "@
     Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = $Label; state = "running"; current = $Label; needs_user = "" }
+    Write-LoopLine "$Label started"
     $run = & $Runner -RepoRoot $RepoRoot -Prompt $prompt -Model $Model -Label $Label -Kind chain -MarkerPattern $NodeMarkerPattern
     if ($run.Outcome -ne "Reported" -or $run.Output -notmatch '(?m)^NODE_DONE\s*$') {
         Stop-Chain -Result "intervention" -Code 1 -Message "The $Label node did not finish ($($run.Outcome)). What it needs is in current/chain-handoff.md, or in its last output: $(($run.Output -split "`n" | Select-Object -Last 5) -join ' ')"
     }
+    Write-LoopLine "$Label done"
 }
 
 function Set-StateNode {
@@ -175,6 +191,8 @@ function Invoke-CriticLoop {
     #>
     param([Parameter(Mandatory)][ValidateSet("prd", "implementation", "documentation")][string]$Loop)
     while (-not (Test-LoopDone -Loop $Loop)) {
+        $round = @(Get-ChildItem -Path (Join-Path $CriticRoot $Loop) -Filter "triage-*.md" -ErrorAction SilentlyContinue).Count + 1
+        Write-LoopLine "$($CriticNames[$Loop]) round $round started"
         $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "run-critic-loop.ps1") -Loop $Loop -RepoRoot $RepoRoot 2>&1 |
             ForEach-Object { "$_" }
         $line = @($output | Where-Object { $_ -match '^CRITIC_RESULT: ' } | Select-Object -Last 1)
@@ -182,6 +200,7 @@ function Invoke-CriticLoop {
             Stop-Chain -Result "intervention" -Code 1 -Message "The $Loop critic loop failed: $(($output | Select-Object -Last 6) -join ' ')"
         }
         $result = $line[0]
+        Write-LoopLine "$($CriticNames[$Loop]) round ${round}: $($result -replace '^CRITIC_RESULT: ', '')"
         if ($Loop -ne "prd" -and (Test-ToDoCards)) {
             $code = Invoke-AgenticLoop -FixCards
             if ($code -ne 0) {
