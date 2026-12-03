@@ -214,8 +214,7 @@ while ($true) {
         "Kanban" {
             # A Major update from User Review seeds a PRD recheck: its changed
             # sections get a critic round before the kanban follows them.
-            if ((Test-Path (Join-Path $CriticRoot "prd
-echeck-base.md")) -and -not (Test-LoopDone -Loop prd)) {
+            if ((Test-Path (Join-Path $CriticRoot "prd\recheck-base.md")) -and -not (Test-LoopDone -Loop prd)) {
                 Invoke-CriticLoop -Loop prd
                 if (Get-OpenCalls -Loop prd) {
                     Stop-Chain -Result "gate calls prd" -Message "The PRD critic holds findings on the Major update that need your call: current/critic/prd/open-calls.md. Answer them in /user-review."
