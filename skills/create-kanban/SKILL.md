@@ -79,7 +79,7 @@ Write each card with all fields, in this order: Acceptance, PRD section, Tests, 
 
 - Acceptance: the acceptance criteria for this card, carried from its PRD section. If the subsection was sliced into more than one card, each card gets the criteria that belong to it. Acceptance is the one piece of PRD content copied into the kanban, because it is the card's definition of done, and it is short. Copy each criterion word for word, including any `(no-change)` marker — the card run relies on it. Write one criterion as text on the same line (`- Acceptance: Given …`). Write more than one as indented sub-bullets under `- Acceptance:`, one criterion per sub-bullet. The loop script reads both forms.
 - PRD section: a link to the Design details subsection this card implements, for example [Switching](prd.md#switching). The design detail lives in the PRD, not in the card.
-- Tests: the GUT tests to write, named in `test_<behavior>_<condition>` form, one per acceptance criterion (or per testable behavior).
+- Tests: the GUT tests to write, named in `test_<behavior>_<condition>` form, one per acceptance criterion (or per testable behavior). Also list every existing test the card must change, with what changes, for example `test_x (replaces test_y)` or `test_z (asserts the icon, not the dot)`. When the card removes or renames a property, method, constant, signal, or node, search the tests for each name (`git grep -n <name> -- tests/`) and list every test that reads it. The loop blocks a card that changes a test its Tests line does not list.
 - Documentation to update: the Documentation file(s) to update after the card is built, for example `docs/documentation/switching.md`. If the system has no Documentation file yet, write `new file: docs/documentation/[system].md`.
 - Status: To do. At creation, every card is To do.
 - Depends on: the card IDs this card depends on, or `none`. A card is unblocked when its dependencies are Done.
@@ -126,7 +126,7 @@ Check the kanban against the review checklist, and fix anything that fails befor
 - Every Design details subsection in the PRD has 1 to 3 cards. No subsection is missing. No card is for a Scope out item.
 - Each card has all fields: ID, Goal, Acceptance, PRD section, Tests, Documentation to update, Status, Depends on, Code files.
 - Each card's Acceptance is carried from its PRD section, the criteria for this card only, word for word with any `(no-change)` marker; more than one criterion as indented sub-bullets.
-- Each card's Tests are named GUT tests, one per acceptance criterion (or per testable behavior).
+- Each card's Tests are named GUT tests, one per acceptance criterion (or per testable behavior), plus every existing test that reads a name the card removes or renames.
 - The cards are ordered by the PRD's Build order, and a card comes after the cards it depends on.
 - The dependency graph has no cycles: no card depends on itself, directly or through other cards.
 - At creation, every card is To do. After an update, Done cards keep their status and are never reopened.
