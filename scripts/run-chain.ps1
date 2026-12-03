@@ -65,9 +65,9 @@ function Stop-Chain {
     # Ends the chain at a gate, at the end, or for an intervention, and tells the user.
     param([Parameter(Mandatory)][string]$Result, [Parameter(Mandatory)][string]$Message, [int]$Code = 2)
     Write-Host $Message
-    $needsYou = if ($Code -eq 0) { "Scope ready to close: invoke /finish-scope." } else { $Message }
-    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ state = $(if ($Code -eq 2) { "waiting for you" } else { "stopped" }); needs_you = $needsYou; step = "" }
-    Show-LoopNotification -Title "My Game: the chain needs you" -Message $Message
+    $needsUser = if ($Code -eq 0) { "Scope ready to close: invoke /finish-scope." } else { $Message }
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ state = $(if ($Code -eq 2) { "waiting for the user" } else { "stopped" }); needs_user = $needsUser; step = "" }
+    Show-LoopNotification -Title "My Game: the chain needs attention" -Message $Message
     Write-Host "CHAIN_RESULT: $Result"
     exit $Code
 }
@@ -106,7 +106,7 @@ $Instruction
 This run is unattended, started by scripts/run-chain.ps1, in a fresh context: there is no user to ask. Where the skill would stop to ask the user, stop instead: write what is needed to current/chain-handoff.md and print exactly one marker on its own line: NEEDS_INTERVENTION
 When the node is done and written to disk, print exactly one marker on its own line: NODE_DONE
 "@
-    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = $Label; state = "running"; current = $Label; needs_you = "" }
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = $Label; state = "running"; current = $Label; needs_user = "" }
     $run = & $Runner -RepoRoot $RepoRoot -Prompt $prompt -Model $Model -Label $Label -Kind chain -MarkerPattern $NodeMarkerPattern
     if ($run.Outcome -ne "Reported" -or $run.Output -notmatch '(?m)^NODE_DONE\s*$') {
         Stop-Chain -Result "intervention" -Code 1 -Message "The $Label node did not finish ($($run.Outcome)). What it needs is in current/chain-handoff.md, or in its last output: $(($run.Output -split "`n" | Select-Object -Last 5) -join ' ')"
@@ -200,7 +200,7 @@ if (-not (Test-Path $StateFile)) { Stop-Chain -Result "intervention" -Code 1 -Me
 
 while ($true) {
     $node = Get-CurrentNode
-    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = $node; state = "running"; needs_you = "" }
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = $node; state = "running"; needs_user = "" }
     switch ($node) {
         "Planning Session" {
             if (-not (Test-Path $PrdFile)) {
@@ -208,7 +208,7 @@ while ($true) {
             }
             Invoke-CriticLoop -Loop prd
             $calls = Get-OpenCalls -Loop prd
-            $callText = if ($calls) { " Open calls for you are in current/critic/prd/open-calls.md." } else { "" }
+            $callText = if ($calls) { " Open calls are in current/critic/prd/open-calls.md." } else { "" }
             Stop-Chain -Result "gate prd" -Message "The PRD critic loop is done ($((Read-Utf8File -Path (Join-Path $CriticRoot 'prd\done')).Trim())). Read current/prd.md, then approve it or ask for changes in the Planning Session.$callText"
         }
         "Kanban" {
@@ -217,7 +217,7 @@ while ($true) {
             if ((Test-Path (Join-Path $CriticRoot "prd\recheck-base.md")) -and -not (Test-LoopDone -Loop prd)) {
                 Invoke-CriticLoop -Loop prd
                 if (Get-OpenCalls -Loop prd) {
-                    Stop-Chain -Result "gate calls prd" -Message "The PRD critic holds findings on the Major update that need your call: current/critic/prd/open-calls.md. Answer them in /user-review."
+                    Stop-Chain -Result "gate calls prd" -Message "The PRD critic holds findings on the Major update that need a decision: current/critic/prd/open-calls.md. Answer them in /user-review."
                 }
             }
             Invoke-Node -Label "create-kanban" -Instruction "Read .claude/skills/create-kanban/SKILL.md and follow it for this scope, up to its self-check. Do not invoke update-state: the chain moves the state when the kanban is written."
@@ -234,7 +234,7 @@ while ($true) {
         "User Review" {
             Invoke-CriticLoop -Loop implementation
             $calls = Get-OpenCalls -Loop implementation
-            $callText = if ($calls) { " The critic holds findings for your call in current/critic/implementation/open-calls.md." } else { "" }
+            $callText = if ($calls) { " The critic holds findings that need a decision in current/critic/implementation/open-calls.md." } else { "" }
             Stop-Chain -Result "gate review" -Message "All cards are built and the Post-Implementation critic loop is done. Next: playtest and review the scope, then invoke /user-review.$callText"
         }
         "Verify Documentation" {
@@ -247,7 +247,7 @@ while ($true) {
             Invoke-CriticLoop -Loop documentation
             $calls = Get-OpenCalls -Loop documentation
             if ($calls) {
-                Stop-Chain -Result "gate calls documentation" -Message "The Documentation critic holds findings that need your call: current/critic/documentation/open-calls.md. Answer them in /user-review."
+                Stop-Chain -Result "gate calls documentation" -Message "The Documentation critic holds findings that need a decision: current/critic/documentation/open-calls.md. Answer them in /user-review."
             }
             if (Test-ToDoCards) {
                 # Fix cards from the user's answers to the critic's open calls.

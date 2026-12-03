@@ -96,8 +96,8 @@ function Stop-Loop {
     # Ends the loop. Code 1 = intervention, 2 = approval gate, 0 = review.
     param([int]$Code, [string]$Message, [string]$Result)
     Write-Host $Message
-    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = "Milestone cleanup"; state = "stopped"; needs_you = $Message; step = "" }
-    Show-LoopNotification -Title "My Game: the cleanup needs you" -Message $Message
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = "Milestone cleanup"; state = "stopped"; needs_user = $Message; step = "" }
+    Show-LoopNotification -Title "My Game: the cleanup needs attention" -Message $Message
     Write-Host "LOOP_RESULT: $Result"
     exit $Code
 }
@@ -392,7 +392,7 @@ If it cannot be done, write current/cleanup/handoff-note.md from the skill's han
 "@
     $model = Get-StepModel -Step $Step
     Write-Host "$(Get-Date -Format s) Starting $($Step.Id) on $model."
-    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = "Milestone cleanup"; state = "running"; needs_you = ""; current = $Step.Id }
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = "Milestone cleanup"; state = "running"; needs_user = ""; current = $Step.Id }
     # The runner's own retry notice applies unless this step already found
     # partial work in the tree and says so in its prompt.
     $runnerArguments = @{

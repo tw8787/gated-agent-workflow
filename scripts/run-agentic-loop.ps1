@@ -114,9 +114,9 @@ function Stop-Loop {
     #>
     param([Parameter(Mandatory)][string]$Message, [int]$Code = 1)
     Write-Host $Message
-    $needsYou = if ($Code -eq 0) { "User Review: playtest and review the scope." } else { $Message }
-    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ state = $(if ($Code -eq 0) { "finished" } else { "stopped" }); needs_you = $needsYou; step = "" }
-    $title = if ($Code -eq 0) { "My Game: all cards done" } else { "My Game: the loop needs you" }
+    $needsUser = if ($Code -eq 0) { "User Review: playtest and review the scope." } else { $Message }
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ state = $(if ($Code -eq 0) { "finished" } else { "stopped" }); needs_user = $needsUser; step = "" }
+    $title = if ($Code -eq 0) { "My Game: all cards done" } else { "My Game: the loop needs attention" }
     Show-LoopNotification -Title $title -Message $Message
     exit $Code
 }
@@ -594,7 +594,7 @@ function Update-Progress {
         $eta = "{0:N0} min" -f (($total - $done) * $average / 60)
     }
     $fields = @{
-        node = "Implement Cards"; state = "running"; needs_you = ""
+        node = "Implement Cards"; state = "running"; needs_user = ""
         progress_done = $done; progress_total = $total
         progress_percent = $(if ($total -gt 0) { [int](100 * $done / $total) } else { 0 })
         eta = $eta; loop_started = $script:loopStarted.ToString("s")

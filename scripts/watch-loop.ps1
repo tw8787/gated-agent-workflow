@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Shows the unattended work live: what is running, how far along, and what needs you.
+    Shows the unattended work live: what is running, how far along, and what needs the user.
 
 .DESCRIPTION
     Reads .loop-logs/status.json, which the loops and the runner write as the
@@ -88,10 +88,10 @@ function Show-Status {
     if ($last -ne "") { Write-Host ""; Write-Host "Last:  $last" }
 
 
-    $needs = Get-Field $status "needs_you"
+    $needs = Get-Field $status "needs_user"
     Write-Host ""
-    if ($needs -ne "") { Write-Host "Needs you: $needs" -ForegroundColor Yellow }
-    else { Write-Host "Needs you: nothing" -ForegroundColor Green }
+    if ($needs -ne "") { Write-Host "Needs attention: $needs" -ForegroundColor Yellow }
+    else { Write-Host "Needs attention: nothing" -ForegroundColor Green }
     Write-Host ""
     Write-Host ("Updated {0} ago. Ctrl+C to close; the loop keeps running." -f (Format-Elapsed (Get-Field $status "updated"))) -ForegroundColor DarkGray
 }

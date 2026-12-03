@@ -136,7 +136,7 @@ if ($round -gt 1) {
 # --- The critics, in parallel ---
 
 $fingerprint = Get-WorkFingerprint
-Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = "Critic loop: $Loop"; state = "running"; current = "round $round of $MaxRounds"; needs_you = "" }
+Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = "Critic loop: $Loop"; state = "running"; current = "round $round of $MaxRounds"; needs_user = "" }
 $jobs = @()
 for ($critic = 1; $critic -le $Critics; $critic++) {
     $findingsFile = "$RelativeDir/round-$round-critic-$critic.md"

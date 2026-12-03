@@ -134,7 +134,7 @@ function Update-LoopStatus {
 
     .DESCRIPTION
         The loop scripts write the overall fields (scope, node, progress,
-        estimate, needs-you); the runner writes the fields of the run in
+        estimate, needs-user); the runner writes the fields of the run in
         progress (label, step, run start). Each writer sets only its own
         fields, so neither overwrites the other's.
     #>
