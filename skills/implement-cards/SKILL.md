@@ -69,7 +69,7 @@ Read Last completed AFTER the guard passes. It must be `Kanban` (a first pass) o
 Check the loop lock before anything else. Cards never run in parallel: the loop script takes `current/loop.lock` (holding its process ID) for its whole run and refuses to start while another loop holds it, or while a card run from a dead loop is still alive.
 
 - `current/loop.lock` exists and its `pid=` names a running PowerShell process (`powershell -NoProfile -Command Get-Process -Id <pid>`): a loop is running. Stop. Do not launch, do not unblock, do not edit the kanban. Report the PID and the lock's start time.
-- `current/loop.lock` exists but its process is not running: a stale lock — a loop died without cleaning up (a shutdown, an update restart, a closed session). Do not delete it yourself. Launch the loop (step 4): it clears the lock on its own when it can prove the old loop and every run it started are dead, and refuses, with the reason, when it cannot.
+- `current/loop.lock` exists but its process is not running: a stale lock — a loop died without cleaning up (a shutdown, an update restart, a closed session). Do not delete it by hand. Launch the loop (step 4): it clears the lock on its own when it can prove the old loop and every run it started are dead, and refuses, with the reason, when it cannot.
 - No lock: no loop is running.
 
 Then pick the behavior from the kanban, in this order. The first match wins:
@@ -104,7 +104,7 @@ The failed card is the one card that is Blocked (failure-blocked). There is at m
 
    At Implement Cards the chain runs the agentic loop (`scripts/run-agentic-loop.ps1`); when every card is Done it moves the state to User Review itself, runs the Post-Implementation critic loop with its fix cards, and stops at the User Review gate. A Blocked card stops it with `CHAIN_RESULT: intervention`.
 
-2. Tell the user the loop is running in the background, that this session must stay open until it exits, and that you will report when it does. Tell them they can watch it live in a second terminal with `powershell -ExecutionPolicy Bypass -File scripts/watch-loop.ps1`, and that a Windows notification appears when it needs them or finishes. Then end the turn.
+2. Tell the user the loop is running in the background, that this session must stay open until it exits, and that the session will report when it does. Tell them they can watch it live in a second terminal with `powershell -ExecutionPolicy Bypass -File scripts/watch-loop.ps1`, and that a Windows notification appears when it needs them or finishes. Then end the turn.
 
 Never run the script in the foreground. Do not poll the script's output while it runs; the exit notification wakes the session. Do not run cards by hand. Do not start a second loop while one is running.
 
@@ -308,7 +308,7 @@ Every script, in this order: `@tool`, `@icon`, `@static_unload`; `class_name`; `
 - A function returns a value or returns `void`, consistently. A function that can fail returns a `bool`, a result value, or `null`, and its doc comment says what the failure means.
 - A function named `get_*`, `is_*`, `has_*`, or `calculate_*` reads game state and does not modify it.
 - Lambdas are for short callbacks (a signal connection, a sort comparison, a one-line transformation). A lambda longer than a few lines is a named function.
-- Do not call a method, signal, or property that does not exist in the codebase or the engine. Check first. If you cannot find it, say so instead of inventing a plausible name.
+- Do not call a method, signal, or property that does not exist in the codebase or the engine. Check first. If it cannot be found, say so instead of inventing a plausible name.
 
 ### Control flow and expressions
 

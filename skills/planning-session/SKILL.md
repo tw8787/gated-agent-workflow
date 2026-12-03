@@ -101,13 +101,13 @@ The chain runs the PRD critic loop: each round, 2–3 critics in fresh contexts 
 When the chain stops at the PRD gate (its last line is `CHAIN_RESULT: gate prd`), present to the user, in this order:
 
 1. The PRD's location, `current/prd.md`, and the critic loop's result (`current/critic/prd/done`: clean, or max-rounds with what is still open).
-2. Every open call in `current/critic/prd/open-calls.md`, with your own recommendation for each.
+2. Every open call in `current/critic/prd/open-calls.md`, with a recommendation for each.
 3. Every rejected finding in `current/critic/prd/rejected.md`, with the reason, so the user can overrule a rejection.
 
 Then wait for the user:
 
 - **The user approves the PRD:** go to step 7.
-- **The user asks for changes** (or overrules a rejection, or answers an open call that changes the PRD): give your opinion on each change first — agree, or push back with the reason when a change contradicts a locked decision, expands the scope, or makes a criterion untestable; the user decides. Then start a recheck: rename `current/critic/prd/` to `current/critic/prd-pass-<n>/` (the next free n), create a new `current/critic/prd/`, and copy the PRD as it is now into `current/critic/prd/recheck-base.md`. Then dispatch `write-prd` to apply the changes, and relaunch the chain: its round 1 checks only the changed sections against `recheck-base.md`. When it stops at the gate again, present as above and wait for the approval.
+- **The user asks for changes** (or overrules a rejection, or answers an open call that changes the PRD): give an opinion on each change first — agree, or push back with the reason when a change contradicts a locked decision, expands the scope, or makes a criterion untestable; the user decides. Then start a recheck: rename `current/critic/prd/` to `current/critic/prd-pass-<n>/` (the next free n), create a new `current/critic/prd/`, and copy the PRD as it is now into `current/critic/prd/recheck-base.md`. Then dispatch `write-prd` to apply the changes, and relaunch the chain: its round 1 checks only the changed sections against `recheck-base.md`. When it stops at the gate again, present as above and wait for the approval.
 - **An open call needs a pick:** treat it as a grill question (step 3) for that question only, then update the PRD and recheck as above.
 
 The state file does not change while the critic loop runs or while the PRD waits for the user.

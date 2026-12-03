@@ -42,7 +42,7 @@ Verify the context, then stop and report if any of these is true:
 - No commit in context — no files, no type, no system, or no summary. A commit without its fields is a guess, not a commit. Stop and report it.
 - The type is not one of `feat`, `fix`, `test`, `docs`, `refactor`, `chore`. Stop and report it.
 - The system is a temporary identifier (a card ID, a date, a scope number). The system is a permanent area of the codebase or docs (for example `switching`, `docs`, `godot`). Stop and report it.
-- Something is already staged (`git diff --cached --name-only`) that is not one of the intended files. Never commit a file you did not check. Stop and report the unexpected staged files. Unstaged or untracked files outside the intended set are not a stop — leave them alone and never stage them.
+- Something is already staged (`git diff --cached --name-only`) that is not one of the intended files. Never commit an unchecked file. Stop and report the unexpected staged files. Unstaged or untracked files outside the intended set are not a stop — leave them alone and never stage them.
 - An intended file has no change to commit. Stop and report it.
 - The type is `docs` but the files include code (not under `docs/`), or the type is a code type (`feat`, `fix`, `test`, `refactor`) but the files include Documentation (under `docs/`). Docs commits are separate from code commits. Stop and report it — the dispatching skill must split them.
 - The current branch is `main` and the type is a code type (`feat`, `fix`, `test`, `refactor`). Code commits do not go directly on `main`. Stop and report it. (A `docs` or `chore` commit on `main` is allowed for docs, setup, and the version-bump release commit.)
@@ -50,7 +50,7 @@ Verify the context, then stop and report if any of these is true:
 
 ### 2. Verify the files
 
-Run `git status` and review the diff (`git diff -- <intended files>`, plus the content of any new intended file). Confirm the changes in the intended files are the intended change. Never commit a file you did not check.
+Run `git status` and review the diff (`git diff -- <intended files>`, plus the content of any new intended file). Confirm the changes in the intended files are the intended change. Never commit an unchecked file.
 
 ### 3. Stage the files
 
@@ -82,7 +82,7 @@ Report the commit hash and message to the dispatching skill, then stop. Do not p
 
 - One logical change per commit. One type per commit. Docs commits are separate from code commits.
 - The dispatching skill decides what to commit (which files, which type, which system). This skill formats the message and makes the commit. It does not decide the sectioning.
-- `git status` before every commit. Verify only the intended files are staged (`git diff --cached --name-only`). Other working-tree changes stay unstaged. Never commit a file you did not check.
+- `git status` before every commit. Verify only the intended files are staged (`git diff --cached --name-only`). Other working-tree changes stay unstaged. Never commit an unchecked file.
 - No push, no merge, no commit directly to `main` (except docs, setup, and the version-bump release commit). Claude does not push, merge, or commit to `main` without explicit approval in that session.
 - No secrets in the repo, ever. No API keys, passwords, or tokens in code, in docs, in commit messages, or in `.gitignore`d files that get force-added.
 - Never use `--no-verify`. That skips local hooks.
@@ -104,7 +104,7 @@ Commit: <hash> — <type>(<system>): <summary>
 | No commit in context (no files, type, system, or summary) | Stop. A commit without its fields is a guess — report it |
 | Type is not feat, fix, test, docs, refactor, or chore | Stop, report it |
 | System is a temporary identifier (a card ID, a date) | Stop. The system is a permanent area — report it |
-| Files other than the intended files are staged | Stop. Never commit a file you did not check — report the unexpected staged files |
+| Files other than the intended files are staged | Stop. Never commit an unchecked file — report the unexpected staged files |
 | Other files are changed or untracked but not staged | Not a stop. Leave them unstaged |
 | `docs` type with code files, or a code type with Documentation files | Stop. Docs commits are separate from code commits — the dispatcher must split them |
 | Code type on `main` | Stop. Code commits do not go directly on `main` — report it |

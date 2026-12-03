@@ -103,7 +103,7 @@ function Invoke-Node {
     $prompt = @"
 $Instruction
 
-You run unattended, started by scripts/run-chain.ps1, in a fresh context: there is no user to ask. Where the skill would stop to ask the user, stop instead: write what is needed to current/chain-handoff.md and print exactly one marker on its own line: NEEDS_INTERVENTION
+This run is unattended, started by scripts/run-chain.ps1, in a fresh context: there is no user to ask. Where the skill would stop to ask the user, stop instead: write what is needed to current/chain-handoff.md and print exactly one marker on its own line: NEEDS_INTERVENTION
 When the node is done and written to disk, print exactly one marker on its own line: NODE_DONE
 "@
     Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = $Label; state = "running"; current = $Label; needs_you = "" }

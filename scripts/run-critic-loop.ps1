@@ -146,11 +146,11 @@ Read $Skill and do one critic run, as its section 'Critic run' describes.
 Loop: $Loop
 Round: $round of $MaxRounds. Critic $critic of $Critics.
 $scopeNote
-Rejected log (do not raise a finding listed there again unless you bring new evidence): $RelativeDir/rejected.md
+Rejected log (do not raise a finding listed there again unless the finding brings new evidence): $RelativeDir/rejected.md
 
-Change nothing but your findings file: write your findings to $findingsFile, in the skill's findings format.
+Change nothing but the findings file: write the findings to $findingsFile, in the skill's findings format.
 When it is written, print exactly one marker on its own line: CRITIC_DONE
-If you cannot do the run, print exactly one marker on its own line: NEEDS_INTERVENTION
+If the run cannot be done, print exactly one marker on its own line: NEEDS_INTERVENTION
 "@
     $jobs += Start-Job -ScriptBlock {
         param($RunnerPath, $Arguments)
@@ -198,7 +198,7 @@ Open calls: $RelativeDir/open-calls.md
 
 Write the triage to $RelativeDir/triage-$round.md, apply the accepted findings as the skill describes, and update the rejected log and the open calls.
 When it is done, print exactly one marker on its own line: TRIAGE_DONE accepted_blocking=<k>
-If you cannot do the run, print exactly one marker on its own line: NEEDS_INTERVENTION
+If the run cannot be done, print exactly one marker on its own line: NEEDS_INTERVENTION
 "@
 $triage = & $Runner -RepoRoot $RepoRoot -Prompt $triagePrompt -Model opus -Label "$Loop-triage-r$round" -Kind critic `
     -MarkerPattern '(?m)^(TRIAGE_DONE accepted_blocking=\d+|NEEDS_INTERVENTION)\s*$'

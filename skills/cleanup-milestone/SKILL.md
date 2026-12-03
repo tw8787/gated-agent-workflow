@@ -223,7 +223,7 @@ Each finding: `refactor` or `fix`, the file and line, what is wrong, the change.
 
 **Fix:**
 
-- **Pin before you refactor.** If the code a `refactor` changes has no test that calls it, write a test that pins its current behaviour first, and see it pass. The tests pass decides later whether it stays. A comment-only refactor needs no pin and no test run.
+- **Pin before a refactor.** If the code a `refactor` changes has no test that calls it, write a test that pins its current behaviour first, and see it pass. The tests pass decides later whether it stays. A comment-only refactor needs no pin and no test run.
 - `refactor` findings first, then `fix` findings (test-first). A change to a public method or signal lists every use first and changes them all in the same commit.
 - Commits: `refactor(<system>): ...`; for each fix, `test(<system>): ...` then `fix(<system>): ...`.
 - Do not touch Documentation in this pass, except the Files list when a file is renamed, moved, or deleted — the Documentation must not point at nothing. Everything else waits for the docs pass.
@@ -343,7 +343,7 @@ In the session, a fresh one, so it reads the result without having written it. W
 The session reports at each stop:
 
 ```
-Step: <Setup | loop launched — next: <step-id> | approval: <pass> | needs you: <step-id> | Review>
+Step: <Setup | loop launched — next: <step-id> | approval: <pass> | needs the user: <step-id> | Review>
 Since last stop: <passes closed, batches audited / fixed, from the findings files>
 Suite: <count from the last fixed batch> green; lint and format clean
 Release: <not yet | dispatched — release-milestone's own report follows | stopped — <why>>

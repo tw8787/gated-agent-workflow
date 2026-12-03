@@ -1,7 +1,7 @@
 ---
 name: user-review
 model: opus
-description: "Takes your feedback after implementation — playtest, code review, or Post-Implementation Critic findings — triages each item as a Minor update, a Major update, or accepted, and applies it. Use when implementation is done and you have feedback, at the User Review step. Not for writing a PRD, creating a kanban, or implementing cards."
+description: "Takes the user's feedback after implementation — playtest, code review, or Post-Implementation Critic findings — triages each item as a Minor update, a Major update, or accepted, and applies it. Use when implementation is done and the user has feedback, at the User Review step. Not for writing a PRD, creating a kanban, or implementing cards."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -58,7 +58,7 @@ Take every feedback item the user gave, whether it is one item or a list. A batc
 - A one-liner, if it is clear ("the switch cooldown feels too long").
 - A list of items from a playtest session.
 - A detailed report, in the preferred format: what was played (scope, version, commit), what happened (in observable terms), what was expected, and how it will be known fixed.
-- The critic's open calls: every line of the open-calls file is an item, with your recommendation for it. Present the rejected log too, so the user can overrule a rejection; an overruled rejection becomes an item.
+- The critic's open calls: every line of the open-calls file is an item, with a recommendation for it. Present the rejected log too, so the user can overrule a rejection; an overruled rejection becomes an item.
 
 Also collect every `- Found:` line in `current/kanban.md`: a behavior problem a card run found in existing code and did not fix. Add each one to the list as an item, marked as found by a card run, so the user decides it with the rest — fix it (a Minor or Major update), accept it, or park it as a future idea. Never drop one silently.
 
@@ -76,9 +76,9 @@ For each item, decide which of these it is:
 - **Future idea** — an idea for a later scope, not this one. Note it, do not apply it to this scope.
 - **Question** — the user is asking why something works this way, or whether an alternative is possible. Answer it from the PRD, the code, and the decisions log. If the answer leads to a change, triage that change as Minor or Major.
 
-Give your own opinion on every item, with the evidence for it, before stating the triage. Agree when the item is right. Push back when it is not — it contradicts a locked decision, expands the scope, asks for a behavior the PRD rules out, would break something already built, or the work already does what it asks — and say what you would do instead. Never add an item to the list by default just because it was raised; a growing list with no judgement is not a triage. The user decides.
+Give an opinion on every item, with the evidence for it, before stating the triage. Agree when the item is right. Push back when it is not — it contradicts a locked decision, expands the scope, asks for a behavior the PRD rules out, would break something already built, or the work already does what it asks — and say what to do instead. Never add an item to the list by default just because it was raised; a growing list with no judgement is not a triage. The user decides.
 
-State the triage to the user before applying it — each item, your opinion, its category, and the exit it leads to — so the user can correct a wrong triage before anything is applied. Then proceed. The user is in the session and can stop or correct the skill at any point.
+State the triage to the user before applying it — each item, the opinion on it, its category, and the exit it leads to — so the user can correct a wrong triage before anything is applied. Then proceed. The user is in the session and can stop or correct the skill at any point.
 
 Triage rules:
 
@@ -123,7 +123,7 @@ Then launch the chain with the Bash tool's background option (`run_in_background
 
 ### 7. Report the outcome
 
-Report what was done: each item, your opinion, its category, and the exit. The user reads this to confirm the triage was right. Tell the user the chain is running, that `scripts/watch-loop.ps1` shows it live, and that a Windows notification says when it next needs them; the session can be closed.
+Report what was done: each item, the opinion on it, its category, and the exit. The user reads this to confirm the triage was right. Tell the user the chain is running, that `scripts/watch-loop.ps1` shows it live, and that a Windows notification says when it next needs them; the session can be closed.
 
 ## Rules
 
@@ -178,7 +178,7 @@ The preferred feedback format (a clear one-liner is enough if it is unambiguous)
 
 ```
 What was played: [scope, version, commit]
-What happened: [in observable terms — what you saw]
+What happened: [in observable terms — what was seen]
 What was expected: [what should have happened]
 How it will be known fixed: [the observable check]
 ```

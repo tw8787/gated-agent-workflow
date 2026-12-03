@@ -148,7 +148,7 @@ Run the rest of the PRD review checklist once, quickly, and list what fails as n
 
 ### 9. Filter, then report
 
-Before reporting, drop every finding you cannot back with evidence from the files: a PRD quote and, for questions 1 and 2, the source it conflicts with or the absence of a source; for a regression, the reader's file and line. A finding you suspect but cannot confirm goes to Notes as `Check:`, never into a question's failures.
+Before reporting, drop every finding that cannot be backed with evidence from the files: a PRD quote and, for questions 1 and 2, the source it conflicts with or the absence of a source; for a regression, the reader's file and line. A suspected finding that cannot be confirmed goes to Notes as `Check:`, never into a question's failures.
 
 Report each root cause once. If one problem shows in several places (one wrong lock repeated across Constants and Scope in), it is one finding that names every location. If one place has two separate problems, they are two findings.
 
@@ -164,11 +164,11 @@ The verdict is `passed` only if no question has a failure. Report in the shape i
 
 `scripts/run-critic-loop.ps1` starts 2 or 3 of these in parallel, each in a fresh context, and names in the prompt the loop, the round, this critic's number, what to check this round, the rejected log, and the findings file to write. A critic run follows the Process above, from the guard on, with these differences:
 
-- **A checklist, not a hunt.** Give every checklist item a verdict, in order: `pass`, or a finding. What was checked must be countable. "No findings" is a valid result; you are not expected to find something.
+- **A checklist, not a hunt.** Give every checklist item a verdict, in order: `pass`, or a finding. What was checked must be countable. "No findings" is a valid result; a critic is not expected to find something.
 - **This round's scope.** Round 1 checks all of the work. A later round checks only what changed since the round before (the prompt names how to see it) plus every item that failed in the previous triage.
 - **Evidence, or it is not a finding.** Each finding names where (file and line, or document and section), what is wrong, and the concrete failure it causes. A finding without evidence is not written.
 - **Severity.** Each finding is `blocking` or `minor`. Blocking: a contradiction with a locked decision, scope expansion, an untestable criterion, or a PRD over its length limit. Wording and style are `minor`.
-- **The rejected log.** Read it first. Do not raise a finding it lists again unless you bring evidence it did not have; say what is new.
+- **The rejected log.** Read it first. Do not raise a finding it lists again unless the finding brings evidence the log did not have; say what is new.
 - **Change nothing** but the findings file. Never edit the work, the kanban, or another critic's file.
 - Write the findings file in this format, then print the marker the prompt asks for:
 
@@ -195,7 +195,7 @@ New evidence (only if the rejected log lists it): <what is new>
 After the critics, `scripts/run-critic-loop.ps1` starts one triage run in a fresh context, as the writer of the work: the PRD's writer, with the Planning Session's picks as the record. The prompt names the findings files, the rejected log, and the open-calls file.
 
 1. Read every findings file of the round. Merge findings that describe the same problem into one, keeping the strongest evidence.
-2. Check each merged finding against the work yourself. Give it one verdict, with the evidence for it:
+2. Check each merged finding against the work directly. Give it one verdict, with the evidence for it:
    - **accept** — it is right, and it is in this loop's remit;
    - **reject** — it is wrong, out of scope, already handled, or a duplicate of a rejected finding with no new evidence. Rejecting is expected when a finding is wrong: push back on the merits, never accept by default to make the list shorter;
    - **needs the user's call** — it needs a design decision, or a change to a locked decision or the scope.

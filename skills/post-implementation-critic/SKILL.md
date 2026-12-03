@@ -153,13 +153,13 @@ The Documentation and the System Map describe the code as it is now. Fail the qu
 
 List as notes, without affecting the verdict:
 
-- `Check:` items: a suspicion you could not confirm from the files, or a risk that needs conditions that do not exist today.
+- `Check:` items: a suspicion not confirmed from the files, or a risk that needs conditions that do not exist today.
 - A scope Done criterion whose number differs from the code only because the scope's Numbers section made it a placeholder and playtest tuned it.
 - An older warning that this scope's tests make louder, but did not introduce.
 
 ### 10. Filter, then report
 
-Before reporting, drop every finding you cannot back with evidence from the files: a file and line, a quote, a test name, or a command's output. A suspicion goes to Notes as `Check:`, never into a question's failures.
+Before reporting, drop every finding that cannot be backed with evidence from the files: a file and line, a quote, a test name, or a command's output. A suspicion goes to Notes as `Check:`, never into a question's failures.
 
 For each finding, ask: is this failure real today, with the code, numbers, and room geometry on disk? If it needs a future change to fail, it is a note.
 
@@ -184,11 +184,11 @@ The verdict is `passed` only if no question has a failure. Report in the shape i
 
 `scripts/run-critic-loop.ps1` starts 2 or 3 of these in parallel, each in a fresh context, and names in the prompt the loop, the round, this critic's number, what to check this round, the rejected log, and the findings file to write. A critic run follows the Process above, from the guard on, with these differences:
 
-- **A checklist, not a hunt.** Give every checklist item a verdict, in order: `pass`, or a finding. What was checked must be countable. "No findings" is a valid result; you are not expected to find something.
+- **A checklist, not a hunt.** Give every checklist item a verdict, in order: `pass`, or a finding. What was checked must be countable. "No findings" is a valid result; a critic is not expected to find something.
 - **This round's scope.** Round 1 checks all of the work. A later round checks only what changed since the round before (the prompt names how to see it) plus every item that failed in the previous triage.
 - **Evidence, or it is not a finding.** Each finding names where (file and line, or document and section), what is wrong, and the concrete failure it causes. A finding without evidence is not written.
 - **Severity.** Each finding is `blocking` or `minor`. Blocking: code that does not match the PRD or a card, an acceptance criterion with no test, invention, scope creep, docs drift, or a coding convention the code breaks. Wording and style are `minor`.
-- **The rejected log.** Read it first. Do not raise a finding it lists again unless you bring evidence it did not have; say what is new.
+- **The rejected log.** Read it first. Do not raise a finding it lists again unless the finding brings evidence the log did not have; say what is new.
 - **Change nothing** but the findings file. Never edit the work, the kanban, or another critic's file.
 - Write the findings file in this format, then print the marker the prompt asks for:
 
@@ -215,7 +215,7 @@ New evidence (only if the rejected log lists it): <what is new>
 After the critics, `scripts/run-critic-loop.ps1` starts one triage run in a fresh context, as the writer of the work: a fresh session standing in for the card runs that built the scope. The prompt names the findings files, the rejected log, and the open-calls file.
 
 1. Read every findings file of the round. Merge findings that describe the same problem into one, keeping the strongest evidence.
-2. Check each merged finding against the work yourself. Give it one verdict, with the evidence for it:
+2. Check each merged finding against the work directly. Give it one verdict, with the evidence for it:
    - **accept** — it is right, and it is in this loop's remit;
    - **reject** — it is wrong, out of scope, already handled, or a duplicate of a rejected finding with no new evidence. Rejecting is expected when a finding is wrong: push back on the merits, never accept by default to make the list shorter;
    - **needs the user's call** — it needs a design decision, or a change to a locked decision or the scope.

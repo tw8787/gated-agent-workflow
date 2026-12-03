@@ -80,11 +80,11 @@ For each Behavior bullet, find the test that proves it, in the files the Tests s
 
 The loop starts 2 or 3 of these in parallel, each in a fresh context, and names in the prompt the round, this critic's number, what to check this round, the rejected log, and the findings file to write. Follow the Process above, with these rules:
 
-- **A checklist, not a hunt.** Give every file, and every Behavior bullet in it, a verdict: `pass`, or a finding. "No findings" is a valid result; you are not expected to find something.
+- **A checklist, not a hunt.** Give every file, and every Behavior bullet in it, a verdict: `pass`, or a finding. "No findings" is a valid result; a critic is not expected to find something.
 - **This round's scope.** Round 1 checks every file in scope. A later round checks only what changed since the round before (the prompt names how to see it) plus every item that failed in the previous triage.
 - **Evidence, or it is not a finding.** Each finding names the Documentation file and bullet (or, for missing, the file), the code or test file and line that shows the problem, and what is missing, wrong, or untested.
 - **Severity.** Missing, wrong, and untested are `blocking`. Wording is `minor`.
-- **The rejected log.** Read it first. Do not raise a finding it lists again unless you bring evidence it did not have; say what is new.
+- **The rejected log.** Read it first. Do not raise a finding it lists again unless the finding brings evidence the log did not have; say what is new.
 - **Change nothing** but the findings file.
 
 Write the findings file in this format, then print the marker the prompt asks for:
@@ -112,7 +112,7 @@ New evidence (only if the rejected log lists it): <what is new>
 After the critics, the loop starts one triage run in a fresh context, standing in for the cards that wrote the Documentation. The prompt names the findings files, the rejected log, and the open-calls file.
 
 1. Read every findings file of the round. In round 1, also read `current/critic/documentation/verify-findings.md`, if it exists: the checklist failures, coverage gaps, and broken links verify-documentation reported; treat each line as a finding. Merge findings that describe the same problem into one, keeping the strongest evidence.
-2. Check each merged finding against the code and tests yourself. Give it one verdict, with the evidence for it:
+2. Check each merged finding against the code and tests directly. Give it one verdict, with the evidence for it:
    - **accept** — it is right;
    - **reject** — it is wrong, out of scope (a list, a link, or style), already handled, or a duplicate of a rejected finding with no new evidence. Push back on the merits; never accept by default;
    - **needs the user's call** — an untested behavior whose test would fail against the code as it is: the code does not do what the file states, and the user decides whether the code or the Documentation is wrong.
