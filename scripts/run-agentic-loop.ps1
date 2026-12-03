@@ -37,8 +37,9 @@
     back to To do, with its partial work kept in the working tree and named
     in the handoff note.
 
-    The loop never writes Current node or Last completed in .state.md; the
-    update-state skill does, at the end.
+    The loop never writes Current node or Last completed in .state.md. When
+    every card is Done, the chain moves the state; when the loop was launched
+    on its own, the implement-cards skill does, through update-state.
 
 .PARAMETER RepoRoot
     The repository root. Defaults to the current directory.
