@@ -104,8 +104,12 @@ function Set-LoopDone {
 }
 
 function Get-OpenCalls {
+    # The open calls a critic loop holds: the "- " items of its open-calls
+    # file, as run-critic-loop.ps1 counts them, or "" when there are none.
+    # The file's heading alone is not a call.
     param([string]$Loop)
-    return (Read-Utf8File -Path (Join-Path $CriticRoot "$Loop\open-calls.md")).Trim()
+    $text = Read-Utf8File -Path (Join-Path $CriticRoot "$Loop\open-calls.md")
+    return (@([regex]::Matches($text, '(?m)^- .*$') | ForEach-Object { $_.Value }) -join "`n")
 }
 
 function Invoke-Node {
