@@ -87,7 +87,13 @@ function Test-MilestoneBranch {
 }
 
 
-$current = (& git branch --show-current).Trim()
+# A detached HEAD has no branch: git prints nothing, and $current is "".
+# A push names its branch and works from anywhere; a merge or a remote
+# delete acts on the current branch, so it needs one.
+$current = "$(& git branch --show-current)".Trim()
+if ($current -eq "" -and $Operation -in @("merge", "delete-remote")) {
+    Stop-Refused "HEAD is detached: check out the branch to $(if ($Operation -eq 'merge') { 'merge into' } else { 'delete from' }) first."
+}
 
 switch ($Operation) {
     "merge" {
