@@ -90,7 +90,8 @@ The failed card is the one card that is Blocked (failure-blocked). There is at m
 - Show the user `current/handoff-note.md`. It always names the card and the reason: the run writes it when it stops on its own terms, and the loop writes or extends it when the run could not (it reached the turn cap, stayed interrupted after the runner's retries, ran out of usage-limit waits, or failed the loop's own check). If the reason is `usage limit, retry as is`, nothing in the card failed: say so, and suggest the direction "retry as is" once the limit has reset.
 - Ask the user for the fix direction, and wait for the answer. Do not unblock a card without one. If the user wants to stop instead, stop; the card stays as it is.
 - Append the fix direction to the handoff note, under a `## Fix direction from the user` heading. If no note names the card (an interrupted run), write a short one from the template below, naming the card and the direction. The loop pastes the note into the card run's prompt, so the note is how the direction reaches the run.
-- Set the card's Status line in `current/kanban.md` to `To do`. Change nothing else in the kanban.
+- When the fix direction lets the card change an existing test, add that test to the card's Tests line. Then search that test's file for every helper the change touches, and add every other test that calls one of them: the loop blocks a card that changes a helper an unlisted test calls.
+- Set the card's Status line in `current/kanban.md` to `To do`. Apart from the Tests line above, change nothing else in the kanban.
 - Do not clear the handoff note. The loop deletes it when the card succeeds.
 - Go to step 4. The loop picks this card first: every card before it in Build order is already Done, because the loop stopped at it.
 
@@ -458,7 +459,7 @@ If the skill stopped at the guard, report instead: what the current state is, wh
 | Loop exit code and kanban disagree | Report the exit code, the script's last lines, and the card statuses, and stop |
 | Invoked, all cards already Done (the loop finished in a session that closed) | Same as loop exits, all cards Done |
 | Invoked, a card Blocked | Show the handoff note, ask for the fix direction |
-| Fix direction given | Append it to the handoff note, set the card To do, launch the loop |
+| Fix direction given | Append it to the handoff note; if it lets the card change a test, list that test and every test sharing a helper it touches; set the card To do, launch the loop |
 | User gives no fix direction, or wants to stop | Stop. The card stays Blocked |
 | More than one card Blocked or In progress | Stop, report them all — the kanban is inconsistent |
 | Invoked, `current/loop.lock` held by a running process | A loop is running. Stop — do not launch, unblock, or edit the kanban |

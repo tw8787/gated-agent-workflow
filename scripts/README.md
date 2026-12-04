@@ -169,7 +169,7 @@ It never forces, never moves a tag, and never skips a hook. A refused operation 
 - `handoff-note.md` — why a card is Blocked, what was tried, and the user's fix direction. The next card run reads it.
 - `loop.lock` — the running loop's process ID.
 - `commit-plan.json` — a card run's commits, waiting for the loop's check.
-- `chain-handoff.md` — what a chain node needs from the user.
+- `chain-handoff.md` — what a chain node needs from the user. Never delete it by hand: after the fix, create-kanban's next run reads it, carries its items forward, and deletes it.
 - `critic/<loop>/` — `round-<n>-critic-<m>.md`, `triage-<n>.md`, `rejected.md`, `open-calls.md`, `done`; for the PRD loop `prd-round-<n>.md`, for the others `base-round-<n>.txt`.
 - `critic/prd/recheck-base.md`, `critic/implementation/recheck-base.txt` — where a recheck after a gate starts. The loop's earlier rounds move to `critic/<loop>-pass-<n>/`.
 - `critic/documentation/verify-findings.md` — what verify-documentation found and did not fix, one line each, read by the Documentation critic's triage in round 1. `critic/documentation/verified` marks verify-documentation done; `answered.md` holds the user's answers to the critic's open calls.
