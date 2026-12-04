@@ -36,6 +36,8 @@
       RawOutput   the run's whole streamed output, for a handoff note
       Turns       turns used by the last attempt
       Attempts    how many processes were started
+      WaitSeconds time spent waiting on usage limits and between retries,
+                  which a caller timing the work leaves out
 
 .EXAMPLE
     $run = & "$PSScriptRoot\run-claude.ps1" -RepoRoot $root -Prompt $prompt -Model sonnet `
@@ -157,6 +159,7 @@ $script:lastResult = $null
 $attempts = 0
 $interruptRetries = 0
 $usageWaits = 0
+$waitSeconds = 0.0
 $text = $Prompt
 
 while ($true) {
@@ -196,6 +199,7 @@ while ($true) {
         Write-LoopLine "$Label hit the usage limit; waiting until about $resume, then running it again."
         Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ step = "Waiting for the usage limit to reset (about $resume)" }
         Start-Sleep -Seconds $seconds
+        $waitSeconds += $seconds
         $text = "$Prompt`n`n$RetryNotice"
         continue
     }
@@ -203,6 +207,7 @@ while ($true) {
         $interruptRetries++
         Write-LoopLine "$Label ended without reporting (exit code $($process.ExitCode)); running it again ($interruptRetries of $MaxInterruptRetries)."
         Start-Sleep -Seconds 30
+        $waitSeconds += 30
         $text = "$Prompt`n`n$RetryNotice"
         continue
     }
@@ -216,4 +221,5 @@ return [pscustomobject]@{
     RawOutput = $process.Raw
     Turns = $turns
     Attempts = $attempts
+    WaitSeconds = $waitSeconds
 }

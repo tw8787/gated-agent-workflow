@@ -359,8 +359,8 @@ function Write-LoopHandoffNote {
     $tree = (Invoke-Git -Arguments @("status", "--short")) -join "`n"
     if ($tree -eq "") { $tree = "None." }
     $section = "## Stopped by the loop: $Reason`n`n$Detail`n`n" +
-        "### Uncommitted changes in the working tree`n`n``````n$tree`n```````n`n" +
-        "### Run output (last 40 lines)`n`n``````n$tail`n```````n"
+        "### Uncommitted changes in the working tree`n`n```````n$tree`n```````n`n" +
+        "### Run output (last 40 lines)`n`n```````n$tail`n```````n"
     $existing = Read-Utf8File -Path $HandoffFile
     if ($existing -match [regex]::Escape($Card.Id)) {
         Write-Utf8File -Path $HandoffFile -Text "$existing`n$section"
@@ -600,21 +600,31 @@ function Invoke-CommitPlan {
 
 # --- Status ---
 
+function Get-LoopEstimate {
+    # The clean-run time left in the cards not done, from their sizes and the
+    # learned rate (see Get-CardsEstimate in LoopSupport.psm1).
+    param([object[]]$Cards, [pscustomobject]$Current)
+    $left = @($Cards | Where-Object { (Get-CardStatus $_) -ne "Done" })
+    $unitsLeft = [int[]]@($left | ForEach-Object { Get-CardUnits -Tests $_.Tests -CodeFiles $_.CodeFiles })
+    $currentUnits = 0
+    if ($null -ne $Current) { $currentUnits = Get-CardUnits -Tests $Current.Tests -CodeFiles $Current.CodeFiles }
+    return Get-CardsEstimate -SecondsPerUnit (Get-SecondsPerUnit -RepoRoot $RepoRoot) -UnitsLeft $unitsLeft -CurrentUnits $currentUnits
+}
+
+
 function Update-Progress {
     # Writes the overall progress fields of the status file.
     param([object[]]$Cards, [pscustomobject]$Current, [string]$LastResult)
     $done = @($Cards | Where-Object { (Get-CardStatus $_) -eq "Done" }).Count
     $total = $Cards.Count
-    $eta = ""
-    if ($script:finishedDurations.Count -gt 0) {
-        $average = ($script:finishedDurations | Measure-Object -Average).Average
-        $eta = "{0:N0} min" -f (($total - $done) * $average / 60)
-    }
+    $estimate = Get-LoopEstimate -Cards $Cards -Current $Current
     $fields = @{
         node = "Implement Cards"; state = "running"; needs_user = ""
         progress_done = $done; progress_total = $total; progress_unit = "cards"
         progress_percent = $(if ($total -gt 0) { [int](100 * $done / $total) } else { 0 })
-        eta = $eta; loop_started = $script:loopStarted.ToString("s")
+        eta_seconds = [int]$estimate.Seconds; eta_floor_seconds = [int]$estimate.FloorSeconds
+        eta_from = (Get-Date).ToString("s"); eta_note = "then the Post-Implementation critic loop"
+        loop_started = $script:loopStarted.ToString("s")
     }
     if ($null -ne $Current) { $fields["current"] = "$($Current.Id) - $($Current.Goal)" }
     if ($LastResult -ne "") { $fields["last_result"] = $LastResult }
@@ -660,7 +670,6 @@ if (-not (Test-Path $ArtifactsDir)) { New-Item -ItemType Directory -Path $Artifa
 
 $script:checkedPlan = $null
 $script:lastSuite = $null
-$script:finishedDurations = @()
 $script:loopStarted = Get-Date
 
 Enter-LoopLock
@@ -735,7 +744,8 @@ If it cannot be done, write current/handoff-note.md as the skill describes and p
         Set-CardStatus -CardId $nextCard.Id -NewStatus "In progress"
         Update-Progress -Cards $cards -Current $nextCard -LastResult ""
         $doneCount = @($cards | Where-Object { $_.Status -eq "Done" }).Count
-        Write-LoopLine "$(Get-ShortCardId $nextCard.Id) started ($($doneCount + 1) of $($cards.Count)): $($nextCard.Goal)"
+        $left = Format-Estimate -Seconds (Get-LoopEstimate -Cards $cards -Current $nextCard).Seconds
+        Write-LoopLine "$(Get-ShortCardId $nextCard.Id) started ($($doneCount + 1) of $($cards.Count), $left left): $($nextCard.Goal)"
         Remove-Item -Path $CommitPlanFile -ErrorAction SilentlyContinue
         $cardStarted = Get-Date
 
@@ -788,7 +798,13 @@ If it cannot be done, write current/handoff-note.md as the skill describes and p
         Update-StateKanbanList -CardId $nextCard.Id
         if ((Read-Utf8File -Path $HandoffFile) -match [regex]::Escape($nextCard.Id)) { Remove-Item -Path $HandoffFile }
         $minutes = ((Get-Date) - $cardStarted).TotalMinutes
-        $script:finishedDurations += ((Get-Date) - $cardStarted).TotalSeconds
+        # Only a card built from scratch in one run times the rate: a resume
+        # after a Blocked card or a feedback pass is part of a card. Its time
+        # leaves out the runner's usage-limit waits.
+        if ($handoffSection -eq "" -and $feedbackSection -eq "") {
+            $units = Get-CardUnits -Tests $nextCard.Tests -CodeFiles $nextCard.CodeFiles
+            Add-CardTimeEntry -RepoRoot $RepoRoot -CardId $nextCard.Id -Units $units -WorkSeconds ($minutes * 60 - $run.WaitSeconds)
+        }
         $result = "$(Get-ShortCardId $nextCard.Id) done in {0:N0} min, suite $($script:lastSuite.Tests)/$($script:lastSuite.Tests) green" -f $minutes
         Update-Progress -Cards @(Get-KanbanCards) -Current $null -LastResult $result
         Write-LoopLine $result

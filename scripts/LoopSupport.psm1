@@ -195,6 +195,131 @@ function Add-RunLogEntry {
 }
 
 
+# --- The agentic loop's time estimate ---
+#
+# A card's size is counted in units: a fixed share for reading the card and
+# the loop's own checks, plus one per test and per code file the card lists.
+# The loop learns seconds per unit from the cards it has timed
+# (.loop-logs/cards.csv), starting from a default until enough are timed.
+$script:CardBaseUnits = 3
+# The starting rate, and how many units of evidence it counts as: about two
+# cards, so the first timed cards move the rate but cannot swing it alone.
+$script:DefaultSecondsPerUnit = 15.0
+$script:DefaultRateWeightUnits = 40
+# Only the most recent cards set the rate, so it follows the current model
+# and machine rather than old history.
+$script:RateWindowCards = 30
+# The range shown around the estimate. Cards overrun more often than they
+# underrun, so the range is wider above than below.
+$script:EstimateLowFactor = 0.75
+$script:EstimateHighFactor = 1.5
+
+
+function Get-CardUnits {
+    <#
+    .SYNOPSIS
+        A card's size for the time estimate, from its Tests and Code files lines.
+    #>
+    param([AllowEmptyString()][string]$Tests = "", [AllowEmptyString()][string]$CodeFiles = "")
+    $testNames = @([regex]::Matches($Tests, '\btest_\w+') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+    $files = @($CodeFiles -split "," | Where-Object { $_.Trim() -ne "" -and $_.Trim() -ne "none" })
+    return $script:CardBaseUnits + $testNames.Count + $files.Count
+}
+
+
+function Add-CardTimeEntry {
+    <#
+    .SYNOPSIS
+        Appends one timed card to .loop-logs/cards.csv, for the rate.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$CardId,
+        [Parameter(Mandatory)][int]$Units,
+        [Parameter(Mandatory)][double]$WorkSeconds
+    )
+    $path = Join-Path (Get-LoopLogDirectory -RepoRoot $RepoRoot) "cards.csv"
+    $row = [pscustomobject]@{
+        finished = (Get-Date).ToString("s")
+        card = $CardId
+        units = $Units
+        work_s = [math]::Round($WorkSeconds, 1)
+    }
+    $lines = @($row | ConvertTo-Csv -NoTypeInformation)
+    if (Test-Path -LiteralPath $path) { $lines = @($lines[1]) }
+    [System.IO.File]::AppendAllText($path, (($lines -join "`r`n") + "`r`n"), $script:Utf8NoBom)
+}
+
+
+function Get-SecondsPerUnit {
+    <#
+    .SYNOPSIS
+        The rate for the estimate: the default, blended with the timed cards.
+    #>
+    param([Parameter(Mandatory)][string]$RepoRoot)
+    $path = Join-Path (Get-LoopLogDirectory -RepoRoot $RepoRoot) "cards.csv"
+    $seconds = $script:DefaultSecondsPerUnit * $script:DefaultRateWeightUnits
+    $units = [double]$script:DefaultRateWeightUnits
+    if (Test-Path -LiteralPath $path) {
+        $timed = @(Import-Csv -LiteralPath $path -Encoding UTF8 | Select-Object -Last $script:RateWindowCards)
+        foreach ($card in $timed) {
+            $seconds += [double]$card.work_s
+            $units += [double]$card.units
+        }
+    }
+    return $seconds / $units
+}
+
+
+function Get-CardsEstimate {
+    <#
+    .SYNOPSIS
+        The work left in the cards not yet done, in seconds.
+
+    .DESCRIPTION
+        Each card left counts as its units times the rate; the card in
+        progress is one of them. The estimate is for a clean run: usage-limit
+        waits and Blocked cards are not in it. FloorSeconds is the least the
+        estimate may count down to while the card in progress runs: the other
+        cards, plus a quarter of the current card's own estimate, since a card
+        past its estimate is still running.
+    #>
+    param(
+        [Parameter(Mandatory)][double]$SecondsPerUnit,
+        [Parameter(Mandatory)][AllowEmptyCollection()][int[]]$UnitsLeft,
+        [int]$CurrentUnits = 0
+    )
+    $seconds = 0.0
+    foreach ($units in $UnitsLeft) { $seconds += $units * $SecondsPerUnit }
+    $currentSeconds = $CurrentUnits * $SecondsPerUnit
+    return [pscustomobject]@{ Seconds = $seconds; FloorSeconds = $seconds - $currentSeconds + $currentSeconds / 4 }
+}
+
+
+function Format-Duration {
+    <#
+    .SYNOPSIS
+        A duration for people: "45 min" or "2h 10m", rounded up to the minute.
+    #>
+    param([Parameter(Mandatory)][double]$Seconds)
+    $minutes = [int][math]::Ceiling([math]::Max($Seconds, 0) / 60)
+    if ($minutes -ge 60) { return "{0}h {1:D2}m" -f [int][math]::Floor($minutes / 60), ($minutes % 60) }
+    return "$minutes min"
+}
+
+
+function Format-Estimate {
+    <#
+    .SYNOPSIS
+        An estimate with its range, for example "about 1h 50m (1h 23m to 2h 45m)".
+    #>
+    param([Parameter(Mandatory)][double]$Seconds)
+    $low = Format-Duration -Seconds ($Seconds * $script:EstimateLowFactor)
+    $high = Format-Duration -Seconds ($Seconds * $script:EstimateHighFactor)
+    return "about $(Format-Duration -Seconds $Seconds) ($low to $high)"
+}
+
+
 function Test-UsageLimitText {
     <#
     .SYNOPSIS
@@ -275,4 +400,5 @@ function Open-LoopWatcher {
 
 Export-ModuleMember -Function Read-Utf8File, Write-Utf8File, Get-LoopLogDirectory, Enable-KeepAwake,
     Show-LoopNotification, Update-LoopStatus, Add-RunLogEntry, Test-UsageLimitText, Get-UsageWaitSeconds,
-    Write-LoopLine, Open-LoopWatcher
+    Write-LoopLine, Open-LoopWatcher, Get-CardUnits, Add-CardTimeEntry, Get-SecondsPerUnit,
+    Get-CardsEstimate, Format-Duration, Format-Estimate

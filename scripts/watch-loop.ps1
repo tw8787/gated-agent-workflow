@@ -84,11 +84,20 @@ function Show-Status {
         $percent = [int](Get-Field $status "progress_percent")
         $filled = [int]($BarWidth * $percent / 100)
         $bar = ("#" * $filled) + ("." * ($BarWidth - $filled))
-        $eta = Get-Field $status "eta"
-        $etaText = if ($eta) { "   about $eta left" } else { "" }
         $unit = Get-Field $status "progress_unit"
         $unitText = if ($unit) { " $unit" } else { "" }
-        Write-Host ("[{0}] {1}%   {2} of {3}{4}{5}" -f $bar, $percent, $done, $total, $unitText, $etaText)
+        Write-Host ("[{0}] {1}%   {2} of {3}{4}" -f $bar, $percent, $done, $total, $unitText)
+        # The estimate counts down from when the loop wrote it, but not below
+        # its floor: the card in progress may run past its own estimate.
+        $etaSeconds = Get-Field $status "eta_seconds"
+        $etaFrom = Get-Field $status "eta_from"
+        if ($etaSeconds -ne "" -and $etaFrom -ne "" -and $state -eq "running") {
+            $since = ((Get-Date) - [datetime]$etaFrom).TotalSeconds
+            $left = [math]::Max([double]$etaSeconds - $since, [double](Get-Field $status "eta_floor_seconds"))
+            $note = Get-Field $status "eta_note"
+            $noteText = if ($note) { ", $note" } else { "" }
+            Write-Host "Left:  $(Format-Estimate -Seconds $left) on a clean run$noteText"
+        }
     }
 
     $current = Get-Field $status "current"

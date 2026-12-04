@@ -107,6 +107,15 @@ The loop runs at Implement Cards, or with `-FixCards` at User Review and Verify 
    - the commit plan, `{"commits": [{"message": "...", "files": ["..."]}]}`, is valid JSON; every subject is `<type>(<system>): <summary>` with an allowed type; a docs commit holds only `docs/` files and a code commit none; and the plan names every changed path exactly once, and nothing else.
 4. **Commit.** The loop makes the plan's commits in order, with the local hooks running, then deletes the plan, marks the card Done, updates the Kanban list in `.state.md`, and deletes the handoff note if it names this card.
 
+### The time estimate
+
+The status shows how long the cards left should take on a clean run: no usage-limit waits, no Blocked card, and the Post-Implementation critic loop after them not included.
+
+- **Size.** Each card counts as 3 units, plus one per test named on its Tests line and one per file on its Code files line.
+- **Rate.** Seconds per unit, from `.loop-logs/cards.csv`: the last 30 timed cards, blended with a starting rate of 15 s per unit that counts as 40 units of evidence, so one card cannot swing it. Only a card built from scratch in one run is timed; a resume after a Blocked card and a feedback pass are not. Its time leaves out the runner's usage-limit waits.
+- **Shown.** The units left times the rate, with a range of 0.75 to 1.5 times it, since cards overrun more often than they underrun. The watch window counts it down between cards, never below the cards after the current one plus a quarter of the current card's own estimate. Each card's start line in the session repeats it.
+- **Tuning.** The constants are at the top of the estimate section of `LoopSupport.psm1`. Compare `cards.csv` with the cards' units to see whether the starting rate or the size rule is off.
+
 ### When a card is Blocked
 
 The card is marked Blocked, the reason is written to `current/handoff-note.md`, a notification is shown, and the loop exits 1. The reasons the loop writes:
@@ -178,6 +187,7 @@ It never forces, never moves a tag, and never skips a hook. A refused operation 
 ### `.loop-logs/` (kept across cycles, gitignored)
 
 - `status.json` — the live status: node, state, progress, current card or round, step, elapsed time, estimate, and `needs_user`. `watch-loop.ps1` shows it. Each chain node, critic round, agentic loop and cleanup loop starts it afresh, so nothing a finished loop wrote shows under the next one.
+- `cards.csv` — one row per timed card: when it finished, its units, and its work time in seconds. The agentic loop's estimate learns its rate from it.
 - `runs.csv` — one row per run: label, kind, model, outcome, turns, time. The first place to look for what ran and how it ended.
 - `doc-critic/` — the Documentation critic's per-system log, read by the milestone cleanup, deleted after the release.
 
