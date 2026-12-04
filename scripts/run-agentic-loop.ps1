@@ -587,6 +587,12 @@ function Invoke-CommitPlan {
     # Makes the plan's commits in order, with the local hooks running.
     param([Parameter(Mandatory)][object[]]$Commits)
     $messageFile = Join-Path $RepoRoot "current\commit-message.txt"
+    # Start from an empty index. A run may have staged changes itself (a
+    # `git rm` stages a deletion): `git add` then finds no such path, and
+    # `git commit` would put whatever is staged into the plan's first commit.
+    # A mixed reset keeps the working tree, so each commit stages exactly its
+    # own paths, deletions included.
+    Invoke-Git -Arguments @("reset", "--quiet") | Out-Null
     foreach ($commit in $Commits) {
         $files = @($commit.files | ForEach-Object { ([string]$_).Replace("\", "/") })
         Invoke-Git -Arguments (@("add", "--all", "--") + $files) | Out-Null
