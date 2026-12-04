@@ -405,11 +405,20 @@ function Get-ChangedPaths {
 }
 
 function Get-TestFunctionBodies {
-    # Splits GDScript text into a map of function name -> body text.
+    # Splits GDScript text into a map of function name -> body text. A body is
+    # the func line and the indented lines under it: the blank and column-0
+    # lines after it (the next function's ## doc comment, a top-level
+    # declaration) belong to what follows. Without that trim, adding a
+    # function after a protected one would count as a change to it.
     param([string]$Text)
     $bodies = @{}
     $found = [regex]::Matches($Text, '(?ms)^func\s+([A-Za-z0-9_]+)\s*\(.*?(?=^func\s|^class\s|\z)')
-    foreach ($m in $found) { $bodies[$m.Groups[1].Value] = $m.Value.TrimEnd() }
+    foreach ($m in $found) {
+        $lines = @(($m.Value -replace '\r', '') -split "`n")
+        $end = $lines.Count - 1
+        while ($end -gt 0 -and ($lines[$end].Trim() -eq '' -or $lines[$end] -notmatch '^\s')) { $end-- }
+        $bodies[$m.Groups[1].Value] = ($lines[0..$end] -join "`n")
+    }
     return $bodies
 }
 
