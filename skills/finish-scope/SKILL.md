@@ -1,7 +1,7 @@
 ---
 name: finish-scope
 model: sonnet
-description: "Closes a scope: runs the full test suite, merges the scope branch into the milestone branch, deletes the temporary PRD and kanban, deletes the scope branch, then pushes the milestone branch. Use when the Documentation is verified, at the Delete PRD + Kanban step. Not for releasing a milestone, or for starting a new scope."
+description: "Closes a scope: runs the full test suite, merges the scope branch into the milestone branch, deletes the cycle's files in `current/` (the PRD, the kanban, and the critic loops' files), deletes the scope branch, then pushes the milestone branch. Use when the Documentation is verified, at the Delete PRD + Kanban step. Not for releasing a milestone, or for starting a new scope."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -28,7 +28,7 @@ The user invokes this skill when the Documentation is verified and the scope is 
 
 ## Objective
 
-Run the full test suite, merge the scope branch into the milestone branch, delete the temporary PRD and kanban, delete the scope branch, and push the milestone branch. Nothing else. Nothing is deleted until the merge succeeds, so a failed or conflicted merge can be retried.
+Run the full test suite, merge the scope branch into the milestone branch, delete the cycle's files in `current/`, delete the scope branch, and push the milestone branch. Nothing else. Nothing is deleted until the merge succeeds, so a failed or conflicted merge can be retried.
 
 ## Context
 
@@ -84,9 +84,15 @@ If the merge was not a fast-forward (exit 1 above), dispatch `test-godot` again 
 
 Do not push yet. The milestone branch is pushed in step 5, after the PRD, kanban, and scope branch are deleted.
 
-### 4. Delete the PRD and kanban
+### 4. Delete the cycle's files
 
-Only now, after the merge succeeded, delete `current/prd.md` and `current/kanban.md`. First confirm the scope branch is fully merged into the milestone branch (`git branch --merged <milestone-branch>` lists it); if it is not, stop and report it — nothing is deleted. They are temporary and were never committed, so this is a filesystem delete, not a git delete. Verify both files are gone.
+Only now, after the merge succeeded, delete the cycle's files in `current/`. First confirm the scope branch is fully merged into the milestone branch (`git branch --merged <milestone-branch>` lists it); if it is not, stop and report it — nothing is deleted. They are temporary and were never committed, so this is a filesystem delete, not a git delete. Delete each of these that exists:
+
+- `current/prd.md` and `current/kanban.md`;
+- `current/critic/`, the whole folder: every critic loop's rounds, triages, `done` and `verified` markers, and archived `-pass-<n>` folders;
+- `current/handoff-note.md`, `current/commit-plan.json`, and `current/chain-handoff.md`.
+
+Keep `current/cleanup/` (the milestone cleanup's, deleted at its Close) and `current/loop.lock` (the loop's own). Left behind, the critic folders' `done` and `verified` markers would make the next scope's chain skip its critic loops. Verify every listed path is gone.
 
 ### 5. Delete the scope branch
 
@@ -110,14 +116,14 @@ Report what was done: the test result, the scope merged, the files deleted, and 
 
 - This skill closes a scope. It does not release a milestone, and it does not start a new scope.
 - The full suite is green before any merge. Red or zero tests is a stop. If the merge is not a fast-forward, the suite runs again on the merged code before anything is deleted.
-- Order: test, merge, delete the PRD and kanban, then delete the scope branch (local, then remote). Nothing is deleted before the merge succeeds.
-- The PRD and kanban are deleted. They are temporary. A scope closes only when all of its PRD work is done — nothing carries forward. Unfinished work is finished, or formally descoped via a Major update, before the scope closes.
+- Order: test, merge, delete the cycle's files, then delete the scope branch (local, then remote). Nothing is deleted before the merge succeeds.
+- The PRD, the kanban, and the critic loops' files are deleted. They are temporary, and they belong to this scope only. A scope closes only when all of its PRD work is done — nothing carries forward. Unfinished work is finished, or formally descoped via a Major update, before the scope closes.
 - The scope branch merges into the milestone branch, and only into the milestone branch. It never merges directly to `main`.
 - The scope branch is deleted right after it merges: its upstream unset, then `git branch -d` (never `-D`), then on the remote with `git push origin --delete <scope-branch>`. A merged branch is not kept, locally or on the remote.
 - This skill makes two pushes: the remote scope-branch delete, then the milestone branch (never forced). The user's invocation of this skill is the approval for both; do not ask again. Nothing is pushed if the suite is red or the merge did not complete.
 - If the merge conflicts, stop and report it. Do not resolve a conflict on the user's behalf.
 - The scope's work must be committed before the scope closes. Uncommitted changes are a stop.
-- This skill is self-contained. It inlines the rules it needs and references only committed files plus `.state.md`, `current/prd.md`, and `current/kanban.md`, and the `test-godot` and `update-state` skills.
+- This skill is self-contained. It inlines the rules it needs and references only committed files plus `.state.md` and the cycle's files in `current/`, and the `test-godot` and `update-state` skills.
 - If a step fails, stop and report it, and wait for the user to direct the fix.
 
 ## Output
@@ -129,7 +135,7 @@ Tests: <count> passed, full suite, on <branch>
 Scope: <scope name> merged into <milestone branch>
 Scope branch: deleted locally; remote <deleted | kept — push failed | was not on the remote>
 Milestone branch: <pushed to origin | unpushed — push failed>
-PRD + kanban: deleted
+Cycle files: deleted — PRD, kanban, critic/, and any handoff or commit-plan file
 State: Implementation Done, last completed Delete PRD + Kanban
 Next: the user starts a fresh session (or runs `/clear`).
 ```
@@ -142,7 +148,7 @@ From Implementation Done, the user chooses more scopes, or releasing the milesto
 | --- | --- |
 | Current node is not Delete PRD + Kanban | Stop. Report the current state and the skill that state expects |
 | On neither the scope branch nor a milestone branch that already contains the scope merge | Stop, report the branch |
-| On the milestone branch, scope branch already merged | Resume: run the suite on the milestone branch, skip the merge, then delete the PRD and kanban, then the branch |
+| On the milestone branch, scope branch already merged | Resume: run the suite on the milestone branch, skip the merge, then delete the cycle's files, then the branch |
 | A merge is in progress | Stop. The user finishes the merge commit, then re-invokes |
 | Full suite red, or zero tests ran | Stop. Do not merge, do not delete anything — report it |
 | Milestone branch is an ancestor of the scope branch | Fast-forward merge. The pre-merge suite covers the merged code |
@@ -168,7 +174,7 @@ After the suite is green, in this order:
 git checkout <milestone-branch>
 git merge <scope-branch>
 git branch --merged <milestone-branch>    # must list <scope-branch>
-# delete current/prd.md and current/kanban.md
+# delete current/prd.md, current/kanban.md, current/critic/, and any handoff or commit-plan file
 git branch --unset-upstream <scope-branch>
 git branch -d <scope-branch>
 git ls-remote --heads origin <scope-branch>
