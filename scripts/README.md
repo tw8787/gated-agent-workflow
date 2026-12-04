@@ -177,7 +177,7 @@ It never forces, never moves a tag, and never skips a hook. A refused operation 
 
 ### `.loop-logs/` (kept across cycles, gitignored)
 
-- `status.json` — the live status: node, state, progress, current card or round, step, elapsed time, estimate, and `needs_user`. `watch-loop.ps1` shows it.
+- `status.json` — the live status: node, state, progress, current card or round, step, elapsed time, estimate, and `needs_user`. `watch-loop.ps1` shows it. Each chain node, critic round, agentic loop and cleanup loop starts it afresh, so nothing a finished loop wrote shows under the next one.
 - `runs.csv` — one row per run: label, kind, model, outcome, turns, time. The first place to look for what ran and how it ended.
 - `doc-critic/` — the Documentation critic's per-system log, read by the milestone cleanup, deleted after the release.
 

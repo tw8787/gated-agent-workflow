@@ -441,6 +441,7 @@ if (-not (Test-Path $ArtifactsDir)) { New-Item -ItemType Directory -Path $Artifa
 Enable-KeepAwake
 if (-not $NoWatch) { Open-LoopWatcher -RepoRoot $RepoRoot }
 Enter-LoopLock
+Update-LoopStatus -RepoRoot $RepoRoot -Reset -Fields @{ node = "Milestone cleanup"; state = "running"; needs_user = "" }
 try {
     while ($true) {
         $step = Get-NextStep

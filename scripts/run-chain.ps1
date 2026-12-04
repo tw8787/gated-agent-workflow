@@ -223,7 +223,7 @@ if (-not (Test-Path $StateFile)) { Stop-Chain -Result "intervention" -Code 1 -Me
 
 while ($true) {
     $node = Get-CurrentNode
-    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ node = $node; state = "running"; needs_user = "" }
+    Update-LoopStatus -RepoRoot $RepoRoot -Reset -Fields @{ node = $node; state = "running"; needs_user = "" }
     switch ($node) {
         "Planning Session" {
             if (-not (Test-Path $PrdFile)) {

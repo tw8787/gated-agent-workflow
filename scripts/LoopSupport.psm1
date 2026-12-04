@@ -137,14 +137,19 @@ function Update-LoopStatus {
         estimate, needs-user); the runner writes the fields of the run in
         progress (label, step, run start). Each writer sets only its own
         fields, so neither overwrites the other's.
+
+        A loop or chain node that starts passes -Reset: the status then holds
+        only the fields given, so nothing an earlier loop wrote (its progress,
+        estimate or last result) shows under the new one.
     #>
     param(
         [Parameter(Mandatory)][string]$RepoRoot,
-        [Parameter(Mandatory)][hashtable]$Fields
+        [Parameter(Mandatory)][hashtable]$Fields,
+        [switch]$Reset
     )
     $path = Join-Path (Get-LoopLogDirectory -RepoRoot $RepoRoot) "status.json"
     $status = @{}
-    $existing = Read-Utf8File -Path $path
+    $existing = if ($Reset) { "" } else { Read-Utf8File -Path $path }
     if ($existing -ne "") {
         try {
             $parsed = $existing | ConvertFrom-Json

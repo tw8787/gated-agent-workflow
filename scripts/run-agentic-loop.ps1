@@ -612,7 +612,7 @@ function Update-Progress {
     }
     $fields = @{
         node = "Implement Cards"; state = "running"; needs_user = ""
-        progress_done = $done; progress_total = $total
+        progress_done = $done; progress_total = $total; progress_unit = "cards"
         progress_percent = $(if ($total -gt 0) { [int](100 * $done / $total) } else { 0 })
         eta = $eta; loop_started = $script:loopStarted.ToString("s")
     }
@@ -664,6 +664,7 @@ $script:finishedDurations = @()
 $script:loopStarted = Get-Date
 
 Enter-LoopLock
+Update-LoopStatus -RepoRoot $RepoRoot -Reset -Fields @{ node = "Implement Cards"; state = "running"; needs_user = "" }
 try {
     # Recovery: a card left In progress by a loop that stopped (a shutdown, a
     # closed session) goes back to To do; its partial work stays in the tree.

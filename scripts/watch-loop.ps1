@@ -86,7 +86,9 @@ function Show-Status {
         $bar = ("#" * $filled) + ("." * ($BarWidth - $filled))
         $eta = Get-Field $status "eta"
         $etaText = if ($eta) { "   about $eta left" } else { "" }
-        Write-Host ("[{0}] {1}%   {2} of {3} cards{4}" -f $bar, $percent, $done, $total, $etaText)
+        $unit = Get-Field $status "progress_unit"
+        $unitText = if ($unit) { " $unit" } else { "" }
+        Write-Host ("[{0}] {1}%   {2} of {3}{4}{5}" -f $bar, $percent, $done, $total, $unitText, $etaText)
     }
 
     $current = Get-Field $status "current"
