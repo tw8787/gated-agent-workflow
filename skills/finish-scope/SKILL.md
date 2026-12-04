@@ -1,7 +1,7 @@
 ---
 name: finish-scope
 model: sonnet
-description: "Closes a scope: runs the full test suite, merges the scope branch into the milestone branch, deletes the cycle's files in `current/` (the PRD, the kanban, and the critic loops' files), deletes the scope branch, then pushes the milestone branch. Use when the Documentation is verified, at the Delete PRD + Kanban step. Not for releasing a milestone, or for starting a new scope."
+description: "Closes a scope: runs the full test suite, merges the scope branch into the milestone branch, deletes the cycle's files in `current/` (the PRD, the kanban, and the critic loops' files) and the test-run output in `artifacts/`, deletes the scope branch, then pushes the milestone branch. Use when the Documentation is verified, at the Delete PRD + Kanban step. Not for releasing a milestone, or for starting a new scope."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -90,7 +90,8 @@ Only now, after the merge succeeded, delete the cycle's files in `current/`. Fir
 
 - `current/prd.md` and `current/kanban.md`;
 - `current/critic/`, the whole folder: every critic loop's rounds, triages, `done` and `verified` markers, and archived `-pass-<n>` folders;
-- `current/handoff-note.md`, `current/commit-plan.json`, and `current/chain-handoff.md`.
+- `current/handoff-note.md`, `current/commit-plan.json`, and `current/chain-handoff.md`;
+- every file in `artifacts/`, keeping the folder: test-run output (the JUnit XML, the loop's suite logs, and the logs runs write there), which the next run writes again. Left alone it only grows.
 
 Keep `current/cleanup/` (the milestone cleanup's, deleted at its Close) and `current/loop.lock` (the loop's own). Left behind, the critic folders' `done` and `verified` markers would make the next scope's chain skip its critic loops. Verify every listed path is gone.
 

@@ -187,14 +187,14 @@ It never forces, never moves a tag, and never skips a hook. A refused operation 
 ### `.loop-logs/` (kept across cycles, gitignored)
 
 - `status.json` — the live status: node, state, progress, current card or round, step, elapsed time, estimate, and `needs_user`. `watch-loop.ps1` shows it. Each chain node, critic round, agentic loop and cleanup loop starts it afresh, so nothing a finished loop wrote shows under the next one.
-- `cards.csv` — one row per timed card: when it finished, its units, and its work time in seconds. The agentic loop's estimate learns its rate from it.
-- `runs.csv` — one row per run: label, kind, model, outcome, turns, time. The first place to look for what ran and how it ended.
+- `cards.csv` — one row per timed card: when it finished, its units, and its work time in seconds. The agentic loop's estimate learns its rate from it. It keeps its newest 300 rows.
+- `runs.csv` — one row per run: label, kind, model, outcome, turns, time. The first place to look for what ran and how it ended. It keeps its newest 2000 rows, a few scopes' worth.
 - `doc-critic/` — the Documentation critic's per-system log, read by the milestone cleanup, deleted after the release.
 
 ### Elsewhere
 
 - `.state.md` — Current node, Last completed, and the Kanban list. Written by update-state in a session, or by the chain for its own moves.
-- `artifacts/gut-junit.xml`, `artifacts/loop-suite.log` — the last full suite the loop ran.
+- `artifacts/gut-junit.xml`, `artifacts/loop-suite.log` — the last full suite the loop ran. finish-scope empties `artifacts/` when a scope closes.
 
 ## Diagnosing a stop
 

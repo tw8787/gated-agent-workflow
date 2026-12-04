@@ -165,6 +165,37 @@ function Update-LoopStatus {
 }
 
 
+# The run log and the card times grow by a row per run or card, and are kept
+# across cycles: each keeps only its most recent rows. The run log is for
+# diagnosis (a few scopes back is plenty); the card times keep well over the
+# RateWindowCards the estimate reads, for tuning it.
+$script:RunLogMaxRows = 2000
+$script:CardTimesMaxRows = 300
+
+
+function Add-CsvLogRow {
+    <#
+    .SYNOPSIS
+        Appends one row to a CSV log, then trims it to its most recent rows.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][pscustomobject]$Row,
+        [Parameter(Mandatory)][int]$MaxRows
+    )
+    $lines = @($Row | ConvertTo-Csv -NoTypeInformation)
+    if (Test-Path -LiteralPath $Path) { $lines = @($lines[1]) }
+    [System.IO.File]::AppendAllText($Path, (($lines -join "`r`n") + "`r`n"), $script:Utf8NoBom)
+    $all = [System.IO.File]::ReadAllLines($Path, $script:Utf8NoBom)
+    # The header line plus MaxRows rows; trimming in a block of 10% more
+    # keeps the rewrite rare. A row never spans lines: no field holds one.
+    if ($all.Count -gt $MaxRows + 1 + [int]($MaxRows / 10)) {
+        $kept = @($all[0]) + @($all[($all.Count - $MaxRows)..($all.Count - 1)])
+        Write-Utf8File -Path $Path -Text (($kept -join "`r`n") + "`r`n")
+    }
+}
+
+
 function Add-RunLogEntry {
     <#
     .SYNOPSIS
@@ -189,9 +220,7 @@ function Add-RunLogEntry {
         turns = $Turns
         duration_s = [math]::Round($DurationSeconds, 1)
     }
-    $lines = @($row | ConvertTo-Csv -NoTypeInformation)
-    if (Test-Path -LiteralPath $path) { $lines = @($lines[1]) }
-    [System.IO.File]::AppendAllText($path, (($lines -join "`r`n") + "`r`n"), $script:Utf8NoBom)
+    Add-CsvLogRow -Path $path -Row $row -MaxRows $script:RunLogMaxRows
 }
 
 
@@ -245,9 +274,7 @@ function Add-CardTimeEntry {
         units = $Units
         work_s = [math]::Round($WorkSeconds, 1)
     }
-    $lines = @($row | ConvertTo-Csv -NoTypeInformation)
-    if (Test-Path -LiteralPath $path) { $lines = @($lines[1]) }
-    [System.IO.File]::AppendAllText($path, (($lines -join "`r`n") + "`r`n"), $script:Utf8NoBom)
+    Add-CsvLogRow -Path $path -Row $row -MaxRows $script:CardTimesMaxRows
 }
 
 
