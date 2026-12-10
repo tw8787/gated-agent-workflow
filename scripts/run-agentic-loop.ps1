@@ -16,14 +16,22 @@
       2. runs it through scripts/run-claude.ps1, a fresh Sonnet process that
          follows the implement-cards skill's Per-card process. The run writes
          the code, the tests, the Documentation, and a commit plan
-         (current/commit-plan.json), and prints one marker: CARD_DONE <id> or
-         NEEDS_INTERVENTION. It never commits and never writes a Status line;
+         (current/commit-plan.json), and prints one marker: CARD_DONE <id>,
+         CARD_ALREADY_DONE <id>, or NEEDS_INTERVENTION. It never commits and
+         never writes a Status line;
       3. treats CARD_DONE as a claim and checks the card itself: still on the
          scope branch; no protected path changed; no protected test changed;
          lint and format clean; the full suite green with tests counted; the
          commit plan well formed and covering the diff exactly;
       4. makes the commits from the plan, marks the card Done, updates the
          Kanban list in .state.md, and moves to the next card.
+
+    CARD_ALREADY_DONE is a run's report that a resumed or feedback card has
+    nothing left to commit: an earlier card or round already did its work.
+    The loop checks that claim too (a resume or feedback pass, still on the
+    scope branch, a clean working tree, no commit plan, the full suite
+    green) and closes the card Done with no commit, instead of stopping for
+    the user.
 
     Any failed check, a NEEDS_INTERVENTION, a run that reached the turn cap,
     or a run that stayed interrupted after the runner's retries marks the card
@@ -73,7 +81,7 @@ $LockFile = Join-Path $RepoRoot "current\loop.lock"
 $Runner = Join-Path $PSScriptRoot "run-claude.ps1"
 
 # The markers a card run prints when it reports.
-$CardMarkerPattern = '(?m)^(CARD_DONE\s+card-\S+|NEEDS_INTERVENTION)\s*$'
+$CardMarkerPattern = '(?m)^(CARD_DONE\s+card-\S+|CARD_ALREADY_DONE\s+card-\S+|NEEDS_INTERVENTION)\s*$'
 # Paths no card may change. The protection hook blocks them during the run;
 # this second check, on the diff, catches anything the hook's text match missed.
 $ProtectedPathPattern = '^(\.local-docs/|\.state\.md$|scripts/|\.claude/|CLAUDE\.md$)'
@@ -583,6 +591,38 @@ function Test-CardDone {
     return ""
 }
 
+function Test-CardAlreadyDone {
+    <#
+    .SYNOPSIS
+        The loop's own check of a card the run reported already done.
+
+    .DESCRIPTION
+        Only a resumed card (its handoff note was in the prompt) or a
+        feedback pass may close with no commit: a first pass with nothing to
+        build means the kanban is wrong, and that is the user's call. The
+        tree must be clean, so the run left no half-made work behind, and the
+        full suite must be green, so the work the run found is really there.
+
+    .OUTPUTS
+        "" when the card passes, otherwise the reason it does not.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$ExpectedBranch,
+        [Parameter(Mandatory)][bool]$IsResumeOrFeedback
+    )
+    if (-not $IsResumeOrFeedback) { return "a first pass with nothing to commit; the card may not belong in the kanban" }
+    $branch = @(Invoke-Git -Arguments @("branch", "--show-current"))[0].Trim()
+    if ($branch -ne $ExpectedBranch) { return "the run left the scope branch: on $branch, expected $ExpectedBranch" }
+    $changed = @(Get-ChangedPaths)
+    if ($changed.Count -gt 0) { return "the run said nothing is left to commit, but the working tree changed: $($changed -join ', ')" }
+    if (Test-Path $CommitPlanFile) { return "the run said nothing is left to commit, but wrote current/commit-plan.json" }
+    Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ step = "Loop check: running the full suite" }
+    $suite = Invoke-FullSuite
+    if (-not $suite.Passed) { return "the full suite is not green: $($suite.Detail)" }
+    $script:lastSuite = $suite
+    return ""
+}
+
 function Invoke-CommitPlan {
     # Makes the plan's commits in order, with the local hooks running.
     param([Parameter(Mandatory)][object[]]$Commits)
@@ -744,6 +784,7 @@ Code files: $($nextCard.CodeFiles)
 $feedbackSection$handoffSection
 Work the card. Do not commit and do not change any Status line: write current/commit-plan.json as the skill describes, and the loop checks the card and makes the commits.
 When the card is done, print exactly one marker on its own line: CARD_DONE $($nextCard.Id).
+If an earlier card or round already did all of this card's work, so there is nothing to commit, print exactly one marker on its own line: CARD_ALREADY_DONE $($nextCard.Id).
 If it cannot be done, write current/handoff-note.md as the skill describes and print exactly one marker on its own line: NEEDS_INTERVENTION.
 "@
 
@@ -780,6 +821,23 @@ If it cannot be done, write current/handoff-note.md as the skill describes and p
             }
             Set-CardStatus -CardId $nextCard.Id -NewStatus "Blocked (failure-blocked) - see current/handoff-note.md"
             Stop-Loop "Card $($nextCard.Id) is Blocked: the run asked for intervention. The reason is in current/handoff-note.md. Next: invoke /implement-cards and give a fix direction."
+        }
+
+        if ($run.Output -match ('(?m)^CARD_ALREADY_DONE\s+' + [regex]::Escape($nextCard.Id) + '\s*$')) {
+            Update-LoopStatus -RepoRoot $RepoRoot -Fields @{ step = "Loop check: verifying the card" }
+            $isResumeOrFeedback = ($handoffSection -ne "" -or $feedbackSection -ne "")
+            $problem = Test-CardAlreadyDone -ExpectedBranch $expectedBranch -IsResumeOrFeedback $isResumeOrFeedback
+            if ($problem -ne "") {
+                Stop-Card -Card $nextCard -Reason "failed the loop's check" -Output $run.Output `
+                    -Detail "The run reported CARD_ALREADY_DONE, but the loop's own check found: $problem"
+            }
+            Set-CardStatus -CardId $nextCard.Id -NewStatus "Done"
+            Update-StateKanbanList -CardId $nextCard.Id
+            if ((Read-Utf8File -Path $HandoffFile) -match [regex]::Escape($nextCard.Id)) { Remove-Item -Path $HandoffFile }
+            $result = "$(Get-ShortCardId $nextCard.Id) closed with nothing to commit (already done), suite $($script:lastSuite.Tests)/$($script:lastSuite.Tests) green"
+            Update-Progress -Cards @(Get-KanbanCards) -Current $null -LastResult $result
+            Write-LoopLine $result
+            continue
         }
 
         if ($run.Output -notmatch ('(?m)^CARD_DONE\s+' + [regex]::Escape($nextCard.Id) + '\s*$')) {

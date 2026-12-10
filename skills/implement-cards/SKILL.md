@@ -218,7 +218,7 @@ The commit plan. The run does not commit: it writes `current/commit-plan.json`, 
 
 Then print exactly one marker, on its own line: `CARD_DONE <card-id>`. Then stop. The loop checks the card, makes the commits (a commit hook may refuse one; it is never bypassed), marks the card Done, deletes `current/handoff-note.md` if it names this card, and starts the next card. A card that fails the loop's check is Blocked, with the reason in the handoff note.
 
-Print `CARD_DONE` only when the working tree holds the card's work. If every Feedback item this round is `kanban only`, or was already applied in an earlier round, there is nothing to commit: do not print `CARD_DONE`. Write the handoff note (step 8) saying which items they are and why none needs a change, and print `NEEDS_INTERVENTION`, so the user decides whether the card belongs in this round.
+Print `CARD_DONE` only when the working tree holds the card's work. On a resumed card (a handoff note names it) or a feedback pass, an earlier card or round may already have done all of it: every Feedback item is `kanban only` or already applied, every Acceptance criterion is met, and every test on the Tests line exists and passes in a targeted run. Then there is nothing to commit: leave the working tree clean, write no commit plan, say in the final message which commits or code already provide each item, and print exactly one marker, on its own line: `CARD_ALREADY_DONE <card-id>`. The loop checks that claim (clean tree, no plan, full suite green) and closes the card Done with no commit. On a first pass with nothing to build, or when unsure whether the existing work meets the card, do not print it: write the handoff note (step 8) and print `NEEDS_INTERVENTION`.
 
 ### 8. Failure — handoff note, wait
 
@@ -471,7 +471,8 @@ If the skill stopped at the guard, report instead: what the current state is, wh
 | Card run reaches the turn cap | Stuck, not interrupted: never relaunched; the loop blocks the card (`reached the turn cap`) |
 | Card run prints `CARD_DONE` but the loop's check fails | The loop blocks the card (`failed the loop's check`) and writes what it found in the handoff note |
 | Feedback pass, suite green | Not done. Check every Acceptance criterion and every listed test (a Major update may have changed them) and build what is missing, test-first; the card is done when the Acceptance is met and each Feedback item is applied or `kanban only` |
-| Every Feedback item this round is `kanban only` or already applied | Nothing to commit, so no `CARD_DONE`: handoff note, `NEEDS_INTERVENTION` |
+| Resumed or feedback card, all its work already done by an earlier card or round | Clean tree, no plan, `CARD_ALREADY_DONE <card-id>`; the loop checks the full suite and closes it Done with no commit |
+| First pass with nothing to build | Handoff note, `NEEDS_INTERVENTION`: the card may not belong in the kanban |
 | 3rd fix attempt fails, or the same failure twice | Handoff note, NEEDS_INTERVENTION, wait for the user; the loop marks the card Blocked |
 | A protected test seems wrong | Never edit it. Handoff note naming the test and the cause, NEEDS_INTERVENTION |
 | A commit from the plan fails (a hook refused it) | The loop blocks the card (`a commit failed`); never retried, never `--no-verify` |
@@ -561,6 +562,7 @@ Feedback for this round (this is work; do not assume the Acceptance above is met
 
 Work the card. Do not commit and do not change any Status line: write current/commit-plan.json as the skill describes, and the loop checks the card and makes the commits.
 When the card is done, print exactly one marker on its own line: CARD_DONE <card-id>.
+If an earlier card or round already did all of this card's work, so there is nothing to commit, print exactly one marker on its own line: CARD_ALREADY_DONE <card-id>.
 If it cannot be done, write current/handoff-note.md as the skill describes and print exactly one marker on its own line: NEEDS_INTERVENTION.
 ```
 

@@ -96,7 +96,8 @@ The loop runs at Implement Cards, or with `-FixCards` at User Review and Verify 
 ### Each card
 
 1. **Pick.** The first card in Build order with Status To do and every Depends on card Done. A Status other than To do, In progress, Done, or Blocked stops the loop.
-2. **Run.** One Sonnet run through the runner, following implement-cards' Per-card process. The prompt carries the card, its Acceptance, any Feedback notes, and `current/handoff-note.md` if it names this card. The run writes code, tests, Documentation, and `current/commit-plan.json`, then prints `CARD_DONE <card-id>` or `NEEDS_INTERVENTION`. It never commits and never writes a Status line.
+2. **Run.** One Sonnet run through the runner, following implement-cards' Per-card process. The prompt carries the card, its Acceptance, any Feedback notes, and `current/handoff-note.md` if it names this card. The run writes code, tests, Documentation, and `current/commit-plan.json`, then prints `CARD_DONE <card-id>`, `CARD_ALREADY_DONE <card-id>`, or `NEEDS_INTERVENTION`. It never commits and never writes a Status line.
+   - **Already done.** On a resumed card or a feedback pass, an earlier card or round may have done all the work, as when a fix direction moves a test to the card before it. The run then leaves the tree clean, writes no plan, and prints `CARD_ALREADY_DONE <card-id>`. The loop checks the card was a resume or a feedback pass, the branch, a clean tree, no plan, and a green full suite, then marks it Done with no commit and goes on. A failed check blocks it (`failed the loop's check`). A first pass with nothing to build still stops for the user.
 3. **Check.** `CARD_DONE` is a claim. The loop checks, in this order, and the first failure blocks the card:
    - the branch is still the scope branch;
    - something changed;
