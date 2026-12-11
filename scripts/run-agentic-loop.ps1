@@ -535,7 +535,11 @@ function Get-CommitPlan {
         order the commits are made. Each subject follows the commit skill's
         format; a docs commit holds only docs/ files and a code commit none;
         every changed path is in exactly one commit, and no commit names a
-        path that did not change. Returns the plan, or throws with the reason.
+        path that did not change. Before the coverage check, each changed
+        Godot sidecar the plan left out (a .uid or .import file) joins the
+        commit that holds its source file, so a forgotten sidecar never
+        blocks a card; a sidecar whose source is in no commit is still left
+        out. Returns the plan, or throws with the reason.
     #>
     param([Parameter(Mandatory)][string[]]$ChangedPaths)
     if (-not (Test-Path $CommitPlanFile)) { throw "The run wrote no current/commit-plan.json." }
@@ -543,6 +547,8 @@ function Get-CommitPlan {
     $commits = @($plan.commits)
     if ($commits.Count -eq 0) { throw "The commit plan has no commits." }
     $planned = @{}
+    # Source path -> the commit that holds it, for attaching sidecars below.
+    $commitOf = @{}
     foreach ($commit in $commits) {
         $subject = ([string]$commit.message -split "\r?\n")[0]
         if ($subject -notmatch $CommitSubjectPattern) { throw "Commit subject '$subject' is not <type>(<system>): <summary> with an allowed type." }
@@ -551,10 +557,22 @@ function Get-CommitPlan {
             $path = ([string]$file).Replace("\", "/")
             if ($planned.ContainsKey($path)) { throw "$path is in more than one commit." }
             $planned[$path] = $true
+            $commitOf[$path] = $commit
             $isDocs = $path.StartsWith("docs/")
             if ($type -eq "docs" -and -not $isDocs) { throw "Docs commit '$subject' includes $path, which is not Documentation." }
             if ($type -in @("feat", "fix", "test", "refactor") -and $isDocs) { throw "Code commit '$subject' includes Documentation $path; docs commits are separate." }
         }
+    }
+    # Godot writes a .uid beside every new script and a .import beside every
+    # new asset, and a run often plans the source but forgets the sidecar.
+    # Each sidecar travels with its source, in the same commit.
+    foreach ($path in $ChangedPaths) {
+        if ($planned.ContainsKey($path) -or $path -notmatch '\.(uid|import)$') { continue }
+        $source = $path.Substring(0, $path.LastIndexOf("."))
+        if (-not $commitOf.ContainsKey($source)) { continue }
+        $owner = $commitOf[$source]
+        $owner.files = @($owner.files) + $path
+        $planned[$path] = $true
     }
     $missing = @($ChangedPaths | Where-Object { -not $planned.ContainsKey($_) })
     $extra = @($planned.Keys | Where-Object { $ChangedPaths -notcontains $_ })

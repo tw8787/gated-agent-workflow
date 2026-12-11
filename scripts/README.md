@@ -105,7 +105,7 @@ The loop runs at Implement Cards, or with `-FixCards` at User Review and Verify 
    - no protected test changed: for every test file that existed at HEAD, each `test_` function that changed or was deleted must be on the card's Tests line, and a changed helper must not be used by an unlisted test;
    - `gdformat --check` and `gdlint` are clean on the changed `.gd` files;
    - the full suite is green at `--fixed-fps 60`, with more than zero tests run (log in `artifacts/loop-suite.log`);
-   - the commit plan, `{"commits": [{"message": "...", "files": ["..."]}]}`, is valid JSON; every subject is `<type>(<system>): <summary>` with an allowed type; a docs commit holds only `docs/` files and a code commit none; and the plan names every changed path exactly once, and nothing else.
+   - the commit plan, `{"commits": [{"message": "...", "files": ["..."]}]}`, is valid JSON; every subject is `<type>(<system>): <summary>` with an allowed type; a docs commit holds only `docs/` files and a code commit none; and the plan names every changed path exactly once, and nothing else. A changed Godot sidecar (`.uid`, `.import`) the plan left out first joins the commit that holds its source file, so a forgotten sidecar never blocks a card.
 4. **Commit.** The loop first unstages everything (a mixed `git reset`; the working tree is kept), so what the run staged itself, such as a `git rm` deletion, cannot fail `git add` or slip into the wrong commit. It then makes the plan's commits in order, each staging only its own paths, with the local hooks running, then deletes the plan, marks the card Done, updates the Kanban list in `.state.md`, and deletes the handoff note if it names this card.
 
 ### The time estimate
