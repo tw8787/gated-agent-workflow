@@ -119,7 +119,7 @@ What was built traces to the scope, the decisions, and the PRD. The plan documen
 - A Done card's Acceptance contradicts the current PRD, or contradicts a later card that superseded it. Example: a later card rewrote the counts and the earlier card still states the old ones.
 - A `- Feedback:` note's change is missing from the code, the PRD, or the card's Acceptance.
 - A `- Found:` line has no recorded outcome (accepted, fixed, or parked).
-- A file in the scope diff belongs to no card's Code files, or a card's Code files names a file the diff never touched. Report only real gaps, not a `.uid` file that sits next to a listed script.
+- A file in the scope diff belongs to no card's Code files, or a card's Code files names a file the diff never touched. Report only real gaps, not a `.uid` file that sits next to a listed script, nor `docs/playtest-log.md`, which user-review commits.
 - A Done criterion in the scope has no PRD subsection and no card that builds it. Or the code meets it only through a tuned number that differs from the scope's number. In that case, if the scope's Numbers section makes that number a placeholder, it is a note, not a failure.
 
 ### 7. Question 4 — Code quality
