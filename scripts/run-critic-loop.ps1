@@ -32,7 +32,7 @@
     All files live in current/critic/<loop>/ and are deleted with the PRD
     and the kanban when the scope closes. The Documentation critic's
     per-system log also goes to .loop-logs/doc-critic/, which outlives the
-    cycle for the milestone cleanup to compare against.
+    cycle for the release check to compare against.
 
     The last line printed is "CRITIC_RESULT: <result> open_calls=<n>", where
     <result> is one of:
@@ -213,7 +213,7 @@ if (-not (Test-Path (Join-Path $CriticDir "triage-$round.md"))) {
 }
 
 if ($Loop -eq "documentation") {
-    # The per-system log outlives the cycle, for the milestone cleanup.
+    # The per-system log outlives the cycle, for the release check.
     $logDir = Join-Path (Get-LoopLogDirectory -RepoRoot $RepoRoot) "doc-critic"
     New-Item -ItemType Directory -Path $logDir -Force | Out-Null
     Copy-Item -Path (Join-Path $CriticDir "triage-$round.md") -Destination (Join-Path $logDir ("{0}-triage-{1}.md" -f (Get-Date -Format "yyyyMMdd-HHmm"), $round))

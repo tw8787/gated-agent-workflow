@@ -6,7 +6,7 @@
 
 .DESCRIPTION
     Imported by scripts/run-claude.ps1 (the runner) and by the loop scripts
-    (scripts/run-agentic-loop.ps1, scripts/run-cleanup-loop.ps1). Everything
+    (scripts/run-agentic-loop.ps1, scripts/run-release-check.ps1). Everything
     the automation writes for its own use lives in .loop-logs/ at the
     repository root, gitignored and never committed:
 

@@ -14,18 +14,15 @@
         merge <source> [-NoFastForward] [-Message <m>]
             Merges <source> into the current branch. Allowed pairs:
               scope-*                -> milestone-*      (finish-scope)
-              milestone-*-cleanup    -> milestone-*      (the cleanup close)
               milestone-*            -> main             (the release)
               main                   -> milestone-*      (a workflow change)
               milestone-*            -> scope-*          (a workflow change)
         push <branch> [-SetUpstream]
-            Pushes main, a milestone branch, or a cleanup branch. A scope
-            branch only with -SetUpstream: its one branch-creation push.
+            Pushes main or a milestone branch. A scope branch only with -SetUpstream: its one branch-creation push.
         push-tag <vX.Y.Z>
             Pushes an annotated release tag that exists locally.
         delete-remote <branch>
-            Deletes a scope, cleanup, or milestone branch on the remote, only
-            when it is already merged into the current branch.
+            Deletes a scope or milestone branch on the remote, only when it is already merged into the current branch.
 
     Never forces, never moves a tag, never skips a hook. A refused or failed
     operation prints the reason and exits 1.
@@ -47,7 +44,6 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $MilestonePattern = '^milestone-\d+-[a-z0-9-]+$'
-$CleanupPattern = '^milestone-\d+-[a-z0-9-]+-cleanup$'
 $ScopePattern = '^scope-\d+-[a-z0-9-]+$'
 $TagPattern = '^v\d+\.\d+\.\d+$'
 
@@ -81,9 +77,8 @@ function Invoke-GitQuiet {
 }
 
 function Test-MilestoneBranch {
-    # True for a milestone branch (not its cleanup branch).
     param([string]$Branch)
-    return ($Branch -match $MilestonePattern -and $Branch -notmatch $CleanupPattern)
+    return ($Branch -match $MilestonePattern)
 }
 
 
@@ -98,7 +93,6 @@ if ($current -eq "" -and $Operation -in @("merge", "delete-remote")) {
 switch ($Operation) {
     "merge" {
         $allowed = (($Name -match $ScopePattern) -and (Test-MilestoneBranch $current)) -or
-            (($Name -match $CleanupPattern) -and ($Name -eq "$current-cleanup")) -or
             ((Test-MilestoneBranch $Name) -and $current -eq "main") -or
             ($Name -eq "main" -and (Test-MilestoneBranch $current)) -or
             ((Test-MilestoneBranch $Name) -and ($current -match $ScopePattern))
@@ -110,7 +104,7 @@ switch ($Operation) {
         Invoke-GitChecked -Arguments $arguments
     }
     "push" {
-        $allowed = $Name -eq "main" -or (Test-MilestoneBranch $Name) -or ($Name -match $CleanupPattern) -or
+        $allowed = $Name -eq "main" -or (Test-MilestoneBranch $Name) -or
             (($Name -match $ScopePattern) -and $SetUpstream)
         if (-not $allowed) { Stop-Refused "pushing $Name is not a push the workflow defines (a scope branch is pushed only once, at creation, with -SetUpstream)." }
         $arguments = @("push")
@@ -124,8 +118,8 @@ switch ($Operation) {
         Invoke-GitChecked -Arguments @("push", "origin", $Name)
     }
     "delete-remote" {
-        if (-not (($Name -match $ScopePattern) -or ($Name -match $CleanupPattern) -or (Test-MilestoneBranch $Name))) {
-            Stop-Refused "$Name is not a scope, cleanup, or milestone branch."
+        if (-not (($Name -match $ScopePattern) -or (Test-MilestoneBranch $Name))) {
+            Stop-Refused "$Name is not a scope or milestone branch."
         }
         $remoteMerged = (Invoke-GitQuiet -Arguments @("merge-base", "--is-ancestor", "origin/$Name", "HEAD")) -eq 0
         $localMerged = (Invoke-GitQuiet -Arguments @("merge-base", "--is-ancestor", $Name, "HEAD")) -eq 0

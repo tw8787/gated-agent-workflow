@@ -66,7 +66,7 @@ Run headless from the project root, with the Godot executable at `tools/godot/Go
 
 Every run passes `--fixed-fps 60`. It gives every frame exactly 1/60 s of engine time and stops the engine waiting on the real clock between frames, so frame-based tests run as fast as the machine allows (the full suite takes seconds, not minutes). The game never depends on the frame rate, so the results match a real-time run. Never add `-d`: debug mode stops the run at the first script error and waits for a debugger that never attaches.
 
-The frame-rate check, run only by the milestone cleanup's Review, runs the full suite twice more with `--fixed-fps 30` and `--fixed-fps 144` in place of `--fixed-fps 60`. A test that passes at 60 and fails at another rate has found a real defect, in the game or in the test: report it, never mask it.
+The frame-rate check, run only by the release check's script, runs the full suite twice more with `--fixed-fps 30` and `--fixed-fps 144` in place of `--fixed-fps 60`. A test that passes at 60 and fails at another rate has found a real defect, in the game or in the test: report it, never mask it.
 
 A targeted run (files or one test) must pass `-gconfig=`. Without it GUT also loads the `dirs` in `.gutconfig.json` and runs the full suite: a "one file" run then reports every test and takes as long as the full suite. `-gconfig=` skips the config file, so the JUnit path is passed with `-gjunit_xml_file`. Check that the test count matches the targeted tests: a full-suite count on a targeted run means `-gconfig=` was left out.
 

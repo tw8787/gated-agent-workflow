@@ -9,7 +9,7 @@
     it never changes a file, so it can be opened and closed at any time, in
     a second terminal, while a loop runs.
 
-    The chain and the cleanup loop open it themselves, in its own window,
+    The chain and the release check open it themselves, in its own window,
     with -OwnerProcessId set to their own process: the window then closes
     itself a few seconds after that process exits.
 

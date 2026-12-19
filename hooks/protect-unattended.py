@@ -1,6 +1,6 @@
 """PreToolUse hook: keep an unattended run away from the rules it follows.
 
-An unattended run - a card run, a critic, a chain node, a cleanup step - is
+An unattended run - a card run, a critic, a chain node, a release check step - is
 started by scripts/run-claude.ps1, which sets CLAUDE_UNATTENDED=1 in its
 environment. For such a run, this hook blocks (exit 2, reason on stderr):
 

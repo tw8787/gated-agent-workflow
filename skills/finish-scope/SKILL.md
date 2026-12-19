@@ -93,7 +93,7 @@ Only now, after the merge succeeded, delete the cycle's files in `current/`. Fir
 - `current/handoff-note.md`, `current/commit-plan.json`, and `current/chain-handoff.md`;
 - every file in `artifacts/`, keeping the folder: test-run output (the JUnit XML, the loop's suite logs, and the logs runs write there), which the next run writes again. Left alone it only grows.
 
-Keep `current/cleanup/` (the milestone cleanup's, deleted at its Close) and `current/loop.lock` (the loop's own). Left behind, the critic folders' `done` and `verified` markers would make the next scope's chain skip its critic loops. Verify every listed path is gone.
+Keep `current/release-check/` (the release check's, deleted at its end) and `current/loop.lock` (the loop's own). Left behind, the critic folders' `done` and `verified` markers would make the next scope's chain skip its critic loops. Verify every listed path is gone.
 
 ### 5. Delete the scope branch
 

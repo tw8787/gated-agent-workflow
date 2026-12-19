@@ -1,7 +1,7 @@
 ---
 name: release-milestone
 model: sonnet
-description: "Release a finished milestone: merge the milestone branch into main, bump the version to the release version, and tag the release. Use when cleanup-milestone dispatches it, after the milestone cleanup is merged into the milestone branch and the user confirmed the release. Never invoked directly by the user. Not for closing a scope, starting a new milestone, or bumping the version outside a release."
+description: "Release a finished milestone: merge the milestone branch into main, bump the version to the release version, and tag the release. Use when release-check dispatches it, after the release check is recorded on the milestone branch and the user confirmed the release. Never invoked directly by the user. Not for closing a scope, starting a new milestone, or bumping the version outside a release."
 user-invocable: false
 allowed-tools: Read, Glob, Grep, Write, Bash(git status *), Bash(git branch *), Bash(git log *), Bash(git checkout *), Bash(git merge *), Bash(git merge-base *), Bash(git rev-parse *), Bash(git ls-remote *), Bash(git push *), Bash(git tag *)
   - Bash(powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1*)
@@ -11,9 +11,9 @@ allowed-tools: Read, Glob, Grep, Write, Bash(git status *), Bash(git branch *), 
 
 ## Trigger
 
-`cleanup-milestone` dispatches this skill as its last step: the milestone's last scope is closed, the milestone cleanup is merged into the milestone branch, and the user answered yes to the release confirmation. The milestone branch merges into `main`, the version bumps to the release version, and the release is tagged. The user never invokes it directly (`user-invocable: false`), so no release skips the cleanup. To resume a release that stopped, the user invokes `/cleanup-milestone` again, which finds the cleanup merge in git and dispatches this skill again.
+`release-check` dispatches this skill as its last step: the milestone's last scope is closed, the release check is recorded on the milestone branch, and the user answered yes to the release confirmation. The milestone branch merges into `main`, the version bumps to the release version, and the release is tagged. The user never invokes it directly (`user-invocable: false`), so no release skips the check. To resume a release that stopped, the user invokes `/release-check` again, which finds the record commit in git and dispatches this skill again.
 
-The release confirmation the user gave in `cleanup-milestone` is the approval for every merge and push this skill makes.
+The release confirmation the user gave in `release-check` is the approval for every merge and push this skill makes.
 
 ## Objective
 
@@ -57,7 +57,7 @@ A refusal from the script is a stop: report it, never work around it.
    - The milestone file has no Version field, or the Version is not a valid SemVer version.
    - `project.godot` carries neither the `-dev` version of the milestone's Version (for example `0.1.0-dev`) nor, on a resume past step 6, the release version itself (`0.1.0`). Report the version it carries.
    - The milestone Status is Completed, but the git log has no `docs(milestone): Mark Milestone [nn] complete` commit. The Status was set early, by hand, not by this skill.
-   - The milestone branch (or `main`, on a resume past step 5) has no complete cleanup merge commit — subject exactly `Merge branch '<milestone-branch>-cleanup'`; a partial one, ending `(partial)`, does not count — or a scope branch was merged after it (`git log --merges` lists a `Merge branch 'scope-` commit newer than the cleanup merge). The milestone was not cleaned up, or changed after its cleanup: stop, and report that `/cleanup-milestone` runs first.
+   - The milestone branch (or `main`, on a resume past step 5) has no commit `docs(milestone): Record the release check` for this milestone, or a file other than the milestone file changed after it (`git diff --name-only <that commit>..HEAD`; on `main`, `project.godot` and `README.md` may also have changed). The milestone was not checked, or changed after its check: stop, and report that `/release-check` runs first.
 1b. **Find where to start.** A release can stop partway — a merge conflict, a red test run, a failed push, a hook blocking a commit. Re-invoking the skill resumes it. Judge each step from git, never from memory, and start at the first step not yet done. Report which steps were found done.
 
    | Step | Done when |
@@ -76,9 +76,9 @@ A refusal from the script is a stop: report it, never work around it.
 2. **Run the full test suite.** Dispatch `test-godot` to run the full suite on the milestone branch, before any release commit or merge. The suite must be green with a test count above zero. If it is red, or zero tests ran, stop and report it: commit nothing, merge nothing. The user directs the fix. On a resume after the merge, this run happens on `main` instead (step 1b).
 3. **Mark the milestone complete.** Edit the milestone file in place, in the milestone document format (header fields Title, Last modified, Status, Version only — add no new header field):
    - Status: `Completed — shipped as vX.Y.Z on YYYY-MM-DD`, one line.
-   - The `## Release` section (the last section; it reads `Not released.` until now): the scopes the milestone shipped (from the `Merge branch 'scope-` commits on the milestone branch), the final test count (from step 2), what the cleanup changed in one line (from the cleanup merge commit's branch log: `git log --oneline <cleanup merge>^1..<cleanup merge>^2`), and which Documentation was updated. Add the section if the file predates it. The milestone document is the record of the release; the decisions log does not record releases.
+   - The `## Release` section (the last section; it reads `Not released.` until now): the scopes the milestone shipped (from the `Add scope-` commits on the milestone branch; a scope usually merges as a fast-forward, with no merge commit), the final test count (from step 2), what the release check fixed in one line (from its commits, and the body of `docs(milestone): Record the release check`), and which Documentation was updated. Add the section if the file predates it. The milestone document is the record of the release; the decisions log does not record releases.
    - Last modified: today.
-   - Do not touch the Open items and risks section: the cleanup already carried its open items there.
+   - Do not touch the Open items and risks section: the release check already carried its open items there.
 
    Commit it by invoking the `commit` skill, as `docs(milestone): Mark Milestone [nn] complete`.
 4. **No decision entry.** A release is not a game decision: the milestone document (step 3) is its record. Go to step 5.
@@ -102,7 +102,7 @@ A refusal from the script is a stop: report it, never work around it.
 - The milestone's work must be committed before the release.
 - The release is resumable. Re-invoking after any stop picks up at the first step not yet done, judged from git (step 1b). Use the commit subjects exactly as written in steps 3, 4, and 6 — step 1b finds the done steps by them.
 - Every step is safe to re-check: a step found done is skipped, never redone. No commit is made twice, and a tag is never recreated or moved.
-- Reached only through `cleanup-milestone`, after the cleanup merge and the user's release confirmation. That confirmation is the approval for every merge and push here.
+- Reached only through `release-check`, after its record commit and the user's release confirmation. That confirmation is the approval for every merge and push here.
 - Self-contained: it inlines the rules it needs and references only committed files plus `.state.md`, and the `test-godot`, `commit`, and `update-state` skills.
 
 ## Output
@@ -135,8 +135,8 @@ From Milestone, the user picks the next milestone.
 | Milestone has no Version field, or the Version is not valid SemVer | Stop. Report it |
 | `project.godot` carries neither the `-dev` version nor the release version | Stop. Report the version it carries |
 | Status Completed with no `Mark Milestone [nn] complete` commit | Stop. The Status was set by hand, not by this skill |
-| No cleanup merge commit, or a scope merged after it | Stop. `/cleanup-milestone` runs first |
-| The user invokes `/release-milestone` directly | Not possible (`user-invocable: false`). The user invokes `/cleanup-milestone`, which dispatches this skill |
+| No release check record commit, or other files changed after it | Stop. `/release-check` runs first |
+| The user invokes `/release-milestone` directly | Not possible (`user-invocable: false`). The user invokes `/release-check`, which dispatches this skill |
 | Re-invoked after a stop | Resume at the first step not done (step 1b); report which steps were already done |
 | A step's commit failed last time; its edit is still uncommitted | Review the diff and make that commit only — do not redo the edit |
 | Resumed after the merge, before the release commit | Run the full suite on `main` first |

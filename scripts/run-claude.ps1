@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     The one runner every unattended process goes through: a card run, a
-    critic, a chain node, a cleanup step. The loop scripts call it; none of
+    critic, a chain node, a release check step. The loop scripts call it; none of
     them starts a Claude process of its own. For every run it:
 
       - starts a fresh `claude -p` process (fresh context), with the prompt on
@@ -53,7 +53,7 @@ param(
     [Parameter(Mandatory)][string]$Prompt,
     [Parameter(Mandatory)][ValidateSet("sonnet", "opus", "haiku")][string]$Model,
     [Parameter(Mandatory)][string]$Label,
-    [Parameter(Mandatory)][ValidateSet("card", "critic", "chain", "cleanup")][string]$Kind,
+    [Parameter(Mandatory)][ValidateSet("card", "critic", "chain", "release-check")][string]$Kind,
     [Parameter(Mandatory)][string]$MarkerPattern,
     [string]$AllowedTools = "Read,Write,Edit,Glob,Grep,Bash,Skill",
     [int]$MaxTurns = 100,

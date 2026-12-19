@@ -9,13 +9,13 @@ The workflow itself — the steps, the gates, and the rules — is in `CLAUDE.md
 ```mermaid
 flowchart TD
     U[User, in a Claude session] -->|invokes| K[planning-session, implement-cards, user-review]
-    U -->|invokes| CM[cleanup-milestone]
+    U -->|invokes| CM[release-check]
     U -->|invokes| FS[finish-scope, release-milestone]
     K -->|launches in the background| CH[run-chain.ps1]
     CH --> AL[run-agentic-loop.ps1]
     CH --> CL[run-critic-loop.ps1]
     CH --> NODE[Chain node: create-kanban, verify-documentation]
-    CM -->|launches in the background| CU[run-cleanup-loop.ps1]
+    CM -->|launches in the background| CU[run-release-check.ps1]
     AL --> R[run-claude.ps1]
     CL --> R
     NODE --> R
@@ -31,9 +31,9 @@ flowchart TD
 | `run-chain.ps1` | The chain. Runs the cycle from the PRD to the end of Verify Documentation, stopping only at a user gate. |
 | `run-agentic-loop.ps1` | The agentic loop. Builds the kanban's cards one at a time, checks each one, and commits it. |
 | `run-critic-loop.ps1` | One round of a critic loop: the PRD, the implementation, or the Documentation. |
-| `run-cleanup-loop.ps1` | The milestone cleanup's audits and fixes, one step at a time. |
+| `run-release-check.ps1` | The release check's looks and fixes, one step at a time, and its scripted checks. |
 | `git-publish.ps1` | The only way the workflow merges and pushes. |
-| `watch-loop.ps1` | Shows the unattended work live. The chain and the cleanup loop open it in its own window, and it closes itself a few seconds after they exit. |
+| `watch-loop.ps1` | Shows the unattended work live. The chain and the release check open it in its own window, and it closes itself a few seconds after they exit. |
 | `LoopSupport.psm1` | Shared support: keep-awake, notifications, the status file, the run log, usage-limit parsing, UTF-8 file access. |
 
 The chain and the loops never start Claude themselves; they call the runner. Two hooks in `.claude/hooks/` guard every run. Everything else is files on disk.
@@ -41,8 +41,8 @@ The chain and the loops never start Claude themselves; they call the runner. Two
 ## Who starts what
 
 - The user invokes every skill. A skill that needs unattended work launches its script with the Bash tool's background option and ends its turn; the session is notified when the script exits. The script belongs to that session, so the session stays open while it runs: closing it stops the script, and the next launch resumes from disk. A script launched in the foreground is killed after at most 10 minutes, so no loop ever runs in the foreground.
-- planning-session, implement-cards, and user-review launch `run-chain.ps1`. cleanup-milestone launches `run-cleanup-loop.ps1`. finish-scope and release-milestone call `git-publish.ps1` directly.
-- The chain and the cleanup loop open `watch-loop.ps1` in its own window when they start (`-NoWatch` skips it). The window watches the process that opened it and closes itself a few seconds after that process exits, however it exits.
+- planning-session, implement-cards, and user-review launch `run-chain.ps1`. release-check launches `run-release-check.ps1`. finish-scope and release-milestone call `git-publish.ps1` directly.
+- The chain and the release check open `watch-loop.ps1` in its own window when they start (`-NoWatch` skips it). The window watches the process that opened it and closes itself a few seconds after that process exits, however it exits.
 - Every script prints its progress one short line at a time, `HH:mm` then the card or step and what happened (for example `21:19  card-19 done in 2 min, suite 1065/1065 green`). A Claude session shows a background script as its last line, cut to one line, so each line leads with what matters. The full detail is in the status file and the watch window.
 - The chain runs `run-agentic-loop.ps1` and `run-critic-loop.ps1` as child processes and waits for them. It also runs two nodes itself, create-kanban and verify-documentation, as single runs.
 - The skill the user is in moves the state at a gate, through update-state: planning-session to Kanban after the PRD approval; user-review to Kanban (Major), Implement Cards (Minor), or Verify Documentation (accepted); finish-scope to Implementation Done. The chain moves the state for the transitions it runs (see The chain). No unattended run writes `.state.md`: the unattended-run hook blocks it.
@@ -52,7 +52,7 @@ The chain and the loops never start Claude themselves; they call the runner. Two
 The runner starts one `claude -p` process, with the prompt on stdin, and reports what happened. Every run gets:
 
 - a fresh context;
-- the model the caller names: Sonnet for card runs and the cleanup's fix steps; Opus for chain nodes, critics, triages, and the cleanup's audits;
+- the model the caller names: Sonnet for card runs and the release check's fixes; Opus for chain nodes, critics, triages, and the release check's looks;
 - the tools `Read,Write,Edit,Glob,Grep,Bash,Skill`, in `acceptEdits` permission mode;
 - a cap of 100 turns;
 - `CLAUDE_UNATTENDED=1`, which the hooks read, and `PYTHONUTF8=1`, so Python writes UTF-8.
@@ -144,23 +144,25 @@ One call runs one round of one loop, `-Loop prd`, `implementation`, or `document
 - **Critics change nothing.** The round fingerprints the work before the critics run (the PRD's hash, or HEAD and `git status`) and fails if it changed.
 - **How it ends.** The last line printed is `CRITIC_RESULT: <clean | changes <k> | max-rounds | failed> open_calls=<n>`. The chain writes `done` in the loop's folder on `clean` or `max-rounds`, and stops on `failed`.
 
-## The cleanup loop: run-cleanup-loop.ps1
+## The release check: run-release-check.ps1
 
-It runs the four passes of the milestone cleanup. It derives its next step from `current/cleanup/plan.md`, the four findings files (`code.md`, `docs.md`, `tests.md`, `sync.md`), and git, and runs it through the runner: Opus for an audit, the cross-document audit, and a wrap-up; Sonnet for a fix, the cross-document fix, and the sync check. A step prints `CLEANUP_STEP_DONE <step-id>` or `NEEDS_INTERVENTION`.
+It derives its next step from `current/release-check/plan.md`, the findings files, `checks.md`, and git.
 
-- After a step, the loop checks that the tree is clean, that an audit made no commit, and that the next step differs from the last (progress). After a fix step, it pushes the cleanup branch as a backup; a failed push is a warning.
-- It shares `current/loop.lock` with the agentic loop, and clears a dead loop's lock the same way.
-- The last line printed is `LOOP_RESULT: <review | approval <pass> | intervention>`. Exit code 0 is Review next; 2 is a pass waiting for approval; 1 is intervention, with the reason in `current/cleanup/handoff-note.md`.
+- **Looks and fixes.** Each look in the plan is one Opus run that reads and reports, then, if it left a finding open, one Sonnet run that fixes or rejects it. A step prints `RELEASE_STEP_DONE <step-id>` or `NEEDS_INTERVENTION`. The loop checks the branch, a clean tree, that a look made no commit, and that the step shows as done on disk. After a fix it pushes the milestone branch as a backup; a failed push is a warning.
+- **The clone.** A hunt breaks the code on purpose in a fresh clone in the temp folder (`release-check-copy`), never in the repository. The clean-clone check uses the same place, and the loop deletes it when it ends.
+- **Scripted checks.** Once every look is fixed, with no Claude run: lint on every script, leftovers, the suite at 60, 30, and 144 frames per second, and the suite in a clean clone, all with the same test count. A failure gets a Sonnet `checks-fix` run, then every check runs again. After 3 failed rounds it stops for the user.
+- It shares `current/loop.lock` with the agentic loop, and clears a dead loop's lock.
+- The last line printed is `LOOP_RESULT: <ready | intervention>`. Exit code 0 is ready for the release question; 1 is intervention, with the reason in `current/release-check/handoff-note.md`.
 - `-DryRun` prints the next step without running it.
 
 ## Merges and pushes: git-publish.ps1
 
 The project settings ask before a direct `git merge`, `git push`, or `git tag`; this script is allowed instead, and it allows only these:
 
-- `merge <source>`: scope into milestone, cleanup into milestone, milestone into `main`, `main` into milestone, milestone into scope.
-- `push <branch>`: `main`, a milestone branch, or a cleanup branch; a scope branch only with `-SetUpstream`, its one branch-creation push.
+- `merge <source>`: scope into milestone, milestone into `main`, `main` into milestone, milestone into scope.
+- `push <branch>`: `main` or a milestone branch; a scope branch only with `-SetUpstream`, its one branch-creation push.
 - `push-tag <vX.Y.Z>`: an annotated tag that exists locally.
-- `delete-remote <branch>`: a scope, cleanup, or milestone branch already merged into the current branch.
+- `delete-remote <branch>`: a scope or milestone branch already merged into the current branch.
 
 It never forces, never moves a tag, and never skips a hook. A refused operation prints the reason and exits 1.
 
@@ -183,14 +185,14 @@ It never forces, never moves a tag, and never skips a hook. A refused operation 
 - `critic/<loop>/` — `round-<n>-critic-<m>.md`, `triage-<n>.md`, `rejected.md`, `open-calls.md`, `done`; for the PRD loop `prd-round-<n>.md`, for the others `base-round-<n>.txt`.
 - `critic/prd/recheck-base.md`, `critic/implementation/recheck-base.txt` — where a recheck after a gate starts. The loop's earlier rounds move to `critic/<loop>-pass-<n>/`.
 - `critic/documentation/verify-findings.md` — what verify-documentation found and did not fix, one line each, read by the Documentation critic's triage in round 1. `critic/documentation/verified` marks verify-documentation done; `answered.md` holds the user's answers to the critic's open calls.
-- `cleanup/` — the cleanup's plan, findings files, `sync-map.md`, `review.md`, and its own `handoff-note.md`. Deleted at the cleanup's Close.
+- `release-check/` — the release check's `plan.md`, one findings file per look, `checks.md`, and its own `handoff-note.md`. Deleted once the release is confirmed.
 
 ### `.loop-logs/` (kept across cycles, gitignored)
 
-- `status.json` — the live status: node, state, progress, current card or round, step, elapsed time, estimate, and `needs_user`. `watch-loop.ps1` shows it. Each chain node, critic round, agentic loop and cleanup loop starts it afresh, so nothing a finished loop wrote shows under the next one.
+- `status.json` — the live status: node, state, progress, current card or round, step, elapsed time, estimate, and `needs_user`. `watch-loop.ps1` shows it. Each chain node, critic round, agentic loop, and release check starts it afresh, so nothing a finished loop wrote shows under the next one.
 - `cards.csv` — one row per timed card: when it finished, its units, and its work time in seconds. The agentic loop's estimate learns its rate from it. It keeps its newest 300 rows.
 - `runs.csv` — one row per run: label, kind, model, outcome, turns, time. The first place to look for what ran and how it ended. It keeps its newest 2000 rows, a few scopes' worth.
-- `doc-critic/` — the Documentation critic's per-system log, read by the milestone cleanup, deleted after the release.
+- `doc-critic/` — the Documentation critic's per-system log, read by the release check, deleted after the release.
 
 ### Elsewhere
 
@@ -225,7 +227,7 @@ Before a script change is committed, from the repository root:
 
 ## Known weak points
 
-- **Untested in a real cycle.** The card loop has run end to end, and a critic loop has run a clean round. These have not yet run for real: the create-kanban node, the chain's move from the agentic loop to the Post-Implementation critic loop with fix cards, the relaunch after user-review, verify-documentation and the Documentation critic loop, finish-scope through `git-publish.ps1`, the cleanup loop, and the release. The first run of each is watched.
+- **Untested in a real cycle.** The card loop has run end to end, and a critic loop has run a clean round. These have not yet run for real: the create-kanban node, the chain's move from the agentic loop to the Post-Implementation critic loop with fix cards, the relaunch after user-review, verify-documentation and the Documentation critic loop, and finish-scope through `git-publish.ps1`. The release check has run end to end only with a stand-in for Claude. The first run of each is watched.
 - **Backslashes through tools.** A Windows path written through a shell heredoc or a tool that reads escapes can lose a backslash and the letter after it to a control character (`\r` to a carriage return). This happened once in `run-chain.ps1`, and it silently disabled the PRD recheck after a Major update. A script edit is checked for control characters before it is committed.
 - **A failed commit mid-plan.** The loop makes the plan's commits one at a time. If a later one is refused, the earlier ones stay. The fix direction says whether to keep them.
-- **One frame rate.** The loop runs the suite at 60 frames per second only. The 30 and 144 checks run in the milestone cleanup's Review.
+- **One frame rate.** The loop runs the suite at 60 frames per second only. The 30 and 144 checks run in the release check.
