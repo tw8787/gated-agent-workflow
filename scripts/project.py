@@ -48,7 +48,7 @@ class Project:
         return found.group(1) if found else ""
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def load(root: str) -> Project:
     """Reads workflow.json. Raises ConfigError with the reason when it cannot be used."""
     text = read_text(os.path.join(root, CONFIG_FILE))

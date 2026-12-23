@@ -1,0 +1,16 @@
+target-version = "py310"
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "PL"]
+ignore = [
+    "E501",    # the formatter decides line length; long messages stay whole
+    "E402",    # hooks and tests add their folder to the path first
+    "PLR0911", # a check returns its reason as soon as it has one
+    "PLR0912", # the state checks are one flat list
+    "PLR0913", # a run and a move are described by many plain values
+    "PLR0915",
+    "PLR2004", # small numbers read better in place here
+    "B905",
+    "UP031",   # the state fixtures are full of braces
+]

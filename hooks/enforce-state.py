@@ -105,9 +105,8 @@ def condition_holds(condition: str, root: str, state: dict) -> bool:
         calls = read_text(root, f".workflow/critic/{loop}/open-calls.md") or ""
         return bool(OPEN_CALL_RE.search(calls))
     if condition == "spec-recheck":
-        return (
-            read_text(root, ".workflow/critic/spec/recheck-base.md") is not None
-            and not os.path.exists(os.path.join(root, ".workflow/critic/spec/done"))
+        return read_text(root, ".workflow/critic/spec/recheck-base.md") is not None and not os.path.exists(
+            os.path.join(root, ".workflow/critic/spec/done")
         )
     if condition.startswith("last-completed:"):
         return state["last_completed"] == condition.split(":", 1)[1]
@@ -147,10 +146,7 @@ def check_skill(root: str, skill: str, mode: str) -> str | None:
         rules = load_rules(root)
         entry = rules["skills"].get(skill)
         if entry is None:
-            return (
-                f"{skill} has no entry in {RULES_PATH}. A project skill runs only where "
-                "the rules say."
-            )
+            return f"{skill} has no entry in {RULES_PATH}. A project skill runs only where the rules say."
         state = read_state(root)
         if state is None:
             if skill in rules.get("state_missing_allows", []):
@@ -171,9 +167,7 @@ def check_skill(root: str, skill: str, mode: str) -> str | None:
                 return None
         where = describe(rule_list)
         allowed = (
-            f"an unattended run may use it only at {where}"
-            if mode == "unattended"
-            else f"it runs only at {where}"
+            f"an unattended run may use it only at {where}" if mode == "unattended" else f"it runs only at {where}"
         )
         return (
             f"{skill} cannot run at '{node}': {allowed}. "

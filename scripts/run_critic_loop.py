@@ -116,7 +116,9 @@ def _scope_note(root: str, loop: str, number: int) -> str:
         return read_text(os.path.join(root, folder, name)).strip()
 
     if loop == "spec":
-        write_text(os.path.join(root, folder, f"spec-round-{number}.md"), read_text(os.path.join(root, ".workflow/spec.md")))
+        write_text(
+            os.path.join(root, folder, f"spec-round-{number}.md"), read_text(os.path.join(root, ".workflow/spec.md"))
+        )
     else:
         write_text(os.path.join(root, folder, f"base-round-{number}.txt"), head(root) + "\n")
     if number > 1:

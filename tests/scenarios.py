@@ -4,6 +4,8 @@ Each scenario is run by tests/harness.py. tests/golden/ holds what the original
 PowerShell scripts did with every one of them; the tests hold the code to that.
 """
 
+import json
+
 GAME = "extends Node\n"
 TESTS = (
     "extends GutTest\n\n\nfunc _make():\n\treturn 1\n\n\n"
@@ -26,8 +28,6 @@ def task_file(*tasks):
 
 
 def plan(*commits):
-    import json
-
     return json.dumps({"commits": [{"message": m, "files": f} for m, f in commits]})
 
 
@@ -154,7 +154,9 @@ SCENARIOS = {
         "claude": [
             build(
                 1,
-                files=[write("tests/test_a.gd", NEW_TEST.replace("test_other():\n\tpass", "test_other():\n\tprint(1)"))],
+                files=[
+                    write("tests/test_a.gd", NEW_TEST.replace("test_other():\n\tpass", "test_other():\n\tprint(1)"))
+                ],
                 commits=[("test(thing): Extend", ["tests/test_a.gd"])],
             )
         ],
@@ -274,7 +276,13 @@ SCENARIOS = {
         "claude": [],
     },
     # --- The critic loop ---
-    "critic-clean": {"run": "critic", "loop": "spec", "node": "Planning Session", "files": {}, "claude": clean_round("spec")},
+    "critic-clean": {
+        "run": "critic",
+        "loop": "spec",
+        "node": "Planning Session",
+        "files": {},
+        "claude": clean_round("spec"),
+    },
     "critic-changes": {
         "run": "critic",
         "loop": "spec",

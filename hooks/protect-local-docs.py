@@ -23,9 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_patterns import WRITE_RE  # noqa: E402 - the hook folder is not a package
 
-GIT_CLEAN_IGNORED_RE = re.compile(
-    r"\bgit\b[^|;&\n]*\bclean\b[^|;&\n]*\s-[A-Za-z]*[xX]", re.IGNORECASE
-)
+GIT_CLEAN_IGNORED_RE = re.compile(r"\bgit\b[^|;&\n]*\bclean\b[^|;&\n]*\s-[A-Za-z]*[xX]", re.IGNORECASE)
 
 
 def block(reason: str) -> None:

@@ -49,7 +49,8 @@ def output(*arguments: str) -> str:
 def is_merged(branch: str) -> bool:
     """True when the branch, here or on the remote, is in the current branch."""
     return any(
-        subprocess.run(["git", "merge-base", "--is-ancestor", ref, "HEAD"], capture_output=True, check=False).returncode == 0
+        subprocess.run(["git", "merge-base", "--is-ancestor", ref, "HEAD"], capture_output=True, check=False).returncode
+        == 0
         for ref in (f"origin/{branch}", branch)
     )
 

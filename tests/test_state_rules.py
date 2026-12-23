@@ -113,8 +113,7 @@ class Project:
         self.write(
             ".workflow/state.md",
             "# State\n\nCurrent node: %s\nFeature: feature-01-x.md\nMilestone: milestone-01-y.md\n\n"
-            "Spec: not yet written\nTasks: not yet created\n\nLast completed: %s\n  - done\n"
-            % (node, last),
+            "Spec: not yet written\nTasks: not yet created\n\nLast completed: %s\n  - done\n" % (node, last),
         )
 
     def remove(self, relative):
@@ -183,12 +182,8 @@ class RulesFileTest(unittest.TestCase):
             return nodes
 
         self.assertEqual(self.rules["loops"]["task-loop"], ["Implement Tasks"])
-        self.assertTrue(
-            set(self.rules["loops"]["task-loop-fixes"]) <= unattended_nodes("implement-tasks")
-        )
-        self.assertTrue(
-            set(self.rules["loops"]["release-check"]) <= unattended_nodes("release-check")
-        )
+        self.assertTrue(set(self.rules["loops"]["task-loop-fixes"]) <= unattended_nodes("implement-tasks"))
+        self.assertTrue(set(self.rules["loops"]["release-check"]) <= unattended_nodes("release-check"))
 
 
 class SkillMatrixTest(unittest.TestCase):
@@ -326,16 +321,12 @@ class HookEventTest(unittest.TestCase):
         self.assertEqual(self.tool("Skill", {"skill": "release-check"}).returncode, 0)
 
     def test_typed_command_at_the_wrong_node_is_blocked(self):
-        result = self.project.run_hook(
-            {"hook_event_name": "UserPromptExpansion", "command_name": "implement-tasks"}
-        )
+        result = self.project.run_hook({"hook_event_name": "UserPromptExpansion", "command_name": "implement-tasks"})
         self.assertEqual(result.returncode, 0)
         self.assertEqual(json.loads(result.stdout)["decision"], "block")
 
     def test_typed_command_at_the_right_node_passes(self):
-        result = self.project.run_hook(
-            {"hook_event_name": "UserPromptExpansion", "command_name": "release-check"}
-        )
+        result = self.project.run_hook({"hook_event_name": "UserPromptExpansion", "command_name": "release-check"})
         self.assertEqual(result.stdout.strip(), "")
 
     def test_unattended_read_of_a_skill_at_the_wrong_node_is_denied(self):
@@ -472,8 +463,11 @@ class SetStateScriptTest(unittest.TestCase):
             "workflow.json",
             json.dumps(
                 {
-                    "name": "T", "adapter": "command", "conventions": "c.md",
-                    "version": VERSION, "command": {"test": ["true"]},
+                    "name": "T",
+                    "adapter": "command",
+                    "conventions": "c.md",
+                    "version": VERSION,
+                    "command": {"test": ["true"]},
                 }
             ),
         )

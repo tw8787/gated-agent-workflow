@@ -57,7 +57,8 @@ def file_lock(path: str, timeout: float = 10.0):
             os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
             break
         except (FileExistsError, PermissionError):
-            with contextlib.suppress(FileNotFoundError):
+            # Windows refuses to look at a file that is just being deleted.
+            with contextlib.suppress(FileNotFoundError, PermissionError):
                 if time.time() - os.path.getmtime(lock) > timeout:
                     os.remove(lock)
             time.sleep(0.02)

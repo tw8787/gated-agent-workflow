@@ -200,7 +200,9 @@ def run_claude(root: str, prompt: str, model: str, label: str, kind: str, marker
         elif outcome == "Interrupted" and retries < MAX_INTERRUPT_RETRIES:
             retries += 1
             pause = RETRY_SECONDS
-            say(f"{label} ended without reporting (exit code {code}); running it again ({retries} of {MAX_INTERRUPT_RETRIES}).")
+            say(
+                f"{label} ended without reporting (exit code {code}); running it again ({retries} of {MAX_INTERRUPT_RETRIES})."
+            )
         else:
             break
         time.sleep(pause)

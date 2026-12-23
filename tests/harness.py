@@ -185,8 +185,16 @@ def run(name):
     box = Sandbox(scenarios.SCENARIOS[name])
     try:
         process = subprocess.run(
-            command_for(box), cwd=box.root, env=box.environment(), capture_output=True,
-            text=True, encoding="utf-8", errors="replace", check=False, timeout=170, stdin=subprocess.DEVNULL,
+            command_for(box),
+            cwd=box.root,
+            env=box.environment(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=170,
+            stdin=subprocess.DEVNULL,
         )
         outcome = box.result(process)
         return outcome, process.stdout + process.stderr

@@ -37,7 +37,15 @@ def keep_awake() -> None:
         subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
     elif shutil.which("systemd-inhibit") and shutil.which("tail"):
         subprocess.Popen(
-            ["systemd-inhibit", "--what=idle:sleep", "--why=unattended work", "tail", f"--pid={os.getpid()}", "-f", "/dev/null"],
+            [
+                "systemd-inhibit",
+                "--what=idle:sleep",
+                "--why=unattended work",
+                "tail",
+                f"--pid={os.getpid()}",
+                "-f",
+                "/dev/null",
+            ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )

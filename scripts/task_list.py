@@ -69,7 +69,9 @@ def read_tasks(root: str) -> list[Task]:
                 docs=line("Documentation to update"),
                 code_files=line("Code files"),
                 status_line=line("Status"),
-                depends_on=[] if depends in ("", "none") else [part.strip() for part in depends.split(",") if part.strip()],
+                depends_on=[]
+                if depends in ("", "none")
+                else [part.strip() for part in depends.split(",") if part.strip()],
             )
         )
     return tasks
@@ -80,7 +82,9 @@ def set_status(root: str, task: str, status: str) -> None:
     path = os.path.join(root, FILE)
     text = read_text(path)
     pattern = rf"(^### {re.escape(task)}:(?:(?!^### ).)*?^- Status: )[^\n]*"
-    updated, count = re.subn(pattern, lambda found: found.group(1) + status, text, count=1, flags=re.MULTILINE | re.DOTALL)
+    updated, count = re.subn(
+        pattern, lambda found: found.group(1) + status, text, count=1, flags=re.MULTILINE | re.DOTALL
+    )
     if not count:
         raise KeyError(f"The task list has no task {task} with a Status line.")
     write_text(path, updated)

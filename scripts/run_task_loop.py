@@ -23,11 +23,11 @@ import time
 import desktop
 import project
 import state
-from task_check import COMMIT_PLAN, check_already_done, check_done, make_commits
 from files import GitError, current_branch, git, read_text, remove, write_text
-from task_list import Task, next_task, read_tasks, set_status
-from loop_log import task_units, format_estimate, log_task_time, now, say, seconds_per_unit, update_status
+from loop_log import format_estimate, log_task_time, now, say, seconds_per_unit, task_units, update_status
 from run_claude import Locked, Run, loop_lock, run_claude
+from task_check import COMMIT_PLAN, check_already_done, check_done, make_commits
+from task_list import Task, next_task, read_tasks, set_status
 
 HANDOFF = ".workflow/handoff-note.md"
 SKILL = ".claude/skills/implement-tasks/SKILL.md"

@@ -19,8 +19,9 @@ import os
 import re
 import shutil
 
-from adapters.base import BaseAdapter, split_functions
 from files import git
+
+from adapters.base import BaseAdapter, split_functions
 
 
 class Adapter(BaseAdapter):

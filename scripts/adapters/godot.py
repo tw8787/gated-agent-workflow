@@ -13,8 +13,9 @@ import re
 import shutil
 import subprocess
 
-from adapters.base import BaseAdapter, SuiteVariant, split_functions
 from files import git
+
+from adapters.base import BaseAdapter, SuiteVariant, split_functions
 
 SIDECARS = (".uid", ".import")
 FUNCTION = r"(?:static )?func\s+(\w+)\s*\("

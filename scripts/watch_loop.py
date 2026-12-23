@@ -50,11 +50,20 @@ def frame(status: dict, owned: bool) -> str:
     if running and status.get(".workflow"):
         attempt = status.get("run_attempt", 1)
         again = f"  (attempt {attempt})" if attempt > 1 else ""
-        lines += ["", f"Now:   {status['current']}   {elapsed(status.get('run_started', ''))}{again}", f"       {status.get('step', '')}"]
+        lines += [
+            "",
+            f"Now:   {status['current']}   {elapsed(status.get('run_started', ''))}{again}",
+            f"       {status.get('step', '')}",
+        ]
     if status.get("last_result"):
         lines += ["", f"Last:  {status['last_result']}"]
     closing = "Closes by itself when the loop ends." if owned else "Ctrl+C to close; the loop keeps running."
-    lines += ["", f"Needs attention: {status.get('needs_user') or 'nothing'}", "", f"Updated {elapsed(status['updated'])} ago. {closing}"]
+    lines += [
+        "",
+        f"Needs attention: {status.get('needs_user') or 'nothing'}",
+        "",
+        f"Updated {elapsed(status['updated'])} ago. {closing}",
+    ]
     return "\n".join(lines)
 
 

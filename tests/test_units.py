@@ -15,12 +15,12 @@ from datetime import datetime
 import harness
 
 sys.path.insert(0, os.path.join(harness.KIT, "scripts"))
-import task_check
 import desktop
 import git_publish
 import loop_log
 import run_claude
 import run_release_check
+import task_check
 from adapters import base, command
 from task_list import Task
 
@@ -98,12 +98,20 @@ class PublishTest(unittest.TestCase):
             self.assertEqual(self.plan(f"merge {name}", current), ["merge", name])
 
     def test_every_other_merge_is_refused(self):
-        for name, current in (("feature-01-x", "main"), ("main", "feature-01-x"), ("feature-01-x", "feature-02-z"), ("topic", "main"), ("milestone-01-y", "")):
+        for name, current in (
+            ("feature-01-x", "main"),
+            ("main", "feature-01-x"),
+            ("feature-01-x", "feature-02-z"),
+            ("topic", "main"),
+            ("milestone-01-y", ""),
+        ):
             self.assertIsNone(self.plan(f"merge {name}", current), (name, current))
 
     def test_a_feature_branch_is_pushed_only_at_creation(self):
         self.assertIsNone(self.plan("push feature-01-x", "feature-01-x"))
-        self.assertEqual(self.plan("push feature-01-x --set-upstream", "feature-01-x"), ["push", "-u", "origin", "feature-01-x"])
+        self.assertEqual(
+            self.plan("push feature-01-x --set-upstream", "feature-01-x"), ["push", "-u", "origin", "feature-01-x"]
+        )
         self.assertEqual(self.plan("push main", "main"), ["push", "origin", "main"])
         self.assertIsNone(self.plan("push --force", "main"))
 
@@ -122,7 +130,10 @@ class JunitTest(Folder):
         self.assertEqual(self.result(xml), base.SuiteResult(2, ""))
 
     def test_an_error_is_a_failure(self):
-        self.assertIn("a :: x", self.result('<testsuite name="a" tests="1"><testcase name="x"><error/></testcase></testsuite>').problem)
+        self.assertIn(
+            "a :: x",
+            self.result('<testsuite name="a" tests="1"><testcase name="x"><error/></testcase></testsuite>').problem,
+        )
 
     def test_no_tests_and_no_report_are_failures(self):
         self.assertIn("Zero tests", self.result('<testsuites><testsuite tests="0"/></testsuites>').problem)
@@ -195,7 +206,15 @@ class ReleaseCheckTest(unittest.TestCase):
         )  # fmt: skip
         self.addCleanup(box.close)
         command_line = [sys.executable, os.path.join(box.root, "scripts", "run_release_check.py")]
-        result = subprocess.run(command_line, cwd=box.root, env=box.environment(), capture_output=True, text=True, encoding="utf-8", check=False)
+        result = subprocess.run(
+            command_line,
+            cwd=box.root,
+            env=box.environment(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
         return result, box
 
     def test_the_clone_is_never_in_the_repository(self):
@@ -211,7 +230,9 @@ class RunTestsScriptTest(unittest.TestCase):
 
     def script(self, name, *arguments):
         command_line = [sys.executable, os.path.join(self.box.root, "scripts", name), *arguments]
-        result = subprocess.run(command_line, cwd=self.box.root, env=self.box.environment(), capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            command_line, cwd=self.box.root, env=self.box.environment(), capture_output=True, text=True, check=False
+        )
         return result.returncode, result.stdout.splitlines()[-1]
 
     def test_the_whole_suite_some_files_and_one_test_run(self):

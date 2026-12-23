@@ -24,11 +24,11 @@ import sys
 import desktop
 import state
 from files import read_text, write_text
-from task_list import has_task_to_do
 from loop_log import say, update_status
-from run_task_loop import run_loop
 from run_claude import run_claude
 from run_critic_loop import folder_of, open_calls, rounds_done, run_round
+from run_task_loop import run_loop
+from task_list import has_task_to_do
 
 CRITIC_NAMES = {
     "spec": "Spec critic",
@@ -127,7 +127,9 @@ class Chain:
     def planning_session(self) -> None:
         """The spec critic loop, then the user reads the spec."""
         if not self.exists(".workflow/spec.md"):
-            raise intervention("No spec on disk: the Planning Session has not written it. Nothing for the chain to run.")
+            raise intervention(
+                "No spec on disk: the Planning Session has not written it. Nothing for the chain to run."
+            )
         self.critics("spec")
         result = read_text(self.done_file("spec")).strip()
         calls = f" Open calls are in {folder_of('spec')}/open-calls.md." if open_calls(self.root, "spec") else ""
@@ -214,7 +216,9 @@ class Chain:
                 raise intervention(f"{error} Stop.") from error
             update_status(self.root, reset=True, node=node, state="running", needs_user="")
             if node not in steps:
-                raise intervention(f"Current node is '{node}': nothing for the chain to run. The user starts the next step.")
+                raise intervention(
+                    f"Current node is '{node}': nothing for the chain to run. The user starts the next step."
+                )
             steps[node]()
 
 

@@ -1,6 +1,6 @@
 """Runs every test file at once, each in its own process. Exit code 0 when all pass.
 
-    python tests/run_all.py
+python tests/run_all.py
 """
 
 import glob

@@ -24,7 +24,11 @@ class LinkedProject(unittest.TestCase):
         self.base = os.path.realpath(tempfile.mkdtemp(prefix="gaw-"))
         self.kit = os.path.join(self.base, "kit")
         for name in ("skills", "hooks", "workflow", "scripts"):
-            shutil.copytree(os.path.join(harness.KIT, name), os.path.join(self.kit, name), ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(
+                os.path.join(harness.KIT, name),
+                os.path.join(self.kit, name),
+                ignore=shutil.ignore_patterns("__pycache__"),
+            )
         shutil.copy(LINK, self.kit)
         self.project = os.path.join(self.base, "project")
         harness.write(self.project, ".gitignore", IGNORED)
@@ -42,7 +46,9 @@ class LinkedProject(unittest.TestCase):
         env = dict(os.environ, CLAUDE_PROJECT_DIR=self.project, CLAUDE_UNATTENDED="1" if unattended else "")
         payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input}
         command = [sys.executable, os.path.join(self.project, ".claude", "hooks", name)]
-        result = subprocess.run(command, input=json.dumps(payload), capture_output=True, text=True, env=env, check=False)
+        result = subprocess.run(
+            command, input=json.dumps(payload), capture_output=True, text=True, env=env, check=False
+        )
         self.assertIn(result.returncode, (0, 2), result.stderr)
         return result.returncode == 0
 
@@ -53,12 +59,16 @@ class HookTest(LinkedProject):
 
     def test_an_edit_through_the_link_is_blocked(self):
         self.assertFalse(self.allowed("Edit", file_path=os.path.join(self.project, "scripts", "state.py")))
-        self.assertFalse(self.allowed("Write", file_path=os.path.join(self.project, ".claude", "skills", "commit", "SKILL.md")))
+        self.assertFalse(
+            self.allowed("Write", file_path=os.path.join(self.project, ".claude", "skills", "commit", "SKILL.md"))
+        )
 
     def test_an_edit_of_the_real_file_behind_the_link_is_blocked(self):
         self.assertFalse(self.allowed("Edit", file_path=os.path.join(self.kit, "scripts", "state.py")))
         self.assertFalse(self.allowed("Write", file_path=os.path.join(self.kit, "skills", "commit", "SKILL.md")))
-        self.assertFalse(self.allowed("Edit", file_path=os.path.join(self.project, "..", "kit", "hooks", "enforce-state.py")))
+        self.assertFalse(
+            self.allowed("Edit", file_path=os.path.join(self.project, "..", "kit", "hooks", "enforce-state.py"))
+        )
 
     def test_a_shell_write_to_the_real_repository_is_blocked(self):
         for command in (

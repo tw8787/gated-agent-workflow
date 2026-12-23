@@ -73,7 +73,9 @@ def git(project: str, *arguments: str) -> subprocess.CompletedProcess:
 def tracking_branches(project: str) -> list[str]:
     """The local branches that hold files in a linked folder."""
     branches = git(project, "for-each-ref", "--format=%(refname:short)", "refs/heads").stdout.split()
-    return [name for name in branches if git(project, "ls-tree", "-r", "--name-only", name, "--", *LINKS).stdout.strip()]
+    return [
+        name for name in branches if git(project, "ls-tree", "-r", "--name-only", name, "--", *LINKS).stdout.strip()
+    ]
 
 
 def check(project: str) -> None:
@@ -89,12 +91,16 @@ def check(project: str) -> None:
     for folder in LINKS:
         path = os.path.join(project, folder)
         if git(project, "ls-files", "--", folder).stdout.strip():
-            raise Refused(f"git still tracks {folder}. Run `git rm -r --cached {folder}`, move the folder away, and commit.")
+            raise Refused(
+                f"git still tracks {folder}. Run `git rm -r --cached {folder}`, move the folder away, and commit."
+            )
         if os.path.lexists(path) and not is_link(path):
             raise Refused(f"{folder} exists and is not a link. Move it out of the way first.")
         if git(project, "check-ignore", "-q", "--", folder).returncode:
             lines = "\n".join(f"/{name}" for name in LINKS)
-            raise Refused(f"git does not ignore {folder}. Add these lines to .gitignore (no slash at the end):\n{lines}")
+            raise Refused(
+                f"git does not ignore {folder}. Add these lines to .gitignore (no slash at the end):\n{lines}"
+            )
 
 
 def main() -> int:

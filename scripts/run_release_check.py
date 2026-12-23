@@ -193,9 +193,15 @@ class ReleaseCheck:
     def run_checks(self) -> None:
         """Runs every check and writes checks.md."""
         commit, rounds = head(self.root), self.checks()["rounds"]
-        update_status(self.root, state="running", needs_user="", current="scripted checks", step="Checking lint and leftovers")
+        update_status(
+            self.root, state="running", needs_user="", current="scripted checks", step="Checking lint and leftovers"
+        )
         say("scripted checks started")
-        problems = [self.adapter.lint(self.adapter.source_files())[:2000], *self.adapter.leftovers(), self.adapter.prepare(self.root)]
+        problems = [
+            self.adapter.lint(self.adapter.source_files())[:2000],
+            *self.adapter.leftovers(),
+            self.adapter.prepare(self.root),
+        ]
         counts = {}
         for variant in self.adapter.variants():
             update_status(self.root, step=f"Running the full suite: {variant.label}")
@@ -210,18 +216,27 @@ class ReleaseCheck:
             problem = suite.problem and f"a clean clone: {suite.problem}"
         problems.append(problem)
         if len(set(counts.values())) > 1:
-            problems.append("the test counts differ: " + ", ".join(f"{label} {count}" for label, count in counts.items()))
+            problems.append(
+                "the test counts differ: " + ", ".join(f"{label} {count}" for label, count in counts.items())
+            )
         tree = git(self.root, "status", "--porcelain").strip()
         problems.append(tree and f"the checks left changes in the tree: {tree}")
         problems = [problem for problem in problems if problem]
         tests = next(iter(counts.values()), 0)
-        body = "\n".join(f"- {problem}" for problem in problems) or f"All clean: lint, leftovers, and the suite in {', '.join(counts)}."
+        body = (
+            "\n".join(f"- {problem}" for problem in problems)
+            or f"All clean: lint, leftovers, and the suite in {', '.join(counts)}."
+        )
         write_text(
             self.path("checks.md"),
             f"# Scripted checks\n\nStatus: {'Failed' if problems else 'Passed'}\nCommit: {commit}\nTests: {tests}\n"
             f"Failed rounds: {rounds + 1 if problems else 0}\n\n{body}\n",
         )
-        say(f"scripted checks failed: {len(problems)} problems" if problems else f"scripted checks passed, {tests} tests")
+        say(
+            f"scripted checks failed: {len(problems)} problems"
+            if problems
+            else f"scripted checks passed, {tests} tests"
+        )
 
     # --- A step run ---
 
@@ -294,8 +309,12 @@ class ReleaseCheck:
         say(f"{step.id} started ({model})")
         update_status(self.root, state="running", needs_user="", current=step.id)
         before = head(self.root)
-        prompt = PROMPT.format(skill=SKILL, id=step.id, instruction=self.instruction(step), notice=notice, folder=FOLDER)
-        run = run_claude(self.root, prompt, model, step.id, "release-check", r"RELEASE_STEP_DONE\s+\S+|NEEDS_INTERVENTION")
+        prompt = PROMPT.format(
+            skill=SKILL, id=step.id, instruction=self.instruction(step), notice=notice, folder=FOLDER
+        )
+        run = run_claude(
+            self.root, prompt, model, step.id, "release-check", r"RELEASE_STEP_DONE\s+\S+|NEEDS_INTERVENTION"
+        )
         problem = self.problem_after(step, run, before)
         if problem:
             if self.handoff(step.id) in ("", note):
@@ -306,7 +325,9 @@ class ReleaseCheck:
         if head(self.root) != before:
             publisher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "git_publish.py")
             if subprocess.run([sys.executable, publisher, "push", self.branch], cwd=self.root, check=False).returncode:
-                print(f"Warning: pushing {self.branch} failed. The commits are safe locally; the next fix pushes again.")
+                print(
+                    f"Warning: pushing {self.branch} failed. The commits are safe locally; the next fix pushes again."
+                )
         if step.kind == "checks-fix":  # the checks run again even when the fix needed no commit
             text = read_text(self.path("checks.md"))
             write_text(self.path("checks.md"), re.sub(r"^Status: Failed", "Status: Retry", text, flags=re.MULTILINE))
@@ -347,7 +368,10 @@ def main() -> int:
     parser.add_argument("--root", default=os.getcwd())
     options = parser.parse_args()
     check = ReleaseCheck(options.root)
-    message, code = "The release check is done. Next: the release question, in the session that launched it, or /release-check.", 0
+    message, code = (
+        "The release check is done. Next: the release question, in the session that launched it, or /release-check.",
+        0,
+    )
     try:
         check.check_ready()
         if options.dry_run:
