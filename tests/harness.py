@@ -125,6 +125,8 @@ class Sandbox:
             git(root, "checkout", "-q", self.scenario["branch"])
 
     def config(self):
+        if "config" in self.scenario:
+            return self.scenario["config"]
         godot = {"executable": [sys.executable, os.path.join(FAKES, "fake_godot.py")], "source_folders": ["src"]}
         return {
             "name": "Test",

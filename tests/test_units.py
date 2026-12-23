@@ -221,6 +221,62 @@ class ReleaseCheckTest(unittest.TestCase):
         self.assertFalse(run_release_check.ReleaseCheck("/x/y").clone.startswith("/x"))
 
 
+class PythonProjectTest(unittest.TestCase):
+    """The task loop end to end on a project that is not Godot."""
+
+    TESTS = "def test_kept():\n    assert True\n"
+    CONFIG = {
+        "name": "Python", "adapter": "command", "conventions": "docs/conventions.md",
+        "version": {"file": "pyproject.toml", "pattern": '^version = "([^"]+)"'},
+        "command": {
+            "test": [sys.executable, os.path.join(harness.FAKES, "fake_pytest.py"), "--junitxml={junit}"],
+            "lint": [[sys.executable, os.path.join(harness.FAKES, "fake_lint.py"), "{files}"]],
+            "lint_files": r"\.py$", "test_files": r"^tests/.+\.py$", "test_function": r"def\s+(\w+)\s*\(",
+        },
+    }  # fmt: skip
+
+    def loop(self, tests_after, listed="test_new"):
+        """Runs one task that writes app.py and the test file. Returns what happened."""
+        written = {"write": "tests/test_app.py", "text": tests_after}
+        commits = [("feat(app): Add the app", ["app.py"]), ("test(app): Pin the app", ["tests/test_app.py"])]
+        answer = harness.scenarios.build(1, commits, [{"write": "app.py", "text": "X = 1\n"}, written])
+        tasks = harness.scenarios.task_file(harness.scenarios.task(1, tests=listed))
+        box = harness.Sandbox({"files": {".workflow/tasks.md": tasks}, "claude": [answer], "config": self.CONFIG})
+        self.addCleanup(box.close)
+        harness.write(box.root, "tests/test_app.py", self.TESTS)
+        harness.git(box.root, "add", "-A")
+        harness.git(box.root, "commit", "-q", "-m", "test(app): Start")
+        box.start = harness.git(box.root, "rev-parse", "HEAD").strip()
+        command_line = [sys.executable, os.path.join(box.root, "scripts", "run_task_loop.py")]
+        process = subprocess.run(
+            command_line,
+            cwd=box.root,
+            env=box.environment(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        return box.result(process)
+
+    def test_a_good_task_is_committed(self):
+        result = self.loop(self.TESTS + "\n\ndef test_new():\n    assert True\n")
+        self.assertEqual(result["tasks"], {"task-01-thing": "Done"}, result)
+        self.assertEqual(
+            [subject for subject, _ in result["commits"]], ["feat(app): Add the app", "test(app): Pin the app"]
+        )
+
+    def test_a_weakened_test_is_blocked(self):
+        result = self.loop("def test_kept():\n    pass\n")
+        self.assertIn("test_kept (not on the task)", result["check"])
+        self.assertEqual(result["commits"], [])
+
+    def test_a_red_suite_is_blocked(self):
+        result = self.loop(self.TESTS + "\n\ndef test_new():\n    assert False\n")
+        self.assertIn("py :: test_new", result["check"])
+        self.assertEqual(result["commits"], [])
+
+
 class RunTestsScriptTest(unittest.TestCase):
     """The command the skills use, on the Godot adapter with a fake engine."""
 
