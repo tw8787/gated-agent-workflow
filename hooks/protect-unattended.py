@@ -7,7 +7,9 @@ environment. For such a run, this hook blocks (exit 2, reason on stderr):
 - an Edit, Write, MultiEdit, or NotebookEdit of a protected path;
 - a shell command that names a protected path and contains a write
   operation (a redirect, sed -i, rm, mv, cp, PowerShell write cmdlets, ...);
-- a git command that skips the hooks (--no-verify).
+- a git command that skips the hooks (--no-verify);
+- in a task run or a critic, a git command that changes the history. Only the
+  loop commits a task, after its checks.
 
 Protected paths are the files that define how the work is done, which a run
 follows but never changes: .local-docs/, .workflow/state.md, scripts/, .claude/,
@@ -42,6 +44,13 @@ PROTECTED_PATH_RE = re.compile(
 # Running the tests or lint names scripts/ but changes nothing in it.
 CHECKS_RE = re.compile(r"python3?\s+scripts/run_(tests|lint)\.py", re.IGNORECASE)
 
+NO_HISTORY_KINDS = ("task", "critic")
+HISTORY_RE = re.compile(
+    r"\bgit(\s+-[Cc]\s+\S+|\s+--?[\w-]+(=\S+)?)*\s+"
+    r"(commit|push|merge|rebase|cherry-pick|revert|am|update-ref|commit-tree)(?![\w-])",
+    re.IGNORECASE,
+)
+
 
 def block(reason: str) -> None:
     """Rejects the tool call, with the reason the run reads."""
@@ -75,6 +84,8 @@ def main() -> None:
             return
         if NO_VERIFY_RE.search(command):
             block("--no-verify skips the hooks. Hooks are never bypassed.")
+        if os.environ.get("CLAUDE_RUN_KIND") in NO_HISTORY_KINDS and HISTORY_RE.search(command):
+            block("a task run or a critic never commits, merges, or pushes. The loop does, after its checks.")
         protected = PROTECTED_PATH_RE.search(CHECKS_RE.sub("", command)) or names_workflow_repository(command)
         if protected and WRITE_RE.search(command):
             block(

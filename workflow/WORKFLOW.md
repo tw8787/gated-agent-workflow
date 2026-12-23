@@ -57,7 +57,7 @@ planning-session, user-review, and implement-tasks launch the chain in the backg
 - `write-spec` — write or update the spec. Dispatched by planning-session or user-review.
 - `spec-critic`, `implementation-critic`, `documentation-critic` — the critic and triage runs of the three critic loops; run by `scripts/run_critic_loop.py`.
 - `create-tasks` — slice the spec into tasks, with the overlap check. Run by the chain.
-- `implement-tasks` — the task loop's per-task process, and the resume/unblock skill after a Blocked task or a shutdown.
+- `implement-tasks` — launch the task loop, and the resume/unblock skill after a Blocked task or a shutdown.
 - `user-review` — type and log feedback, triage it and the critics' open calls with an opinion, apply it, relaunch the chain.
 - `verify-documentation` — verify and commit the Documentation, rebuild the System Map. Run by the chain.
 - `finish-feature` — close a feature: suite green, merge into the milestone branch, delete the spec and tasks.

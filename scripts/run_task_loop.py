@@ -23,19 +23,19 @@ import time
 import desktop
 import project
 import state
-from files import GitError, current_branch, git, read_text, remove, write_text
+from files import GitError, current_branch, git, head, read_text, remove, write_text
 from loop_log import format_estimate, log_task_time, now, say, seconds_per_unit, task_units, update_status
 from run_claude import Locked, Run, loop_lock, run_claude
 from task_check import COMMIT_PLAN, check_already_done, check_done, make_commits
 from task_list import Task, next_task, read_tasks, set_status
 
 HANDOFF = ".workflow/handoff-note.md"
-SKILL = ".claude/skills/implement-tasks/SKILL.md"
+PROCESS = ".claude/skills/implement-tasks/TASK-RUN.md"
 MODEL = "sonnet"
 MARKER = r"TASK_DONE\s+task-\S+|TASK_ALREADY_DONE\s+task-\S+|NEEDS_INTERVENTION"
 
 PROMPT = """\
-Read {skill} and follow its Per-task process for one task.
+Read {process} and follow it for one task.
 
 Task: {task.id} - {task.goal}
 Spec section: {task.spec_section}
@@ -45,12 +45,12 @@ Documentation to update: {task.docs}
 Code files: {task.code_files}
 Conventions: {conventions}
 {feedback}{handoff}
-Work the task. Do not commit and do not change any Status line: write {plan} as the skill describes, \
+Work the task. Do not commit and do not change any Status line: write {plan} as it describes, \
 and the loop checks the task and makes the commits.
 When the task is done, print exactly one marker on its own line: TASK_DONE {task.id}.
 If an earlier task or round already did all of this task's work, so there is nothing to commit, \
 print exactly one marker on its own line: TASK_ALREADY_DONE {task.id}.
-If it cannot be done, write {note} as the skill describes and print exactly one marker on its own line: \
+If it cannot be done, write {note} as it describes and print exactly one marker on its own line: \
 NEEDS_INTERVENTION.
 """
 
@@ -93,7 +93,7 @@ class Loop:
             allowed = state.loop_nodes(self.root, "task-loop-fixes" if self.fix_tasks else "task-loop")
         except (project.ConfigError, state.Refused) as error:
             raise Stop(f"{error} Stop.") from error
-        for needed in (".workflow/tasks.md", ".workflow/spec.md", SKILL):
+        for needed in (".workflow/tasks.md", ".workflow/spec.md", PROCESS):
             if not os.path.isfile(self.path(needed)):
                 raise Stop(f"{needed} is missing. Stop.")
         if not os.path.isfile(self.path(self.project.conventions)):
@@ -246,7 +246,7 @@ class Loop:
         note = self.note_for(task)
         resumed = bool(note or task.feedback)
         prompt = PROMPT.format(
-            skill=SKILL, task=task, plan=COMMIT_PLAN, note=HANDOFF, conventions=self.project.conventions,
+            process=PROCESS, task=task, plan=COMMIT_PLAN, note=HANDOFF, conventions=self.project.conventions,
             feedback=FEEDBACK.format(text=task.feedback) if task.feedback else "",
             handoff=EARLIER_NOTE.format(text=note) if note else "",
         )  # fmt: skip
@@ -257,6 +257,7 @@ class Loop:
         say(f"{task.short_id} started ({number} of {len(tasks)}, {left} left): {task.goal}")
         remove(self.path(COMMIT_PLAN))
         started = time.monotonic()
+        start = head(self.root)
         run = run_claude(self.root, prompt, MODEL, task.id, "task", MARKER)
         self.reject_unfinished(task, run)
 
@@ -264,10 +265,10 @@ class Loop:
         adapter = self.project.adapter
         if run.marker(rf"TASK_ALREADY_DONE\s+{re.escape(task.id)}"):
             marker, commits = "TASK_ALREADY_DONE", []
-            problem, tests = check_already_done(self.root, adapter, self.branch, resumed)
+            problem, tests = check_already_done(self.root, adapter, self.branch, resumed, start)
         elif run.marker(rf"TASK_DONE\s+{re.escape(task.id)}"):
             marker = "TASK_DONE"
-            problem, commits, tests = check_done(self.root, adapter, task, self.branch)
+            problem, commits, tests = check_done(self.root, adapter, task, self.branch, start)
         else:
             raise self.block(task, "reported the wrong task", f"The run's marker does not name {task.id}.", run.raw)
         if problem:

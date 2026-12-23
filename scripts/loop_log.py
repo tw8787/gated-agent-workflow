@@ -1,7 +1,7 @@
 """The live status, the run log, the task times, and the time estimate.
 
     .workflow/logs/status.json   the live status, read by watch_loop.py
-    .workflow/logs/runs.csv      one row per Claude run: turns, time, outcome
+    .workflow/logs/runs.csv      one row per Claude run: turns, time, tokens, outcome
     .workflow/logs/tasks.csv     one row per timed task, for the estimate
 
 Critics run in parallel and share these files, so every write holds a lock.
@@ -76,7 +76,9 @@ def _append_row(path: str, row: dict, max_rows: int) -> None:
             write_text(path, "\n".join([lines[0], *lines[-max_rows:]]) + "\n")
 
 
-def log_run(root: str, label: str, kind: str, model: str, outcome: str, turns=0, seconds=0.0) -> None:
+def log_run(
+    root: str, label: str, kind: str, model: str, outcome: str, turns=0, seconds=0.0, tokens_read=0, tokens_written=0
+) -> None:
     """Records one Claude run."""
     row = {
         "started": (datetime.now() - timedelta(seconds=seconds)).isoformat(timespec="seconds"),
@@ -86,6 +88,8 @@ def log_run(root: str, label: str, kind: str, model: str, outcome: str, turns=0,
         "outcome": outcome,
         "turns": turns,
         "duration_s": round(seconds, 1),
+        "tokens_read": tokens_read,
+        "tokens_written": tokens_written,
     }
     _append_row(log_path(root, "runs.csv"), row, RUN_LOG_MAX_ROWS)
 

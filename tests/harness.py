@@ -109,6 +109,7 @@ class Sandbox:
         self.start = git(root, "rev-parse", "HEAD").strip()
         for name in SKILLS:
             write(root, f".claude/skills/{name}/SKILL.md", "stub\n")
+        write(root, ".claude/skills/implement-tasks/TASK-RUN.md", "stub\n")
         write(root, ".claude/workflow/state-rules.json", read(KIT, "workflow/state-rules.json"))
         link_folder(os.path.join(KIT, "scripts"), os.path.join(root, "scripts"))
         node = self.scenario.get("node", "Implement Tasks")

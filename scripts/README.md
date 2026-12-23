@@ -64,7 +64,7 @@ The runner starts one `claude -p` process, with the prompt on stdin, and reports
 
 - a fresh context;
 - the model the caller names: Sonnet for task runs and the release check's fixes; Opus for chain nodes, critics, triages, and the release check's looks;
-- the tools `Read,Write,Edit,Glob,Grep,Bash,Skill`, in `acceptEdits` permission mode;
+- only the tools `Read,Write,Edit,Glob,Grep,Bash,Skill`, and no MCP server, in `acceptEdits` permission mode. Every other tool would add to each turn, and some reach outside the run;
 - a cap of 100 turns;
 - `CLAUDE_UNATTENDED=1`, which the hooks read, and `PYTHONUTF8=1`, so Python writes UTF-8.
 
@@ -107,10 +107,11 @@ The loop runs at the nodes the state rules list under `loops`: `agentic` (Implem
 ### Each task
 
 1. **Pick.** The first task in Build order with Status To do and every Depends on task Done. A Status other than To do, In progress, Done, or Blocked stops the loop.
-2. **Run.** One Sonnet run through the runner, following implement-tasks' Per-task process. The prompt carries the task, its Acceptance, any Feedback notes, and `.workflow/handoff-note.md` if it names this task. The run writes code, tests, Documentation, and `.workflow/commit-plan.json`, then prints `TASK_DONE <task-id>`, `TASK_ALREADY_DONE <task-id>`, or `NEEDS_INTERVENTION`. It never commits and never writes a Status line.
+2. **Run.** One Sonnet run through the runner, following `implement-tasks/TASK-RUN.md`. The prompt carries the task, its Acceptance, any Feedback notes, and `.workflow/handoff-note.md` if it names this task. The run writes code, tests, Documentation, and `.workflow/commit-plan.json`, then prints `TASK_DONE <task-id>`, `TASK_ALREADY_DONE <task-id>`, or `NEEDS_INTERVENTION`. It never commits and never writes a Status line.
    - **Already done.** On a resumed task or a feedback pass, an earlier task or round may have done all the work, as when a fix direction moves a test to the task before it. The run then leaves the tree clean, writes no plan, and prints `TASK_ALREADY_DONE <task-id>`. The loop checks the task was a resume or a feedback pass, the branch, a clean tree, no plan, and a green full suite, then marks it Done with no commit and goes on. A failed check blocks it (`failed the loop's check`). A first pass with nothing to build still stops for the user.
 3. **Check.** `TASK_DONE` is a claim. The loop checks, in this order, and the first failure blocks the task:
    - the branch is still the feature branch;
+   - the run made no commit of its own, which would hide its changes from every check below;
    - something changed;
    - no protected path changed (`.local-docs/`, `.workflow/state.md`, `scripts/`, `.claude/`, `CLAUDE.md`);
    - no protected test changed: for every test file that existed at HEAD, each `test_` function that changed or was deleted must be on the task's Tests line, and a changed helper must not be used by an unlisted test;
@@ -153,7 +154,7 @@ One call runs one round of one loop, `--loop spec`, `implementation`, or `docume
 - **A round.** 2 Opus critics (3 with `--critics 3`), in parallel, each writing `round-<n>-critic-<m>.md`. Then one Opus triage, which writes `triage-<n>.md`, applies the accepted findings (the spec loop edits the spec; the others add fix tasks to the task list), and updates `rejected.md` and `open-calls.md`.
 - **Counting rounds.** The round number is the count of `triage-*.md` files plus 1. A fourth round is never started.
 - **What a later round checks.** For the spec, the changes since `spec-round-<n>.md`. For the others, `git diff` since the commit in `base-round-<n>.txt`. Plus every item that failed in the last triage.
-- **Critics change nothing.** The round fingerprints the work before the critics run (the spec's hash, or HEAD and `git status`) and fails if it changed.
+- **Critics change nothing.** The round fingerprints the work before the critics run (the commit, every changed file, the spec, and the tasks) and fails if it changed.
 - **How it ends.** The last line printed is `CRITIC_RESULT: <clean | changes <k> | max-rounds | failed> open_calls=<n>`. The chain writes `done` in the loop's folder on `clean` or `max-rounds`, and stops on `failed`.
 
 ## The release check: run_release_check.py
@@ -206,7 +207,7 @@ It never forces, never moves a tag, and never skips a hook. A refused operation 
 
 - `status.json` — the live status: node, state, progress, current task or round, step, elapsed time, estimate, and `needs_user`. `watch_loop.py` shows it. Each chain node, critic round, task loop, and release check starts it afresh, so nothing a finished loop wrote shows under the next one.
 - `tasks.csv` — one row per timed task: when it finished, its units, and its work time in seconds. The task loop's estimate learns its rate from it. It keeps its newest 300 rows.
-- `runs.csv` — one row per run: label, kind, model, outcome, turns, time. The first place to look for what ran and how it ended. It keeps its newest 2000 rows, a few features' worth.
+- `runs.csv` — one row per run: label, kind, model, outcome, turns, time, and tokens read and written. The first place to look for what ran and how it ended. It keeps its newest 2000 rows, a few features' worth.
 - `doc-critic/` — the Documentation critic's per-system log, read by the release check, deleted after the release.
 
 ### Elsewhere

@@ -9,13 +9,15 @@ import os
 import re
 
 from adapters.base import BaseAdapter
-from files import GitError, changed_paths, current_branch, git, read_text, remove, write_text
+from files import GitError, changed_paths, current_branch, git, head, read_text, remove, write_text
 from task_list import Task
 
 COMMIT_PLAN = ".workflow/commit-plan.json"
 # The hook blocks these during the run, by matching text; this checks the diff.
 PROTECTED = re.compile(r"\.local-docs/|\.workflow/state\.md$|scripts/|\.claude/|CLAUDE\.md$|workflow\.json$")
 SUBJECT = re.compile(r"(feat|fix|test|docs|refactor|chore)\([a-z0-9-]+\): \S.*")
+# A run that commits hides its changes from every check below: they compare with HEAD.
+COMMITTED = "the run changed the commit history itself; only the loop commits, after its checks. Read git log first"
 CODE_TYPES = ("feat", "fix", "test", "refactor")
 
 
@@ -125,7 +127,7 @@ def make_commits(root: str, commits: list[dict]) -> None:
     remove(os.path.join(root, COMMIT_PLAN))
 
 
-def check_done(root: str, adapter: BaseAdapter, task: Task, branch: str) -> tuple[str, list[dict], int]:
+def check_done(root: str, adapter: BaseAdapter, task: Task, branch: str, start: str) -> tuple[str, list[dict], int]:
     """Checks a task reported done. Returns the reason it fails, its commits, and the test count."""
 
     def fail(reason: str) -> tuple[str, list[dict], int]:
@@ -134,6 +136,8 @@ def check_done(root: str, adapter: BaseAdapter, task: Task, branch: str) -> tupl
     actual = current_branch(root)
     if actual != branch:
         return fail(f"the run left the feature branch: on {actual}, expected {branch}")
+    if head(root) != start:
+        return fail(COMMITTED)
     changed = changed_paths(root)
     if not changed:
         return fail("the run reported done but changed nothing")
@@ -155,7 +159,7 @@ def check_done(root: str, adapter: BaseAdapter, task: Task, branch: str) -> tupl
         return fail(f"the commit plan is wrong: {error}")
 
 
-def check_already_done(root: str, adapter: BaseAdapter, branch: str, resumed: bool) -> tuple[str, int]:
+def check_already_done(root: str, adapter: BaseAdapter, branch: str, resumed: bool, start: str) -> tuple[str, int]:
     """Checks a task reported already done. Returns the reason it fails and the test count.
 
     Only a resumed task or a feedback pass may close with no commit: a first
@@ -166,6 +170,8 @@ def check_already_done(root: str, adapter: BaseAdapter, branch: str, resumed: bo
     actual = current_branch(root)
     if actual != branch:
         return f"the run left the feature branch: on {actual}, expected {branch}", 0
+    if head(root) != start:
+        return COMMITTED, 0
     changed = changed_paths(root)
     if changed:
         return f"the run said nothing is left to commit, but the working tree changed: {', '.join(changed)}", 0

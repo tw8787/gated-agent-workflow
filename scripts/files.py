@@ -112,6 +112,18 @@ def changed_paths(root: str) -> list[str]:
     return [entry[3:] for entry in entries if len(entry) > 3]
 
 
+def work_fingerprint(root: str) -> str:
+    """A hash of the commit and of every changed file, so an edit or a commit by a run shows."""
+    digest = hashlib.sha256(head(root).encode())
+    for path in sorted(changed_paths(root)):
+        digest.update(path.encode())
+        full = os.path.join(root, path)
+        if os.path.isfile(full):
+            with open(full, "rb") as handle:
+                digest.update(hashlib.sha256(handle.read()).digest())
+    return digest.hexdigest()
+
+
 def workflow_files(root: str) -> dict[str, str]:
     """A hash of every workflow file the project uses, read through its links."""
     hashes = {}

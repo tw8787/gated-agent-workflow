@@ -21,7 +21,6 @@ changes <k>, max-rounds, or failed.
 
 import argparse
 import glob
-import hashlib
 import os
 import re
 import shutil
@@ -31,7 +30,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import desktop
-from files import git, head, read_text, write_text
+from files import head, read_text, work_fingerprint, write_text
 from loop_log import log_path, update_status
 from run_claude import run_claude
 
@@ -101,11 +100,10 @@ def rounds_done(root: str, loop: str) -> int:
     return len(glob.glob(os.path.join(glob.escape(os.path.join(root, folder_of(loop))), "triage-*.md")))
 
 
-def _work_fingerprint(root: str, loop: str) -> str:
-    """What the critics must not change."""
-    if loop == "spec":
-        return hashlib.sha256(read_text(os.path.join(root, ".workflow/spec.md")).encode()).hexdigest()
-    return head(root) + git(root, "status", "--porcelain")
+def _work(root: str) -> tuple[str, str]:
+    """What critics must not change: the commit and the tree, and the spec and the tasks, which git ignores."""
+    plans = read_text(os.path.join(root, ".workflow/spec.md")) + read_text(os.path.join(root, ".workflow/tasks.md"))
+    return work_fingerprint(root), plans
 
 
 def _scope_note(root: str, loop: str, number: int) -> str:
@@ -151,7 +149,7 @@ def _round(root: str, loop: str, number: int, critics: int) -> int:
     if not os.path.isfile(os.path.join(root, skill)):
         raise Failed(f"{skill} is missing.")
     note = _scope_note(root, loop, number)
-    before = _work_fingerprint(root, loop)
+    before = _work(root)
     findings = [f"{folder}/round-{number}-critic-{critic}.md" for critic in range(1, critics + 1)]
 
     def critic_run(index: int):
@@ -171,7 +169,7 @@ def _round(root: str, loop: str, number: int, critics: int) -> int:
             raise Failed(f"A critic run did not report CRITIC_DONE. Its last output:\n{run.tail(40)}")
         if run.workflow_changes:
             raise Failed(f"Workflow files changed while a critic ran: {', '.join(run.workflow_changes)}.")
-    if _work_fingerprint(root, loop) != before:
+    if _work(root) != before:
         raise Failed("A critic changed the work it was checking. Critics change nothing but their findings file.")
     for path in findings:
         if not os.path.isfile(os.path.join(root, path)):
@@ -187,6 +185,8 @@ def _round(root: str, loop: str, number: int, critics: int) -> int:
         raise Failed(f"The triage run did not report TRIAGE_DONE. Its last output:\n{triage.tail(40)}")
     if triage.workflow_changes:
         raise Failed(f"Workflow files changed while the triage ran: {', '.join(triage.workflow_changes)}.")
+    if _work(root)[0] != before[0]:
+        raise Failed("The triage changed the code. It changes the spec or the tasks, and the critics' files, only.")
     written = os.path.join(root, folder, f"triage-{number}.md")
     if not os.path.isfile(written):
         raise Failed(f"The triage reported done but wrote no {folder}/triage-{number}.md.")

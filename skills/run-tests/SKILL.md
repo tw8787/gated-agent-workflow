@@ -1,7 +1,7 @@
 ---
 name: run-tests
 model: sonnet
-description: "Runs the project's tests and reports the result: how many ran, which failed, and whether the run is valid. Use when implement-tasks dispatches it to see red after a failing test is written, to see green after code is written, or to run the full suite before a commit; or when finish-feature or release-milestone checks a merge. Not for writing tests, writing code, or judging playtest feel."
+description: "Runs the project's tests and reports the result: how many ran, which failed, and whether the run is valid. Use when finish-feature or release-milestone checks a merge. Task runs call scripts/run_tests.py themselves. Not for writing tests, writing code, or judging playtest feel."
 user-invocable: false
 allowed-tools:
   - Read
@@ -16,7 +16,7 @@ allowed-tools:
 
 ## Trigger
 
-A task run dispatches this skill whenever it needs a test run. `finish-feature` and `release-milestone` dispatch it for the full suite around a merge. Nothing else does, and the user never invokes it directly.
+`finish-feature` and `release-milestone` dispatch this skill for the full suite around a merge. Nothing else does, and the user never invokes it directly.
 
 ## Objective
 
@@ -30,7 +30,6 @@ Read `.workflow/state.md` and run `git branch --show-current`. The state hook (`
 
 | Dispatched by | Branch | Runs allowed |
 |---|---|---|
-| implement-tasks (a task run, or a critic fix task) | the feature branch | full suite, the task's test files, or one test |
 | finish-feature (merge check) | the feature branch before the merge; the milestone branch after a merge that was not a fast-forward, or on a resume after a resolved conflict | full suite only |
 | release-milestone (merge check) | the milestone branch before the merge; `main` after a merge that was not a fast-forward, or on a resume after the merge | full suite only |
 

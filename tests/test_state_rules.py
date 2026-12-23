@@ -402,6 +402,22 @@ class SetStateScriptTest(unittest.TestCase):
         self.assertIn("all-tasks-done", result.stdout)
         self.assertEqual(self.node(), "User Review")
 
+    def test_a_gate_is_not_passed_before_its_critics_have_finished(self):
+        for node, destination, loop in (
+            ("Planning Session", "Tasks", "spec"),
+            ("User Review", "Verify Documentation", "implementation"),
+        ):
+            with self.subTest(node):
+                self.project.state(node, "Implement Tasks")
+                self.project.write(".workflow/spec.md", "spec")
+                self.project.write(".workflow/tasks.md", "### task-01-a-b: A\n- Status: Done\n")
+                result = self.set_state("--to", destination)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"the {loop} critic loop is not done", result.stdout)
+                self.project.write(f".workflow/critic/{loop}/done", "clean\n")
+                self.assertEqual(self.set_state("--to", destination).returncode, 0)
+                self.assertEqual(self.node(), destination)
+
     def test_an_unlisted_move_is_refused(self):
         self.project.state("Implementation Done")
         result = self.set_state("--to", "Implement Tasks")

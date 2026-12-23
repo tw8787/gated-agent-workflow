@@ -4,7 +4,7 @@ The one runner every unattended run goes through: a task run, a critic, a
 chain node, a release check step. For every run it:
 
   - starts a fresh `claude -p` process (fresh context), the prompt on stdin,
-    with a model, the allowed tools, and a turn cap;
+    with a model, only the tools it needs, and a turn cap;
   - marks it unattended (CLAUDE_UNATTENDED=1), so the hooks keep it away from
     the paths a run must never change;
   - checks afterwards that no workflow file changed, since git cannot see an
@@ -12,7 +12,7 @@ chain node, a release check step. For every run it:
   - writes the step it is on to the live status;
   - waits out a usage limit and runs the same work again;
   - relaunches a run that was cut off, at most twice in a row;
-  - logs its turns, time, and outcome.
+  - logs its turns, tokens, time, and outcome.
 
 A run that reaches the turn cap is stuck, not interrupted: it is not
 relaunched, and the caller sends its work to the user. This module is also the
@@ -127,13 +127,20 @@ def orphaned_runs(root: str) -> list[int]:
     return alive
 
 
-def _start(root: str, prompt: str, model: str, tools: str) -> tuple[dict, str, int]:
+def _tokens(result: dict) -> tuple[int, int]:
+    """The tokens a run read, cached ones included, and wrote."""
+    usage = result.get("usage") or {}
+    read = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    return sum(int(usage.get(name) or 0) for name in read), int(usage.get("output_tokens") or 0)
+
+
+def _start(root: str, prompt: str, model: str, tools: str, kind: str) -> tuple[dict, str, int]:
     """Runs one process. Returns its result event, its whole output, and its exit code."""
     command = [
         shutil.which("claude") or "claude", "-p", "--model", model, "--permission-mode", "acceptEdits",
-        "--allowedTools", tools, "--max-turns", str(MAX_TURNS), "--output-format", "stream-json", "--verbose",
+        "--tools", tools, "--strict-mcp-config", "--allowedTools", tools, "--max-turns", str(MAX_TURNS), "--output-format", "stream-json", "--verbose",
     ]  # fmt: skip
-    environment = dict(os.environ, CLAUDE_UNATTENDED="1", PYTHONUTF8="1")
+    environment = dict(os.environ, CLAUDE_UNATTENDED="1", CLAUDE_RUN_KIND=kind, PYTHONUTF8="1")
     result, lines = {}, []
     # Claude takes its project, settings, and hooks from the working directory.
     with subprocess.Popen(
@@ -178,7 +185,7 @@ def run_claude(root: str, prompt: str, model: str, label: str, kind: str, marker
             root, run_label=label, run_kind=kind, run_model=model, run_started=now(),
             run_attempt=attempts, step="Starting",
         )  # fmt: skip
-        result, raw, code = _start(root, text, model, tools)
+        result, raw, code = _start(root, text, model, tools, kind)
         seconds = time.monotonic() - started
         output = str(result.get("result") or raw)
         if re.search(rf"^(?:{marker})[ \t]*$", output, re.MULTILINE):
@@ -189,7 +196,7 @@ def run_claude(root: str, prompt: str, model: str, label: str, kind: str, marker
             outcome = "UsageLimit"
         else:
             outcome = "Interrupted"
-        log_run(root, label, kind, model, outcome, int(result.get("num_turns") or 0), seconds)
+        log_run(root, label, kind, model, outcome, int(result.get("num_turns") or 0), seconds, *_tokens(result))
 
         if outcome == "UsageLimit" and usage_waits < MAX_USAGE_LIMIT_WAITS:
             usage_waits += 1

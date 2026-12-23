@@ -137,7 +137,7 @@
     {
       "from": "Planning Session", "to": "Tasks", "by": ["skill"],
       "sub_line": "Spec written, spec critic loop done, user approved the spec, decisions committed in docs/decisions.md",
-      "checks": ["spec-exists", "decisions-committed"]
+      "checks": ["spec-exists", "spec-loop-done", "decisions-committed"]
     },
     {
       "from": "Tasks", "to": "Implement Tasks", "by": ["chain"],
@@ -162,7 +162,7 @@
     {
       "from": "User Review", "to": "Verify Documentation", "by": ["skill"],
       "sub_line": "accepted unchanged",
-      "checks": ["tasks-exist", "all-tasks-done"]
+      "checks": ["tasks-exist", "all-tasks-done", "implementation-loop-done"]
     },
     {
       "from": "Verify Documentation", "to": "Close Feature", "by": ["chain"],

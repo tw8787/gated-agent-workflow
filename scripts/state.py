@@ -140,6 +140,9 @@ def check(root: str, name: str, feature: str, milestone: str) -> str:
         if exists(".workflow/critic/documentation/verified"):
             return ""
         return "the Documentation is not verified (no .workflow/critic/documentation/verified)"
+    if name in ("spec-loop-done", "implementation-loop-done"):
+        loop = name.removesuffix("-loop-done")
+        return "" if exists(f".workflow/critic/{loop}/done") else f"the {loop} critic loop is not done"
     if name == "documentation-loop-done":
         return "" if exists(".workflow/critic/documentation/done") else "the Documentation critic loop is not done"
     if name == "no-open-calls-documentation":
