@@ -6,8 +6,13 @@
 Links .claude/skills, .claude/hooks, .claude/workflow and scripts. On Windows
 they are directory junctions, which need no administrator rights; elsewhere
 symbolic links. A folder that is not already a link is never touched: move its
-content out of the way first. A folder git still tracks is refused too, since
-the next checkout would write through the link into this repository.
+content out of the way first.
+
+Move every branch over before linking: a project is refused while any local
+branch still tracks one of these folders, because checking that branch out
+would write its old files through the links into this repository. The same goes
+for an old tag or commit, which this cannot check: look at those in a separate
+clone, or --remove the links first.
 """
 
 import argparse
@@ -65,10 +70,22 @@ def git(project: str, *arguments: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", project, *arguments], capture_output=True, text=True, check=False)
 
 
+def tracking_branches(project: str) -> list[str]:
+    """The local branches that hold files in a linked folder."""
+    branches = git(project, "for-each-ref", "--format=%(refname:short)", "refs/heads").stdout.split()
+    return [name for name in branches if git(project, "ls-tree", "-r", "--name-only", name, "--", *LINKS).stdout.strip()]
+
+
 def check(project: str) -> None:
     """Raises Refused unless every link can be made safely, before any is."""
     if git(project, "rev-parse", "--is-inside-work-tree").returncode:
         raise Refused(f"{project} is not a git repository.")
+    branches = tracking_branches(project)
+    if branches:
+        raise Refused(
+            f"these branches still track the workflow's folders: {', '.join(branches)}. Checking one out would write "
+            "its old files into this repository. Remove the folders from git on every branch first."
+        )
     for folder in LINKS:
         path = os.path.join(project, folder)
         if git(project, "ls-files", "--", folder).stdout.strip():

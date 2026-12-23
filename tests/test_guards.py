@@ -131,6 +131,21 @@ class LinkTest(LinkedProject):
         self.assertEqual(result.returncode, 1)
         self.assertIn("still tracks", result.stdout)
 
+    def test_a_branch_that_still_tracks_a_folder_is_refused(self):
+        # Checking such a branch out writes its files through the links.
+        self.link("--remove")
+        commit = ("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x")
+        harness.git(self.project, *commit)
+        harness.git(self.project, "checkout", "-q", "-b", "old")
+        harness.write(self.project, "scripts/mine.py", "old\n")
+        harness.git(self.project, "add", "-f", "scripts/mine.py")
+        harness.git(self.project, *commit)
+        harness.git(self.project, "checkout", "-q", "-")
+        result = self.link()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("still track", result.stdout)
+        self.assertIn("old", result.stdout)
+
     def test_a_folder_git_does_not_ignore_is_refused(self):
         self.link("--remove")
         harness.write(self.project, ".gitignore", "")
