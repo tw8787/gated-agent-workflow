@@ -83,7 +83,7 @@ You need Python 3.10 or later, git, and Claude Code. There is nothing to install
    }
    ```
 
-3. Copy [`templates/settings.json`](templates/settings.json) to `.claude/settings.json`, and add `@.claude/workflow/WORKFLOW.md` to your `CLAUDE.md`.
+3. Copy [`templates/settings.json`](templates/settings.json) to `.claude/settings.json`. Its hooks load the map into each session and enforce the rules.
 4. Run `python link.py <your project>`. The project now uses this checkout directly, so an edit here is live on all of its branches.
 
 The skills run only as a set. They rely on the hooks, the state rules, and the scripts, so copying one skill out will not work.

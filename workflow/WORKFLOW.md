@@ -1,6 +1,6 @@
 # The workflow
 
-A project's `CLAUDE.md` imports this file. It is the map; each skill holds its own rules, and `scripts/README.md` describes the unattended machinery and how to find out why it stopped.
+A hook puts this file into every session. It is the map; each skill holds its own rules, and `scripts/README.md` describes the unattended machinery and how to find out why it stopped.
 
 ```mermaid
 flowchart TD

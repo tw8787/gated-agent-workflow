@@ -92,6 +92,14 @@ class HookTest(LinkedProject):
     def test_an_interactive_session_may_edit_the_workflow(self):
         self.assertTrue(self.allowed("Edit", unattended=False, file_path=os.path.join(self.kit, "scripts", "state.py")))
 
+    def test_the_map_is_loaded_and_fits(self):
+        command = [sys.executable, os.path.join(self.project, ".claude", "hooks", "load-workflow.py")]
+        text = subprocess.run(command, capture_output=True, encoding="utf-8", check=True).stdout
+        self.assertIn("## Skill index", text)
+        self.assertIn("## Branching", text)
+        self.assertNotIn("mermaid", text)
+        self.assertLess(len(text), 10_000)
+
     def test_the_project_settings_are_protected(self):
         self.assertFalse(self.allowed("Edit", file_path=os.path.join(self.project, "workflow.json")))
 
