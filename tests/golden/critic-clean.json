@@ -1,0 +1,20 @@
+{
+  "cards": {},
+  "check": "",
+  "claude_runs": 3,
+  "commits": [],
+  "exit": 0,
+  "handoff": [],
+  "lock_left": false,
+  "node": "Planning Session",
+  "outcomes": [
+    "Reported",
+    "Reported",
+    "Reported"
+  ],
+  "result": [
+    "CRITIC_RESULT: clean open_calls=0"
+  ],
+  "uncommitted": [],
+  "unused_answers": 0
+}

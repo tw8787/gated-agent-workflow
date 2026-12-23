@@ -1,0 +1,31 @@
+{
+  "cards": {
+    "card-01-thing": "Done"
+  },
+  "check": "",
+  "claude_runs": 5,
+  "commits": [
+    [
+      "feat(thing): Add thing 1",
+      [
+        "A\tsrc/new_1.gd"
+      ]
+    ]
+  ],
+  "exit": 2,
+  "handoff": [],
+  "lock_left": false,
+  "node": "User Review",
+  "outcomes": [
+    "Reported",
+    "Reported",
+    "Reported",
+    "Reported",
+    "Reported"
+  ],
+  "result": [
+    "CHAIN_RESULT: gate review"
+  ],
+  "uncommitted": [],
+  "unused_answers": 0
+}

@@ -1,8 +1,7 @@
 """Tests for the state rules: .claude/workflow/state-rules.json, enforced by
-.claude/hooks/enforce-state.py and scripts/set-state.ps1.
+hooks/enforce-state.py and scripts/set_state.py.
 
-Run from the repository root:
-    python -m unittest discover -s .claude/hooks -p "test_*.py"
+    python tests/test_state_rules.py
 
 The expected tables below are written out by hand, apart from the rules file,
 on purpose: a change to where a skill may run changes this file too, so it is
@@ -14,14 +13,15 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
-HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.dirname(os.path.dirname(HOOKS_DIR))
-RULES_FILE = os.path.join(REPO_ROOT, ".claude", "workflow", "state-rules.json")
-HOOK_FILE = os.path.join(HOOKS_DIR, "enforce-state.py")
-SET_STATE = os.path.join(REPO_ROOT, "scripts", "set-state.ps1")
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RULES_FILE = os.path.join(REPO_ROOT, "workflow", "state-rules.json")
+HOOK_FILE = os.path.join(REPO_ROOT, "hooks", "enforce-state.py")
+SET_STATE = os.path.join(REPO_ROOT, "scripts", "set_state.py")
+VERSION = {"file": "version.txt", "pattern": "^version=(.+)$"}
 
 NODES = [
     "Milestone",
@@ -129,7 +129,7 @@ class Project:
         if unattended:
             env["CLAUDE_UNATTENDED"] = "1"
         return subprocess.run(
-            ["python", HOOK_FILE],
+            [sys.executable, HOOK_FILE],
             input=json.dumps(payload),
             capture_output=True,
             text=True,
@@ -149,8 +149,8 @@ class RulesFileTest(unittest.TestCase):
     def test_every_skill_folder_has_an_entry(self):
         folders = sorted(
             name
-            for name in os.listdir(os.path.join(REPO_ROOT, ".claude", "skills"))
-            if os.path.isdir(os.path.join(REPO_ROOT, ".claude", "skills", name))
+            for name in os.listdir(os.path.join(REPO_ROOT, "skills"))
+            if os.path.isdir(os.path.join(REPO_ROOT, "skills", name))
         )
         self.assertEqual(sorted(self.rules["skills"]), folders)
         self.assertEqual(sorted(EXPECTED_INVOKE), folders)
@@ -369,12 +369,11 @@ class HookEventTest(unittest.TestCase):
         self.assertEqual(self.tool("Bash", {"command": "head -5 .state.md"}).returncode, 0)
 
     def test_set_state_script_is_denied_to_unattended_runs_only(self):
-        command = "powershell -ExecutionPolicy Bypass -File scripts/set-state.ps1 -To Milestone"
+        command = "python scripts/set_state.py --to Milestone"
         self.assertEqual(self.tool("Bash", {"command": command}, unattended=True).returncode, 2)
         self.assertEqual(self.tool("Bash", {"command": command}).returncode, 0)
 
 
-@unittest.skipUnless(shutil.which("powershell"), "needs Windows PowerShell")
 class SetStateScriptTest(unittest.TestCase):
     def setUp(self):
         self.project = Project()
@@ -385,8 +384,7 @@ class SetStateScriptTest(unittest.TestCase):
 
     def set_state(self, *args):
         result = subprocess.run(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", SET_STATE,
-             "-RepoRoot", self.project.root, *args],
+            [sys.executable, SET_STATE, "--root", self.project.root, *args],
             capture_output=True,
             text=True,
             check=False,
@@ -400,7 +398,7 @@ class SetStateScriptTest(unittest.TestCase):
     def test_a_listed_skill_move_with_its_checks_moves_the_state(self):
         self.project.state("User Review", "Implement Cards")
         self.project.write("current/kanban.md", "### card-01-a-b: A\n- Status: To do\n")
-        result = self.set_state("-To", "Implement Cards")
+        result = self.set_state("--to", "Implement Cards")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.node(), "Implement Cards")
         self.assertEqual(HOOK.read_state(self.project.root)["last_completed"], "User Review")
@@ -408,14 +406,14 @@ class SetStateScriptTest(unittest.TestCase):
     def test_a_move_whose_check_fails_writes_nothing(self):
         self.project.state("User Review", "Implement Cards")
         self.project.write("current/kanban.md", "### card-01-a-b: A\n- Status: To do\n")
-        result = self.set_state("-To", "Verify Documentation")
+        result = self.set_state("--to", "Verify Documentation")
         self.assertEqual(result.returncode, 1)
         self.assertIn("all-cards-done", result.stdout)
         self.assertEqual(self.node(), "User Review")
 
     def test_an_unlisted_move_is_refused(self):
         self.project.state("Implementation Done")
-        result = self.set_state("-To", "Implement Cards")
+        result = self.set_state("--to", "Implement Cards")
         self.assertEqual(result.returncode, 1)
         self.assertIn("no move from 'Implementation Done' to 'Implement Cards'", result.stdout)
         self.assertEqual(self.node(), "Implementation Done")
@@ -424,7 +422,7 @@ class SetStateScriptTest(unittest.TestCase):
         self.project.state("Kanban")
         self.project.write("current/prd.md", "prd")
         self.project.write("current/kanban.md", "### card-01-a-b: A\n- Status: To do\n")
-        result = self.set_state("-To", "Implement Cards")
+        result = self.set_state("--to", "Implement Cards")
         self.assertEqual(result.returncode, 1)
         self.assertIn("made by chain", result.stdout)
         self.assertEqual(self.node(), "Kanban")
@@ -433,14 +431,10 @@ class SetStateScriptTest(unittest.TestCase):
         self.project.state("Kanban", "Planning Session")
         self.project.write("current/prd.md", "prd")
         self.project.write("current/kanban.md", "### card-01-a-b: A\n- Status: To do\n")
-        module = os.path.join(REPO_ROOT, "scripts", "LoopSupport.psm1")
-        script = (
-            f"Import-Module '{module}' -Force; "
-            f"Set-WorkflowState -RepoRoot '{self.project.root}' -Destination 'Implement Cards' "
-            "-By chain | Out-Null"
-        )
+        code = "import sys, state; state.move(sys.argv[1], 'Implement Cards', by='chain')"
         result = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", script],
+            [sys.executable, "-c", code, self.project.root],
+            cwd=os.path.join(REPO_ROOT, "scripts"),
             capture_output=True,
             text=True,
             check=False,
@@ -450,15 +444,11 @@ class SetStateScriptTest(unittest.TestCase):
         with open(os.path.join(self.project.root, ".state.md"), encoding="utf-8") as handle:
             self.assertIn("  - card-01-a-b: To do", handle.read())
 
-    def test_the_script_finds_its_repository_without_repo_root(self):
-        scripts = os.path.join(self.project.root, "scripts")
-        os.makedirs(scripts)
-        for name in ("set-state.ps1", "LoopSupport.psm1"):
-            shutil.copy(os.path.join(REPO_ROOT, "scripts", name), scripts)
+    def test_the_script_uses_the_folder_it_runs_in(self):
         self.project.state("Implementation Done")
         result = subprocess.run(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-             os.path.join(scripts, "set-state.ps1"), "-To", "Implement Cards"],
+            [sys.executable, SET_STATE, "--to", "Implement Cards"],
+            cwd=self.project.root,
             capture_output=True,
             text=True,
             check=False,
@@ -475,10 +465,14 @@ class SetStateScriptTest(unittest.TestCase):
         )
 
     def released_repo(self, version, tag):
-        """A repo whose main holds the milestone branch and project.godot at the version."""
+        """A repo whose main holds the milestone branch and the version file at the version."""
         self.git("checkout", "-q", "-b", "main")
-        self.project.write("project.godot", 'config/version="%s"\n' % version)
-        self.git("add", "project.godot")
+        self.project.write("version.txt", "version=%s\n" % version)
+        self.project.write(
+            "workflow.json",
+            json.dumps({"name": "T", "adapter": "command", "version": VERSION, "command": {"test": ["true"]}}),
+        )
+        self.git("add", "version.txt", "workflow.json")
         self.git("commit", "-q", "-m", "release")
         self.git("branch", "milestone-01-y")
         if tag:
@@ -487,7 +481,7 @@ class SetStateScriptTest(unittest.TestCase):
 
     def test_the_release_move_checks_the_released_milestone_then_resets(self):
         self.released_repo("0.1.0", tag=True)
-        result = self.set_state("-To", "Milestone")
+        result = self.set_state("--to", "Milestone")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.node(), "Milestone")
         with open(os.path.join(self.project.root, ".state.md"), encoding="utf-8") as handle:
@@ -497,21 +491,21 @@ class SetStateScriptTest(unittest.TestCase):
 
     def test_the_release_move_is_refused_without_its_tag(self):
         self.released_repo("0.1.0", tag=False)
-        result = self.set_state("-To", "Milestone")
+        result = self.set_state("--to", "Milestone")
         self.assertEqual(result.returncode, 1)
         self.assertIn("the tag v0.1.0 does not exist", result.stdout)
         self.assertEqual(self.node(), "Implementation Done")
 
     def test_a_manual_move_keeps_last_completed(self):
         self.project.state("Implementation Done", "Delete PRD + Kanban")
-        result = self.set_state("-To", "Scope", "-Manual")
+        result = self.set_state("--to", "Scope", "--manual")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.node(), "Scope")
         self.assertEqual(HOOK.read_state(self.project.root)["last_completed"], "Delete PRD + Kanban")
 
     def test_a_manual_move_to_an_unlisted_node_is_refused(self):
         self.project.state("Implementation Done")
-        result = self.set_state("-To", "Nowhere", "-Manual")
+        result = self.set_state("--to", "Nowhere", "--manual")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(self.node(), "Implementation Done")
 

@@ -1,5 +1,5 @@
 {
-  "about": "The workflow's state rules, as data. The only list of where each project skill may run, where each loop may run, and which state moves are allowed. Read by .claude/hooks/enforce-state.py (skills), scripts/LoopSupport.psm1 (moves and loops), and tested by .claude/hooks/test_enforce_state.py. A skill folder in .claude/skills/ with no entry here is refused everywhere. A condition the code does not know is refused.",
+  "about": "The workflow's state rules, as data. The only list of where each project skill may run, where each loop may run, and which state moves are allowed. Read by .claude/hooks/enforce-state.py (skills), scripts/state.py (moves and loops), and tested by tests/test_state_rules.py. A skill folder in .claude/skills/ with no entry here is refused everywhere. A condition the code does not know is refused.",
   "nodes": [
     "Milestone",
     "Scope",
@@ -112,7 +112,7 @@
       "unattended": [{ "nodes": ["Verify Documentation", "Implementation Done"], "why": "verify-documentation and release check fix steps; card runs never commit" }]
     },
     "update-state": {
-      "invoke": [{ "nodes": ["*"], "why": "scripts/set-state.ps1 refuses any move not listed under moves" }],
+      "invoke": [{ "nodes": ["*"], "why": "scripts/set_state.py refuses any move not listed under moves" }],
       "unattended": []
     }
   },

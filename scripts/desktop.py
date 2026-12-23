@@ -1,0 +1,109 @@
+"""What differs between Windows, macOS and Linux: staying awake, notifying, processes, windows.
+
+Every function here is a courtesy except process_name: when the system cannot
+do it, the work carries on. WORKFLOW_QUIET=1 turns notifications and the watch
+window off (the tests, a server).
+"""
+
+import ctypes
+import os
+import shutil
+import subprocess
+import sys
+from xml.sax.saxutils import escape
+
+QUIET = os.environ.get("WORKFLOW_QUIET") == "1"
+WINDOWS = os.name == "nt"
+
+_TOAST = """
+$null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$null = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$xml.LoadXml($env:WORKFLOW_TOAST)
+$app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'
+$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show($toast)
+"""
+
+
+def keep_awake() -> None:
+    """Keeps the computer awake until this process ends, however it ends."""
+    if QUIET:
+        return
+    if WINDOWS:
+        es_continuous, es_system_required = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(es_continuous | es_system_required)
+    elif sys.platform == "darwin" and shutil.which("caffeinate"):
+        subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+    elif shutil.which("systemd-inhibit") and shutil.which("tail"):
+        subprocess.Popen(
+            ["systemd-inhibit", "--what=idle:sleep", "--why=unattended work", "tail", f"--pid={os.getpid()}", "-f", "/dev/null"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+def notify(title: str, message: str) -> None:
+    """Shows a desktop notification. Never fails the caller."""
+    if QUIET:
+        return
+    try:
+        if WINDOWS:
+            toast = (
+                '<toast><visual><binding template="ToastGeneric">'
+                f"<text>{escape(title)}</text><text>{escape(message)}</text></binding></visual></toast>"
+            )
+            command = ["powershell.exe", "-NoProfile", "-Command", _TOAST]
+            environment = dict(os.environ, WORKFLOW_TOAST=toast)
+        elif sys.platform == "darwin":
+            script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
+            command, environment = ["osascript", "-e", script, title, message], None
+        else:
+            command, environment = ["notify-send", "--", title, message], None
+        subprocess.run(command, env=environment, capture_output=True, timeout=20, check=True)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Notification not shown ({type(error).__name__}): {title} - {message}")
+
+
+def process_name(pid: int) -> str:
+    """The program a process runs, in lower case, or "" when no such process runs."""
+    if pid <= 0:
+        return ""
+    if not WINDOWS:
+        result = subprocess.run(["ps", "-p", str(pid), "-o", "comm="], capture_output=True, text=True, check=False)
+        return os.path.basename(result.stdout.strip()).lower()
+    query_limited, still_active = 0x1000, 259
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel.OpenProcess(query_limited, False, pid)
+    if not handle:
+        access_denied = 5  # it runs, as another user: never one of ours
+        return "(protected)" if ctypes.get_last_error() == access_denied else ""
+    handle = ctypes.c_void_p(handle)
+    try:
+        code = ctypes.c_ulong()
+        if kernel.GetExitCodeProcess(handle, ctypes.byref(code)) and code.value != still_active:
+            return ""
+        size = ctypes.c_ulong(1024)
+        buffer = ctypes.create_unicode_buffer(size.value)
+        kernel.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size))
+        return os.path.basename(buffer.value).lower() or "(unknown)"
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def open_watcher(root: str) -> None:
+    """Opens watch_loop.py in its own window, tied to this process."""
+    if QUIET:
+        return
+    watcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_loop.py")
+    if not WINDOWS:
+        print(f"Watch it live: {sys.executable} {watcher} --root {root}")
+        return
+    try:
+        subprocess.Popen(
+            [sys.executable, watcher, "--root", root, "--owner", str(os.getpid())],
+            creationflags=subprocess.CREATE_NEW_CONSOLE,
+        )
+    except OSError as error:
+        print(f"The watch window did not open: {error}")

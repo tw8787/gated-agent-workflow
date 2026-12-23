@@ -1,0 +1,38 @@
+{
+  "cards": {
+    "card-01-thing": "Done"
+  },
+  "check": "",
+  "claude_runs": 1,
+  "commits": [
+    [
+      "test(thing): Pin the thing",
+      [
+        "M\ttests/test_a.gd"
+      ]
+    ],
+    [
+      "feat(thing): Add the thing",
+      [
+        "A\tsrc/new_1.gd",
+        "A\tsrc/new_1.gd.uid"
+      ]
+    ],
+    [
+      "docs(thing): Document the thing",
+      [
+        "A\tdocs/documentation/thing.md"
+      ]
+    ]
+  ],
+  "exit": 0,
+  "handoff": [],
+  "lock_left": false,
+  "node": "Implement Cards",
+  "outcomes": [
+    "Reported"
+  ],
+  "result": [],
+  "uncommitted": [],
+  "unused_answers": 0
+}

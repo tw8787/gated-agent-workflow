@@ -1,0 +1,20 @@
+{
+  "cards": {},
+  "check": "",
+  "claude_runs": 3,
+  "commits": [],
+  "exit": 2,
+  "handoff": [],
+  "lock_left": false,
+  "node": "Planning Session",
+  "outcomes": [
+    "Reported",
+    "Reported",
+    "Reported"
+  ],
+  "result": [
+    "CHAIN_RESULT: gate prd"
+  ],
+  "uncommitted": [],
+  "unused_answers": 0
+}

@@ -1,0 +1,23 @@
+{
+  "cards": {
+    "card-01-thing": "Blocked (failure-blocked) - failed the loop's check - see current/handoff-note.md"
+  },
+  "check": "the run changed tests the card does not list: tests/test_a.gd: test_old (not on the card)",
+  "claude_runs": 1,
+  "commits": [],
+  "exit": 1,
+  "handoff": [
+    "Needed from the user",
+    "Stopped by the loop: failed the loop's check"
+  ],
+  "lock_left": false,
+  "node": "Implement Cards",
+  "outcomes": [
+    "Reported"
+  ],
+  "result": [],
+  "uncommitted": [
+    " M tests/test_a.gd"
+  ],
+  "unused_answers": 0
+}

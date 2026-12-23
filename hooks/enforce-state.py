@@ -12,10 +12,10 @@ rules do not allow. No skill's own text can widen it.
   reading its files (the scripts tell it to), not through the Skill tool. A run
   may read a skill's folder only where the skill's "unattended" rules allow it.
 - PreToolUse, Edit/Write/MultiEdit/NotebookEdit and Bash/PowerShell: .state.md
-  is written only by scripts/set-state.ps1 (the update-state skill runs it) and
+  is written only by scripts/set_state.py (the update-state skill runs it) and
   by the chain. A direct edit, or a shell command that names .state.md and
   would write, is refused in every session. An unattended run may not run
-  scripts/set-state.ps1 at all.
+  scripts/set_state.py at all.
 
 A skill that is not a folder in .claude/skills/ (a plugin or global skill) is
 not the workflow's and passes. A project skill with no entry in the rules, a
@@ -41,7 +41,7 @@ from shell_patterns import (  # noqa: E402 - the hook folder is not a package
 RULES_PATH = ".claude/workflow/state-rules.json"
 STATE_PATH = ".state.md"
 STATE_FILE_RE = re.compile(r"(^|[\s\"'=/\\])\.state\.md\b", re.IGNORECASE)
-SET_STATE_RE = re.compile(r"set-state\.ps1", re.IGNORECASE)
+SET_STATE_RE = re.compile(r"set_state\.py", re.IGNORECASE)
 SKILL_DIR_RE = re.compile(r"^\.claude/skills/([^/]+)/", re.IGNORECASE)
 OPEN_CALL_RE = re.compile(r"^- ", re.MULTILINE)
 BLOCKED_CARD_RE = re.compile(r"^- Status: Blocked", re.MULTILINE)
@@ -190,7 +190,7 @@ def state_write_reason(tool: str, tool_input: dict, unattended: bool) -> str | N
         path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
         if isinstance(path, str) and relative_to_project(path).lower() == STATE_PATH:
             return (
-                ".state.md is written only by scripts/set-state.ps1 (run by the update-state "
+                ".state.md is written only by scripts/set_state.py (run by the update-state "
                 "skill) and by the chain. Invoke update-state with the destination node."
             )
         return None
@@ -203,7 +203,7 @@ def state_write_reason(tool: str, tool_input: dict, unattended: bool) -> str | N
         if STATE_FILE_RE.search(command) and WRITE_RE.search(command):
             return (
                 "the command names .state.md and would write a file. .state.md is written "
-                "only by scripts/set-state.ps1. Read it in a command that writes nothing."
+                "only by scripts/set_state.py. Read it in a command that writes nothing."
             )
     return None
 

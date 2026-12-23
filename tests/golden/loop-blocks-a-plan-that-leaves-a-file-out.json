@@ -1,0 +1,24 @@
+{
+  "cards": {
+    "card-01-thing": "Blocked (failure-blocked) - failed the loop's check - see current/handoff-note.md"
+  },
+  "check": "the commit plan is wrong: The commit plan leaves out changed files: src/extra.gd.",
+  "claude_runs": 1,
+  "commits": [],
+  "exit": 1,
+  "handoff": [
+    "Needed from the user",
+    "Stopped by the loop: failed the loop's check"
+  ],
+  "lock_left": false,
+  "node": "Implement Cards",
+  "outcomes": [
+    "Reported"
+  ],
+  "result": [],
+  "uncommitted": [
+    "?? src/extra.gd",
+    "?? src/new_1.gd"
+  ],
+  "unused_answers": 0
+}

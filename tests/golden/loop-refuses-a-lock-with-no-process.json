@@ -1,0 +1,16 @@
+{
+  "cards": {
+    "card-01-thing": "To do"
+  },
+  "check": "",
+  "claude_runs": 0,
+  "commits": [],
+  "exit": 1,
+  "handoff": [],
+  "lock_left": true,
+  "node": "Implement Cards",
+  "outcomes": [],
+  "result": [],
+  "uncommitted": [],
+  "unused_answers": 0
+}

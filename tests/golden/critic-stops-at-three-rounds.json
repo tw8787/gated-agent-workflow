@@ -1,0 +1,16 @@
+{
+  "cards": {},
+  "check": "",
+  "claude_runs": 0,
+  "commits": [],
+  "exit": 3,
+  "handoff": [],
+  "lock_left": false,
+  "node": "Planning Session",
+  "outcomes": [],
+  "result": [
+    "CRITIC_RESULT: max-rounds open_calls=0"
+  ],
+  "uncommitted": [],
+  "unused_answers": 0
+}
