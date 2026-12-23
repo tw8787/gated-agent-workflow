@@ -1,7 +1,7 @@
 ---
 name: post-prd-critic
 model: opus
-description: "Runs the Post-PRD Critic on current/prd.md in a fresh context: checks the PRD against the scope, the locked decisions, the existing Documentation, and the code, for contradictions with locked decisions (including regressions to built behavior), scope expansion, testability, and length, judging each section by whether it slices into a good kanban that card runs can build into good code, and reports only failures, with evidence. Used by the PRD critic loop (scripts/run-critic-loop.ps1 -Loop prd), which runs 2-3 critic runs in parallel and one triage run per round, each in a fresh context; the user may also invoke /post-prd-critic in a fresh session. Not for writing or fixing a PRD, running a Planning Session, reviewing code after implementation, or creating a kanban."
+description: "Runs the Post-PRD Critic on current/prd.md in a fresh context: checks the PRD against the scope, the locked decisions, the existing Documentation, and the code, for contradictions with locked decisions (including regressions to built behavior), scope expansion, testability, and length, judging each section by whether it slices into a good kanban that card runs can build into good code, and reports only failures, with evidence. Used by the PRD critic loop (scripts/run_critic_loop.py --loop prd), which runs 2-3 critic runs in parallel and one triage run per round, each in a fresh context; the user may also invoke /post-prd-critic in a fresh session. Not for writing or fixing a PRD, running a Planning Session, reviewing code after implementation, or creating a kanban."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -18,7 +18,7 @@ allowed-tools:
 
 ## Trigger
 
-The PRD critic loop (`scripts/run-critic-loop.ps1 -Loop prd`), started by the chain after `write-prd` has written or updated the PRD, runs this skill unattended: 2 or 3 critic runs in parallel, then one triage run, each a fresh process (see Critic run and Triage run, below). The user may also invoke `/post-prd-critic` in a fresh session; that run reports in the Output format instead of writing a findings file. The session that produced the PRD never runs it.
+The PRD critic loop (`scripts/run_critic_loop.py --loop prd`), started by the chain after `write-prd` has written or updated the PRD, runs this skill unattended: 2 or 3 critic runs in parallel, then one triage run, each a fresh process (see Critic run and Triage run, below). The user may also invoke `/post-prd-critic` in a fresh session; that run reports in the Output format instead of writing a findings file. The session that produced the PRD never runs it.
 
 ## Objective
 
@@ -114,7 +114,7 @@ Do not fail the question for refinements the Planning Session recorded as decisi
 
 ### 6. Question 3 — Testability
 
-Every acceptance criterion becomes one behavior, one GUT test, written by a card run before the code. Fail the question for each of these, with evidence:
+Every acceptance criterion becomes one behavior, one automated test, written by a card run before the code. Fail the question for each of these, with evidence:
 
 - A Design details subsection has no acceptance criteria.
 - A criterion is not observable in code: it names no state, value, signal, count, or node a test can read. Feel belongs in the Playtest checklist, not in acceptance.
@@ -125,7 +125,7 @@ Every acceptance criterion becomes one behavior, one GUT test, written by a card
 - A number in Design details has no unit, or does not appear in Constants with its value — or appears in two places with two values, so no one can tell which governs.
 - An edge case or error state is missing where the behavior has one: missing input, dead target, empty state, full state, a value at its limit.
 - A behavior depends on an Input Map action and does not name it in snake_case.
-- A Playtest checklist item can be proven by a GUT test (a number, a state, a count) — it belongs in acceptance instead.
+- A Playtest checklist item can be proven by an automated test (a number, a state, a count) — it belongs in acceptance instead.
 - A criterion depends on a system, signal, or node that does not exist in the code and that no Design details subsection or Build order step builds.
 - Build order lists a subsection before one it depends on.
 - A Design details subsection is too large to slice into 1 to 3 cards.
@@ -144,7 +144,7 @@ Count the words of prose in `current/prd.md`, excluding tables and code blocks: 
 - Over 5 pages but under 10: pass, and add a note naming the sections that carry the bulk.
 ### 8. Notes — outside the four questions
 
-Run the rest of the PRD review checklist once, quickly, and list what fails as notes. Notes do not affect the verdict. Check: the header is Title, Date, and Purpose only; the sections are the eight sections in order, with no added process sections; headings are sentence case; MUST / MUST NOT / MAY are used and SHOULD is avoided; one term per concept; no GDScript; no restated coding conventions; Assumptions state what would decide each and what changes if wrong; no open questions in the PRD.
+Run the rest of the PRD review checklist once, quickly, and list what fails as notes. Notes do not affect the verdict. Check: the header is Title, Date, and Purpose only; the sections are the eight sections in order, with no added process sections; headings are sentence case; MUST / MUST NOT / MAY are used and SHOULD is avoided; one term per concept; no code; no restated coding conventions; Assumptions state what would decide each and what changes if wrong; no open questions in the PRD.
 
 ### 9. Filter, then report
 
@@ -162,7 +162,7 @@ The verdict is `passed` only if no question has a failure. Report in the shape i
 
 ## Critic run (one critic in a critic loop)
 
-`scripts/run-critic-loop.ps1` starts 2 or 3 of these in parallel, each in a fresh context, and names in the prompt the loop, the round, this critic's number, what to check this round, the rejected log, and the findings file to write. A critic run follows the Process above, from the guard on, with these differences:
+`scripts/run_critic_loop.py` starts 2 or 3 of these in parallel, each in a fresh context, and names in the prompt the loop, the round, this critic's number, what to check this round, the rejected log, and the findings file to write. A critic run follows the Process above, from the guard on, with these differences:
 
 - **A checklist, not a hunt.** Give every checklist item a verdict, in order: `pass`, or a finding. What was checked must be countable. "No findings" is a valid result; a critic is not expected to find something.
 - **This round's scope.** Round 1 checks all of the work. A later round checks only what changed since the round before (the prompt names how to see it) plus every item that failed in the previous triage.
@@ -192,7 +192,7 @@ New evidence (only if the rejected log lists it): <what is new>
 
 ## Triage run (one per round)
 
-After the critics, `scripts/run-critic-loop.ps1` starts one triage run in a fresh context, as the writer of the work: the PRD's writer, with the Planning Session's picks as the record. The prompt names the findings files, the rejected log, and the open-calls file.
+After the critics, `scripts/run_critic_loop.py` starts one triage run in a fresh context, as the writer of the work: the PRD's writer, with the Planning Session's picks as the record. The prompt names the findings files, the rejected log, and the open-calls file.
 
 1. Read every findings file of the round. Merge findings that describe the same problem into one, keeping the strongest evidence.
 2. Check each merged finding against the work directly. Give it one verdict, with the evidence for it:

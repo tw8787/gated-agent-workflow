@@ -13,7 +13,7 @@ allowed-tools:
   - Bash(git branch *)
   - Bash(git log *)
   - Bash(git rev-parse *)
-  - Bash(powershell -ExecutionPolicy Bypass -File scripts/run-chain.ps1*)
+  - Bash(python scripts/run_chain.py*)
   - Bash(mv current/critic/*)
   - Bash(mkdir -p current/critic/*)
   - Bash(cp current/prd.md current/critic/*)
@@ -141,11 +141,11 @@ The exit is set by the largest change in the batch. Invoke the `update-state` sk
 - **Only Minor items → Implement Cards.** Invoke the `update-state` skill with the argument `Implement Cards`. The loop re-implements the reopened cards.
 - **All items accepted, or only future ideas and answered questions → Verify Documentation.** Invoke the `update-state` skill with the argument `Verify Documentation`. Nothing changed, so there is nothing to re-implement.
 
-Then launch the chain with the Bash tool's background option (`run_in_background: true`), from the repo root: `powershell -ExecutionPolicy Bypass -File scripts/run-chain.ps1`. From the new state it runs on its own: the rechecks, the cards, the critic loops, and it stops at the next gate.
+Then launch the chain with the Bash tool's background option (`run_in_background: true`), from the repo root: `python scripts/run_chain.py`. From the new state it runs on its own: the rechecks, the cards, the critic loops, and it stops at the next gate.
 
 ### 7. Report the outcome
 
-Report what was done: each item, its type, the opinion on it, its category, and the exit. Give the defect count next to the previous playtests' counts from the log, so the user sees the trend in one line. Plain words: the user plays the game and does not read the code. The user reads this to confirm the triage was right. Tell the user the chain is running, that a status window opens by itself and closes when it ends, and that a Windows notification says when it next needs them. Tell them the session stays open until the chain exits: the chain runs in its background, and closing the session stops it (the work resumes from disk when the user invokes the skill for the Current node in `.state.md`).
+Report what was done: each item, its type, the opinion on it, its category, and the exit. Give the defect count next to the previous playtests' counts from the log, so the user sees the trend in one line. Plain words: the user plays the game and does not read the code. The user reads this to confirm the triage was right. Tell the user the chain is running, that a status window opens by itself and closes when it ends, and that a notification says when it next needs them. Tell them the session stays open until the chain exits: the chain runs in its background, and closing the session stops it (the work resumes from disk when the user invokes the skill for the Current node in `.state.md`).
 
 ## Rules
 
@@ -161,7 +161,7 @@ Report what was done: each item, its type, the opinion on it, its category, and 
 - A Major update's changed PRD sections get a critic round before the kanban follows them. Planning Session is never involved in a Major update.
 - Every item the user found by playing is typed and logged. Only a defect counts against the workflow; a gap or a change request is never reported as a failure. A defect is never typed as a gap or a change request to keep the count low.
 - The skill has opinions: it pushes back on an item on the merits, never adds one by default, and the user decides.
-- This skill is self-contained. It inlines the rules it needs and references only committed files plus `.state.md`, `current/prd.md`, `current/kanban.md`, `current/critic/`, and `scripts/run-chain.ps1`.
+- This skill is self-contained. It inlines the rules it needs and references only committed files plus `.state.md`, `current/prd.md`, `current/kanban.md`, `current/critic/`, and `scripts/run_chain.py`.
 - If a step fails, stop and report it, and wait for the user to direct the fix.
 
 ## Output

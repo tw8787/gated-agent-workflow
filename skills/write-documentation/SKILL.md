@@ -68,7 +68,7 @@ Write the file using the template below. The sections, in this order: Summary, B
 - Dependencies: what this system depends on (the systems it calls, reads, or requires), each entry a link to that system's Documentation file. If a dependency has no Documentation file yet, name it in plain text and note that its file does not exist yet. Record each dependency once, here, in the depending system's file. Do not record what depends on this system — that is derived in the System Map.
 - Limitations and placeholders: what the system does NOT do yet. Each entry is one bullet: the missing behavior or the placeholder value, and what would decide it or when it is expected.
 - Stubs and fakes: what is not real yet: a stub function, a fake data source, a hardcoded value standing in for a system that does not exist. Each entry names the stub and what it stands in for. If there are none, write `None.`
-- Tests: the test files that cover this system, one line each (for example `tests/test_character.gd`). Do not list individual test names: the test file is the source of truth for them, and a copied list goes stale. Do not include the test code.
+- Tests: the test files that cover this system, one line each (for example `tests/test_character.py`). Do not list individual test names: the test file is the source of truth for them, and a copied list goes stale. Do not include the test code.
 
 The header is `# [System name]`, then `Last modified: YYYY-MM-DD` (today's date). The file name is the system name, lowercase, hyphenated (for example `switching.md`).
 
@@ -160,13 +160,13 @@ Last modified: YYYY-MM-DD
 
 ## Constants
 
-- `[CONSTANT_NAME]` = [value] [unit], in `[path/to/file.gd]`. [PLACEHOLDER: what it is — what would decide the final value.]
-- `[CONSTANT_NAME]` = [value] [unit], in `[path/to/file.gd]`.
+- `[CONSTANT_NAME]` = [value] [unit], in `[path/to/file]`. [PLACEHOLDER: what it is — what would decide the final value.]
+- `[CONSTANT_NAME]` = [value] [unit], in `[path/to/file]`.
 
 ## Files
 
-- `[path/to/file.gd]` — [One sentence: what this file does for this system.]
-- `[path/to/file.gd]` — [One sentence.]
+- `[path/to/file]` — [One sentence: what this file does for this system.]
+- `[path/to/file]` — [One sentence.]
 
 ## Dependencies
 
@@ -185,5 +185,5 @@ Last modified: YYYY-MM-DD
 
 ## Tests
 
-- `tests/[path/to/test_file.gd]`
+- `tests/[path/to/test_file]`
 ```

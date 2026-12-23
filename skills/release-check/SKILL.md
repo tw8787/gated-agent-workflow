@@ -1,6 +1,6 @@
 ---
 name: release-check
-description: "Checks a finished milestone before its release, then dispatches release-milestone. Looks for duplication across scopes and documents that contradict each other, hunts for bugs in the riskiest systems and breaks the code on purpose to prove the tests notice, fixes what matters, and runs the scripted checks (lint, the suite at three frame rates, a clean clone, leftovers). Runs unattended in a background loop (scripts/run-release-check.ps1); the user approves no findings and only confirms the release. Use when the milestone's last scope is closed (Implementation Done) and the user invokes /release-check. Not for adding features, closing a scope, or tidying code."
+description: "Checks a finished milestone before its release, then dispatches release-milestone. Looks for duplication across scopes and documents that contradict each other, hunts for bugs in the riskiest systems and breaks the code on purpose to prove the tests notice, fixes what matters, and runs the scripted checks (lint, the suite at three frame rates, a clean clone, leftovers). Runs unattended in a background loop (scripts/run_release_check.py); the user approves no findings and only confirms the release. Use when the milestone's last scope is closed (Implementation Done) and the user invokes /release-check. Not for adding features, closing a scope, or tidying code."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -17,9 +17,9 @@ allowed-tools:
   - Bash(git ls-remote *)
   - Bash(git pull --ff-only *)
   - Bash(rm -r current/release-check)
-  - Bash(powershell -ExecutionPolicy Bypass -File scripts/run-release-check.ps1*)
-  - Bash(powershell -NoProfile -Command Get-Process *)
-  - Bash(powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1*)
+  - Bash(python scripts/run_release_check.py*)
+  - Bash(python scripts/check_lock.py*)
+  - Bash(python scripts/git_publish.py*)
 ---
 
 # release-check
@@ -53,7 +53,7 @@ Current node stays `Implementation Done` from start to finish; this skill never 
 
 | On disk | Step |
 |---|---|
-| The milestone branch (or `main`, once the release merged) has the commit `docs(milestone): Record the release check`, and nothing but the milestone file (and on `main` also `project.godot` and `README.md`) changed after it | Release: dispatch `release-milestone`, a first run or a resume |
+| The milestone branch (or `main`, once the release merged) has the commit `docs(milestone): Record the release check`, and nothing but the milestone file (and on `main` also the version file and `README.md`) changed after it | Release: dispatch `release-milestone`, a first run or a resume |
 | No `current/release-check/plan.md` | Setup |
 | `plan.md` exists, `checks.md` does not read `Status: Passed` for the current commit | The loop |
 | `checks.md` reads `Status: Passed` for the current commit, and every look is ticked fixed | The user's yes |
@@ -69,7 +69,7 @@ A scope merged after the record commit changes other files, so the check runs ag
 - `checks.md` — the scripted checks' result, written by the script.
 - `handoff-note.md` — why the loop stopped and what it needs.
 
-`scripts/run-release-check.ps1` is the loop; its header documents how it picks each step. It shares `current/loop.lock` with the agentic loop.
+`scripts/run_release_check.py` is the loop; its header documents how it picks each step. It shares `current/loop.lock` with the agentic loop.
 
 ## Setup
 
@@ -82,12 +82,12 @@ In the session.
 
 ## The loop
 
-1. **Lock.** If `current/loop.lock` names a running PowerShell process (`powershell -NoProfile -Command Get-Process -Id <pid>`), a loop is running: report it and stop. A stale lock is not a stop: the script clears it.
+1. **Lock.** If `current/loop.lock` is held by a running loop (`python scripts/check_lock.py` prints `running`), a loop is running: report it and stop. A stale lock is not a stop: the script clears it.
 2. **A handoff note exists:** explain in plain words what stopped and what the choices are, with a recommendation, then append the user's answer under `## Fix direction from the user`. Set a `blocked` finding it answers back to `open`.
 3. **Launch** with the Bash tool's background option (`run_in_background: true`), from the repo root, never in the foreground:
 
    ```
-   powershell -ExecutionPolicy Bypass -File scripts/run-release-check.ps1
+   python scripts/run_release_check.py
    ```
 
    Tell the user it is running, that this session must stay open, and that a notification says when it needs them. End the turn; do not poll.
@@ -113,7 +113,7 @@ Read-only for the repository: it writes only its findings file and its tick, and
 
 **`duplication`.** Scopes are built one at a time, so the same rule can be written twice in two of them. Look at what the milestone added (`git diff main...HEAD`) for a rule, a formula, or a value that lives in two places and must stay equal, and for a second version of something the game already has. Two pieces of code that merely look alike are not a finding: it counts only when changing one and forgetting the other would break something. Name that break.
 
-**`docs`.** Read `docs/documentation/`, `docs/system-map.md`, and `docs/decisions.md`. Find two documents that say different things about the same behavior, and a document that contradicts a decision. Check the code to see which side is right. `.loop-logs/doc-critic/`, if it exists, says what earlier checks found. Files, Tests, and Constants lists are held by `tests/test_docs_sync.gd`: do not check them.
+**`docs`.** Read `docs/documentation/`, `docs/system-map.md`, and `docs/decisions.md`. Find two documents that say different things about the same behavior, and a document that contradicts a decision. Check the code to see which side is right. `.loop-logs/doc-critic/`, if it exists, says what earlier checks found. Files, Tests, and Constants lists are held by the project's docs-sync test, where it has one: then do not check them.
 
 **`hunt-<name>`.** Two halves, for the systems on its line in `plan.md`:
 
@@ -131,7 +131,7 @@ The fix step reads its look's findings fresh and treats each `open` one as a cla
 - `duplication`: one home for the rule, every user pointed at it. If no test covers what changes, pin the behavior with a test first. `refactor(<system>)`.
 - `docs`: the document that is wrong changes. `docs(<system>)`.
 
-Commits go through the `commit` skill, one logical change each, Documentation apart from code; the Documentation is updated when the behavior it describes changes. `gdformat --check` and `gdlint` are clean before each commit. The touched systems' tests run before each commit, and the full suite once at the end. After 3 failed attempts at one finding: `blocked`, the handoff note, `NEEDS_INTERVENTION`. Every finding ends as `done`, `rejected`, or `needs decision`, and the tree is clean. Then tick the look fixed in `plan.md`.
+Commits go through the `commit` skill, one logical change each, Documentation apart from code; the Documentation is updated when the behavior it describes changes. `python scripts/run_lint.py <files>` is clean before each commit. The touched systems' tests run before each commit, and the full suite once at the end. After 3 failed attempts at one finding: `blocked`, the handoff note, `NEEDS_INTERVENTION`. Every finding ends as `done`, `rejected`, or `needs decision`, and the tree is clean. Then tick the look fixed in `plan.md`.
 
 **`checks-fix`** is the same step for a failed scripted check: the failures are in `current/release-check/checks.md`. A test that fails at another frame rate, or only in the clean clone, has found a real problem in the game or in the test: never make it pass by loosening it.
 
@@ -149,7 +149,7 @@ If the user finds something wrong when trying a fix, type and log it as `user-re
 After the yes:
 
 1. **Record.** In the milestone file, set Last modified to today and, under `## Open items and risks`, add each Out of scope item, each gap left undecided, and each item to ask again at the next release. Commit it as `docs(milestone): Record the release check`, with the checks' test count and the breaks' count in the body. If the file does not change, make the commit empty (`git commit --allow-empty`): the release looks for it.
-2. **Push** the milestone branch (`scripts/git-publish.ps1 push <milestone-branch>`).
+2. **Push** the milestone branch (`scripts/git_publish.py push <milestone-branch>`).
 3. **Delete** `current/release-check/`.
 4. **Release.** Dispatch `release-milestone`. If it stops partway, report why; invoking `/release-check` again finds the record commit and resumes it.
 

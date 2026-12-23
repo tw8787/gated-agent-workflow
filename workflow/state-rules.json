@@ -91,7 +91,7 @@
         { "nodes": ["Implementation Done"], "why": "a release check fix step reads its Documentation format" }
       ]
     },
-    "test-godot": {
+    "run-tests": {
       "invoke": [{ "nodes": ["Delete PRD + Kanban", "Implementation Done"], "why": "the merge checks of finish-scope and release-milestone" }],
       "unattended": [{ "nodes": ["Implement Cards", "User Review", "Verify Documentation"], "why": "card runs, and critic fix cards" }]
     },

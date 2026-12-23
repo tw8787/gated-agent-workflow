@@ -41,7 +41,7 @@ Verify the context, then stop and report if any of these is true:
 
 - No commit in context — no files, no type, no system, or no summary. A commit without its fields is a guess, not a commit. Stop and report it.
 - The type is not one of `feat`, `fix`, `test`, `docs`, `refactor`, `chore`. Stop and report it.
-- The system is a temporary identifier (a card ID, a date, a scope number). The system is a permanent area of the codebase or docs (for example `switching`, `docs`, `godot`). Stop and report it.
+- The system is a temporary identifier (a card ID, a date, a scope number). The system is a permanent area of the codebase or docs (for example `switching`, `docs`, `interface`). Stop and report it.
 - Something is already staged (`git diff --cached --name-only`) that is not one of the intended files. Never commit an unchecked file. Stop and report the unexpected staged files. Unstaged or untracked files outside the intended set are not a stop — leave them alone and never stage them.
 - An intended file has no change to commit. Stop and report it.
 - The type is `docs` but the files include code (not under `docs/`), or the type is a code type (`feat`, `fix`, `test`, `refactor`) but the files include Documentation (under `docs/`). Docs commits are separate from code commits. Stop and report it — the dispatching skill must split them.

@@ -2,13 +2,15 @@
 
     "command": {
       "test": ["pytest", "--junitxml={junit}"],
+      "test_name": ["-k", "{name}"],
       "lint": [["ruff", "check", "{files}"], ["ruff", "format", "--check", "{files}"]],
       "lint_files": "\\\\.py$",
       "test_files": "^tests/.+\\\\.py$",
       "test_function": "def\\\\s+(\\\\w+)\\\\s*\\\\("
     }
 
-test_function finds a top-level function's first line, for languages that
+Test files to run are added to the end of test; test_name is added to run one
+test. test_function finds a top-level function's first line, for languages that
 indent a body. Without it a test file is protected whole: a card may change an
 existing one only when its Tests line names the file.
 """
@@ -32,9 +34,10 @@ class Adapter(BaseAdapter):
                 return f"{command[0]} is not on PATH."
         return ""
 
-    def suite_command(self, path, junit):
+    def suite_command(self, path, junit, files=(), name=""):
         first, *rest = self.config["test"]
-        return [shutil.which(first) or first, *(part.replace("{junit}", junit) for part in rest)]
+        one = [part.replace("{name}", name) for part in self.config.get("test_name", [])] if name else []
+        return [shutil.which(first) or first, *(part.replace("{junit}", junit) for part in rest), *one, *files]
 
     def _linted(self, paths):
         return [path for path in paths if re.search(self.config.get("lint_files", "."), path)]
@@ -60,6 +63,3 @@ class Adapter(BaseAdapter):
 
     def source_files(self):
         return self._linted(git(self.root, "ls-files").splitlines())
-
-    def describe(self, command):
-        return "Running tests" if self.config["test"][0] in command else ""

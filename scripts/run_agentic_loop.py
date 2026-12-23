@@ -43,6 +43,7 @@ Acceptance: {card.acceptance}
 Tests: {card.tests}
 Documentation to update: {card.docs}
 Code files: {card.code_files}
+Conventions: {conventions}
 {feedback}{handoff}
 Work the card. Do not commit and do not change any Status line: write {plan} as the skill describes, \
 and the loop checks the card and makes the commits.
@@ -95,6 +96,8 @@ class Loop:
         for needed in ("current/kanban.md", "current/prd.md", SKILL):
             if not os.path.isfile(self.path(needed)):
                 raise Stop(f"{needed} is missing. Stop.")
+        if not os.path.isfile(self.path(self.project.conventions)):
+            raise Stop(f"{self.project.conventions}, the conventions workflow.json names, is missing. Stop.")
         problem = self.project.adapter.missing()
         if problem:
             raise Stop(f"{problem} Stop.")
@@ -243,7 +246,7 @@ class Loop:
         note = self.note_for(card)
         resumed = bool(note or card.feedback)
         prompt = PROMPT.format(
-            skill=SKILL, card=card, plan=COMMIT_PLAN, note=HANDOFF,
+            skill=SKILL, card=card, plan=COMMIT_PLAN, note=HANDOFF, conventions=self.project.conventions,
             feedback=FEEDBACK.format(text=card.feedback) if card.feedback else "",
             handoff=EARLIER_NOTE.format(text=note) if note else "",
         )  # fmt: skip

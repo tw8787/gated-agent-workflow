@@ -10,7 +10,7 @@ allowed-tools:
   - Bash(git status *)
   - Bash(git branch *)
   - Bash(git log *)
-  - Bash(powershell -ExecutionPolicy Bypass -File scripts/run-chain.ps1*)
+  - Bash(python scripts/run_chain.py*)
   - Bash(mv current/critic/*)
   - Bash(mkdir -p current/critic/*)
   - Bash(cp current/prd.md current/critic/*)
@@ -38,7 +38,7 @@ Read these files, in this order, before asking the first question:
 
 This skill reads only the files above.
 
-The PRD is written by write-prd (dispatched in step 5). The critic is never run in this session: the chain (`scripts/run-chain.ps1`) runs the PRD critic loop in fresh contexts, and its findings come back as files in `current/critic/prd/`.
+The PRD is written by write-prd (dispatched in step 5). The critic is never run in this session: the chain (`scripts/run_chain.py`) runs the PRD critic loop in fresh contexts, and its findings come back as files in `current/critic/prd/`.
 
 ## Process
 
@@ -93,10 +93,10 @@ After the user confirms, dispatch the `write-prd` skill to write the PRD in `cur
 After `write-prd` writes the PRD, launch the chain with the Bash tool's background option (`run_in_background: true`), from the repo root, never in the foreground:
 
 ```
-powershell -ExecutionPolicy Bypass -File scripts/run-chain.ps1
+python scripts/run_chain.py
 ```
 
-The chain runs the PRD critic loop: each round, 2–3 critics in fresh contexts check the PRD against its checklist (contradictions with locked decisions, scope expansion, testability, length), and a fresh triage run accepts, rejects with a reason, or holds each finding for the user's call, and updates the PRD from the accepted ones. The loop ends when a round accepts no blocking finding, or after 3 rounds. Do not run a critic in this session, and do not review the PRD as a stand-in for it — the session that produced the work never critiques it. Tell the user the chain is running, that a status window opens by itself and closes when it ends, and that a Windows notification appears when the PRD is ready, and that the session stays open until the chain exits: the chain runs in its background, and closing the session stops it (the work resumes from disk when the user invokes the skill for the Current node in `.state.md`). End the turn; the exit notification wakes the session.
+The chain runs the PRD critic loop: each round, 2–3 critics in fresh contexts check the PRD against its checklist (contradictions with locked decisions, scope expansion, testability, length), and a fresh triage run accepts, rejects with a reason, or holds each finding for the user's call, and updates the PRD from the accepted ones. The loop ends when a round accepts no blocking finding, or after 3 rounds. Do not run a critic in this session, and do not review the PRD as a stand-in for it — the session that produced the work never critiques it. Tell the user the chain is running, that a status window opens by itself and closes when it ends, and that a notification appears when the PRD is ready, and that the session stays open until the chain exits: the chain runs in its background, and closing the session stops it (the work resumes from disk when the user invokes the skill for the Current node in `.state.md`). End the turn; the exit notification wakes the session.
 
 When the chain stops at the PRD gate (its last line is `CHAIN_RESULT: gate prd`), present to the user, in this order:
 
@@ -118,7 +118,7 @@ After the user approves the PRD, commit the decisions recorded in this session. 
 
 Then invoke the `update-state` skill with the argument `Kanban`. That argument is the destination node — the one piece of information only this skill knows, because it ran the node and knows the outcome.
 
-Then launch the chain again in the background (as in step 6). From Kanban it runs on its own: the kanban, the agentic loop, the Post-Implementation critic loop, then it stops at User Review. Tell the user, that the Windows notification says when User Review is ready, and that the session stays open until the chain exits: the chain runs in its background, and closing the session stops it (the work resumes from disk when the user invokes the skill for the Current node in `.state.md`).
+Then launch the chain again in the background (as in step 6). From Kanban it runs on its own: the kanban, the agentic loop, the Post-Implementation critic loop, then it stops at User Review. Tell the user, that the notification says when User Review is ready, and that the session stays open until the chain exits: the chain runs in its background, and closing the session stops it (the work resumes from disk when the user invokes the skill for the Current node in `.state.md`).
 
 ## Rules
 
@@ -129,7 +129,7 @@ Then launch the chain again in the background (as in step 6). From Kanban it run
 - The PRD is approved by the user, after the critic loop has run. A change the user asks for gets one more critic round, on the changed sections only, before the approval.
 - The session has opinions: it recommends an option for every question, and pushes back on a critic finding or a requested change on the merits, never by default.
 - `.state.md` stays out of every commit. Verify with `git status` that it still shows as ignored.
-- This skill is self-contained. It inlines the rules it needs and references only committed files: the scope file, `docs/decisions.md`, `docs/system-map.md`, and `scripts/run-chain.ps1`, and the `write-prd`, `update-decisions`, `commit`, and `update-state` skills.
+- This skill is self-contained. It inlines the rules it needs and references only committed files: the scope file, `docs/decisions.md`, `docs/system-map.md`, and `scripts/run_chain.py`, and the `write-prd`, `update-decisions`, `commit`, and `update-state` skills.
 - If a step fails, stop and report it, and wait for the user to direct the fix.
 
 ## Output

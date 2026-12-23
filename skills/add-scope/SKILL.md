@@ -17,7 +17,7 @@ allowed-tools:
   - Bash(git add *)
   - Bash(git commit *)
   - Bash(git push *)
-  - Bash(powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1*)
+  - Bash(python scripts/git_publish.py*)
 ---
 
 # add-scope
@@ -44,16 +44,16 @@ The user writes the scope document before invoking this skill. If the scope file
 
 ## Process
 
-**Merges and pushes.** Every `git merge` and `git push` in this skill runs through `scripts/git-publish.ps1`, never git directly: the project settings ask before a direct merge or push, and this script, which allows only the merges and pushes the workflow defines, does not. Run it as `powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1 <operation> <name>`:
+**Merges and pushes.** Every `git merge` and `git push` in this skill runs through `scripts/git_publish.py`, never git directly: the project settings ask before a direct merge or push, and this script, which allows only the merges and pushes the workflow defines, does not. Run it as `python scripts/git_publish.py <operation> <name>`:
 
 | Written below as | Run as |
 |---|---|
-| `git merge <branch>` (on the target branch) | `git-publish.ps1 merge <branch>` |
-| `git merge --no-ff <branch> -m "<message>"` | `git-publish.ps1 merge <branch> -NoFastForward -Message "<message>"` |
-| `git push origin <branch>` | `git-publish.ps1 push <branch>` |
-| `git push -u origin <branch>` | `git-publish.ps1 push <branch> -SetUpstream` |
-| `git push origin vX.Y.Z` | `git-publish.ps1 push-tag vX.Y.Z` |
-| `git push origin --delete <branch>` | `git-publish.ps1 delete-remote <branch>` |
+| `git merge <branch>` (on the target branch) | `git_publish.py merge <branch>` |
+| `git merge --no-ff <branch> -m "<message>"` | `git_publish.py merge <branch> --no-ff --message "<message>"` |
+| `git push origin <branch>` | `git_publish.py push <branch>` |
+| `git push -u origin <branch>` | `git_publish.py push <branch> --set-upstream` |
+| `git push origin vX.Y.Z` | `git_publish.py push-tag vX.Y.Z` |
+| `git push origin --delete <branch>` | `git_publish.py delete-remote <branch>` |
 
 A refusal from the script is a stop: report it, never work around it.
 

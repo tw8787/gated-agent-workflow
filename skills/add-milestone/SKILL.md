@@ -18,7 +18,7 @@ allowed-tools:
   - Bash(git add *)
   - Bash(git commit *)
   - Bash(git push *)
-  - Bash(powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1*)
+  - Bash(python scripts/git_publish.py*)
 ---
 
 # add-milestone
@@ -37,7 +37,7 @@ Read these files, in this order, before doing any git work:
 
 1. `.state.md` — the current node, scope, milestone, and last completed node.
 2. The milestone file itself, in `docs/milestones/` — read it to verify its header and filename, and to read its Version field, the release version this milestone ships as.
-3. `project.godot` — the current version, in `application/config/version`.
+3. the version file — `workflow.json`'s `version.file`, which holds the current version.
 4. `README.md` — the version line.
 
 This skill reads only the four files above.
@@ -46,16 +46,16 @@ The user writes the milestone document before invoking this skill. If the milest
 
 ## Process
 
-**Merges and pushes.** Every `git merge` and `git push` in this skill runs through `scripts/git-publish.ps1`, never git directly: the project settings ask before a direct merge or push, and this script, which allows only the merges and pushes the workflow defines, does not. Run it as `powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1 <operation> <name>`:
+**Merges and pushes.** Every `git merge` and `git push` in this skill runs through `scripts/git_publish.py`, never git directly: the project settings ask before a direct merge or push, and this script, which allows only the merges and pushes the workflow defines, does not. Run it as `python scripts/git_publish.py <operation> <name>`:
 
 | Written below as | Run as |
 |---|---|
-| `git merge <branch>` (on the target branch) | `git-publish.ps1 merge <branch>` |
-| `git merge --no-ff <branch> -m "<message>"` | `git-publish.ps1 merge <branch> -NoFastForward -Message "<message>"` |
-| `git push origin <branch>` | `git-publish.ps1 push <branch>` |
-| `git push -u origin <branch>` | `git-publish.ps1 push <branch> -SetUpstream` |
-| `git push origin vX.Y.Z` | `git-publish.ps1 push-tag vX.Y.Z` |
-| `git push origin --delete <branch>` | `git-publish.ps1 delete-remote <branch>` |
+| `git merge <branch>` (on the target branch) | `git_publish.py merge <branch>` |
+| `git merge --no-ff <branch> -m "<message>"` | `git_publish.py merge <branch> --no-ff --message "<message>"` |
+| `git push origin <branch>` | `git_publish.py push <branch>` |
+| `git push -u origin <branch>` | `git_publish.py push <branch> --set-upstream` |
+| `git push origin vX.Y.Z` | `git_publish.py push-tag vX.Y.Z` |
+| `git push origin --delete <branch>` | `git_publish.py delete-remote <branch>` |
 
 A refusal from the script is a stop: report it, never work around it.
 
@@ -127,8 +127,8 @@ Commit only that file, on the milestone branch. Let local hooks run; if one bloc
 The version is set when the milestone is added, from the milestone document's Version field — that field is the authority for what this milestone ships as. Nothing else sets the next `-dev` version; the release does not bump to a next version.
 
 - Read the Version field from the milestone file (verified in step 2), for example `0.1.0`. The dev version is `<Version>-dev`, for example `0.1.0-dev`.
-- Edit `project.godot` in place: set `application/config/version` to the dev version. Edit `README.md` in place: set the version line to the dev version.
-- If `project.godot` and `README.md` already carry the dev version, there is nothing to change — skip the commit in this step and report that the version was already set.
+- Edit the version file (`workflow.json`'s `version.file`) in place: set the version to the dev version. Edit `README.md` in place: set the version line to the dev version.
+- If the version file and `README.md` already carry the dev version, there is nothing to change — skip the commit in this step and report that the version was already set.
 - Otherwise, stage only those two files and verify `git status` shows only them, then invoke the `commit` skill to format the message. The message for this commit is:
 
 ```
@@ -160,7 +160,7 @@ Then stop. The user starts a fresh session (or runs `/clear`) and invokes the ne
 - Leave the milestone content untouched. Header, Goal, Deliverables, Acceptance criteria, Scope, and Design details are the user's document, not this skill's job.
 - `.state.md` stays out of every commit. Verify with `git status` that it still shows as ignored.
 - The version is set here, when the milestone is added, from the milestone's Version field plus `-dev`. The release never bumps to a next version.
-- This skill is self-contained. It inlines the rules it needs and references only committed files: `docs/milestones/`, `project.godot`, `README.md`, and the `commit` and `update-state` skills.
+- This skill is self-contained. It inlines the rules it needs and references only committed files: `docs/milestones/`, the version file, `README.md`, and the `commit` and `update-state` skills.
 - If a step fails, stop and report it, and wait for the user to direct the fix.
 
 ## Output
@@ -197,4 +197,4 @@ If the skill stopped at the guard or at any step, report instead: what the curre
 | Push fails | Stop — user intervention |
 | User asks to add a scope in the same invocation | Stop after the milestone. A scope is added separately, after this branch is pushed |
 | Milestone Version field missing or not a valid SemVer version | Stop, tell the user to fix the header |
-| Version already set (`project.godot` and `README.md` already carry `<Version>-dev`) | Skip the version commit, report it, continue to push |
+| Version already set (the version file and `README.md` already carry `<Version>-dev`) | Skip the version commit, report it, continue to push |

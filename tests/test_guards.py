@@ -74,6 +74,10 @@ class HookTest(LinkedProject):
         self.assertTrue(self.allowed("Edit", file_path=os.path.join(self.project, "src", "a.py")))
         self.assertTrue(self.allowed("Bash", command="echo x > src/a.py"))
 
+    def test_a_test_run_may_write_its_output(self):
+        self.assertTrue(self.allowed("Bash", command="python scripts/run_tests.py > artifacts/out.txt"))
+        self.assertFalse(self.allowed("Bash", command="python scripts/run_tests.py; echo x > scripts/state.py"))
+
     def test_an_interactive_session_may_edit_the_workflow(self):
         self.assertTrue(self.allowed("Edit", unattended=False, file_path=os.path.join(self.kit, "scripts", "state.py")))
 

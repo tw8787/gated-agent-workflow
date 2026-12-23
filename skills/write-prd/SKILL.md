@@ -72,7 +72,7 @@ Write only these sections, in this order. Do not add process sections. Process r
 5. **Constants** — the tunable values for this scope, in a table: constant name, value, unit, and whether it is a placeholder. Each value names the constants file it lives in. Every number in Design details appears here with its value and unit. If a number has no value yet, it is a placeholder, and the table says what would decide it.
 6. **Build order** — the order the design subsections are built in, and the dependencies between them. Numbered list, in build order, foundations first. If two subsections are independent, say so. A dependency is a fact about the build, not a wish.
 7. **Assumptions and placeholders** — assumptions the PRD makes that the Planning Session did not lock, and placeholder values to tune in playtest. Bulleted list. Each one states the belief, what would decide it, and what changes if it is wrong.
-8. **Playtest checklist** — the manual checklist for this scope, separate from the Design details acceptance criteria. The acceptance criteria are what the code tests prove; the playtest checklist is what a person judges by playing. A checklist of observable feel items, each pass/fail by playing. Do not duplicate a code test. If an item can be proven by a GUT test (a number, a state, a count), it belongs in the Design details acceptance criteria, not here.
+8. **Playtest checklist** — the manual checklist for this scope, separate from the Design details acceptance criteria. The acceptance criteria are what the code tests prove; the playtest checklist is what a person judges by playing. A checklist of observable feel items, each pass/fail by playing. Do not duplicate a code test. If an item can be proven by an automated test (a number, a state, a count), it belongs in the Design details acceptance criteria, not here.
 
 Language: active voice, present tense. Plain English. Sentence case for headings. Short sentences, one idea per sentence, one decision per bullet. One word per concept, used consistently. Numbers with units, every time. MUST for absolute requirements, MUST NOT for absolute prohibitions, MAY for truly optional. Avoid SHOULD. Lead with the most important thing in each section. Lists and tables over long paragraphs. No personal information, no secrets, no marketing hype, no AI slop, no filler phrases.
 
@@ -82,14 +82,14 @@ Link to the source. If a decision lives in decisions.md, link to it. If a rule l
 
 ### 3. Self-check the PRD, then hand it back
 
-This check is not the PRD critic. The PRD critic loop runs separately: the chain (`scripts/run-chain.ps1`) runs 2–3 critics per round in fresh contexts, covering contradictions with locked decisions, scope expansion, testability, and length, and a triage run applies the accepted findings. It never runs in this session.
+This check is not the PRD critic. The PRD critic loop runs separately: the chain (`scripts/run_chain.py`) runs 2–3 critics per round in fresh contexts, covering contradictions with locked decisions, scope expansion, testability, and length, and a triage run applies the accepted findings. It never runs in this session.
 
 Before handing the PRD back to the dispatching skill, check it and fix anything that fails:
 
 - Header is complete: Title as a `#` heading, Date, Purpose, all present; Purpose names the scope and the player outcome; no Last modified, Status, Version, Changelog, Authors, or Reviewers fields.
 - Inputs name the scope, the scope's Done criteria, the decisions, and the milestone, linked, not copied.
 - Scope in and Scope out mirror the scope plus the refinements, with no scope expansion.
-- Design details: one subsection per system or behavior, behavior with numbers and units, edge cases and error states stated, acceptance criteria stated in Given/When/Then form where the criterion has a condition, Input Map actions named where a behavior uses them, placeholders marked, no GDScript in the PRD, no restated coding conventions, no-change criteria marked `(no-change)`, none dropped for testability.
+- Design details: one subsection per system or behavior, behavior with numbers and units, edge cases and error states stated, acceptance criteria stated in Given/When/Then form where the criterion has a condition, Input Map actions named where a behavior uses them, placeholders marked, no code in the PRD, no restated coding conventions, no-change criteria marked `(no-change)`, none dropped for testability.
 - Constants: every number in Design details appears here with its value and unit, placeholders marked.
 - Build order: dependencies between design subsections stated, foundations first.
 - Assumptions and placeholders: marked, with what would decide each and what changes if each is wrong; no open questions.

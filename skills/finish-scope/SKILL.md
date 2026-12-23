@@ -17,7 +17,7 @@ allowed-tools:
   - Bash(git push origin --delete *)
   - Bash(git push origin milestone-*)
   - Bash(rm *)
-  - Bash(powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1*)
+  - Bash(python scripts/git_publish.py*)
 ---
 
 # finish-scope
@@ -41,16 +41,16 @@ Read these before closing the scope:
 
 ## Process
 
-**Merges and pushes.** Every `git merge` and `git push` in this skill runs through `scripts/git-publish.ps1`, never git directly: the project settings ask before a direct merge or push, and this script, which allows only the merges and pushes the workflow defines, does not. Run it as `powershell -ExecutionPolicy Bypass -File scripts/git-publish.ps1 <operation> <name>`:
+**Merges and pushes.** Every `git merge` and `git push` in this skill runs through `scripts/git_publish.py`, never git directly: the project settings ask before a direct merge or push, and this script, which allows only the merges and pushes the workflow defines, does not. Run it as `python scripts/git_publish.py <operation> <name>`:
 
 | Written below as | Run as |
 |---|---|
-| `git merge <branch>` (on the target branch) | `git-publish.ps1 merge <branch>` |
-| `git merge --no-ff <branch> -m "<message>"` | `git-publish.ps1 merge <branch> -NoFastForward -Message "<message>"` |
-| `git push origin <branch>` | `git-publish.ps1 push <branch>` |
-| `git push -u origin <branch>` | `git-publish.ps1 push <branch> -SetUpstream` |
-| `git push origin vX.Y.Z` | `git-publish.ps1 push-tag vX.Y.Z` |
-| `git push origin --delete <branch>` | `git-publish.ps1 delete-remote <branch>` |
+| `git merge <branch>` (on the target branch) | `git_publish.py merge <branch>` |
+| `git merge --no-ff <branch> -m "<message>"` | `git_publish.py merge <branch> --no-ff --message "<message>"` |
+| `git push origin <branch>` | `git_publish.py push <branch>` |
+| `git push -u origin <branch>` | `git_publish.py push <branch> --set-upstream` |
+| `git push origin vX.Y.Z` | `git_publish.py push-tag vX.Y.Z` |
+| `git push origin --delete <branch>` | `git_publish.py delete-remote <branch>` |
 
 A refusal from the script is a stop: report it, never work around it.
 
@@ -70,7 +70,7 @@ Verify the context, then stop and report if any of these is true:
 
 ### 2. Run the full test suite
 
-Dispatch `test-godot` to run the full suite on the current branch: the scope branch on a fresh run, before merging; the milestone branch on a resume, because the conflict resolution changed the merged code. The suite must be green with a test count above zero. If it is red, or zero tests ran, stop and report it: do not merge, and do not delete anything. The user directs the fix.
+Dispatch `run-tests` to run the full suite on the current branch: the scope branch on a fresh run, before merging; the milestone branch on a resume, because the conflict resolution changed the merged code. The suite must be green with a test count above zero. If it is red, or zero tests ran, stop and report it: do not merge, and do not delete anything. The user directs the fix.
 
 ### 3. Merge the scope branch into the milestone branch
 
@@ -80,7 +80,7 @@ Before merging, check whether the merge is a fast-forward: `git merge-base --is-
 
 Check out the milestone branch, then merge the scope branch into it. The user's invocation of this skill is the approval for the merge. If the merge conflicts, stop and report the conflict — do not resolve it, do not force it. Nothing has been deleted yet: the scope branch, PRD, and kanban are all still there. The user resolves the conflict and commits the merge on the milestone branch, then re-invokes this skill; the guard recognizes the resume, and step 2 re-runs the suite on the merged code.
 
-If the merge was not a fast-forward (exit 1 above), dispatch `test-godot` again to run the full suite on the milestone branch, now holding the merged code. If it is red, or zero tests ran, stop and report it, naming the milestone-branch commits the scope branch lacked (`git log --oneline <scope-branch>..<milestone-branch>` from before the merge). Do not undo the merge, and do not delete anything: the merge is local and unpushed, and the user directs the fix. After the fix, the user re-invokes this skill; the guard recognizes the resume, and step 2 re-runs the suite.
+If the merge was not a fast-forward (exit 1 above), dispatch `run-tests` again to run the full suite on the milestone branch, now holding the merged code. If it is red, or zero tests ran, stop and report it, naming the milestone-branch commits the scope branch lacked (`git log --oneline <scope-branch>..<milestone-branch>` from before the merge). Do not undo the merge, and do not delete anything: the merge is local and unpushed, and the user directs the fix. After the fix, the user re-invokes this skill; the guard recognizes the resume, and step 2 re-runs the suite.
 
 Do not push yet. The milestone branch is pushed in step 5, after the PRD, kanban, and scope branch are deleted.
 
@@ -91,7 +91,7 @@ Only now, after the merge succeeded, delete the cycle's files in `current/`. Fir
 - `current/prd.md` and `current/kanban.md`;
 - `current/critic/`, the whole folder: every critic loop's rounds, triages, `done` and `verified` markers, and archived `-pass-<n>` folders;
 - `current/handoff-note.md`, `current/commit-plan.json`, and `current/chain-handoff.md`;
-- every file in `artifacts/`, keeping the folder: test-run output (the JUnit XML, the loop's suite logs, and the logs runs write there), which the next run writes again. Left alone it only grows.
+- every file in `artifacts/`, keeping the folder: test-run output (the test reports, the loop's suite logs, and the logs runs write there), which the next run writes again. Left alone it only grows.
 
 Keep `current/release-check/` (the release check's, deleted at its end) and `current/loop.lock` (the loop's own). Left behind, the critic folders' `done` and `verified` markers would make the next scope's chain skip its critic loops. Verify every listed path is gone.
 
@@ -124,7 +124,7 @@ Report what was done: the test result, the scope merged, the files deleted, and 
 - This skill makes two pushes: the remote scope-branch delete, then the milestone branch (never forced). The user's invocation of this skill is the approval for both; do not ask again. Nothing is pushed if the suite is red or the merge did not complete.
 - If the merge conflicts, stop and report it. Do not resolve a conflict on the user's behalf.
 - The scope's work must be committed before the scope closes. Uncommitted changes are a stop.
-- This skill is self-contained. It inlines the rules it needs and references only committed files plus `.state.md` and the cycle's files in `current/`, and the `test-godot` and `update-state` skills.
+- This skill is self-contained. It inlines the rules it needs and references only committed files plus `.state.md` and the cycle's files in `current/`, and the `run-tests` and `update-state` skills.
 - If a step fails, stop and report it, and wait for the user to direct the fix.
 
 ## Output

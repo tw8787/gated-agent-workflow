@@ -38,12 +38,17 @@ class Adapter(BaseAdapter):
                 return f"{tool} is not on PATH."
         return ""
 
-    def suite_command(self, path, junit, fps=60):
+    def suite_command(self, path, junit, fps=60, files=(), name=""):
+        if files:
+            wanted = ["-gtest=" + ",".join(f"res://{file}" for file in files)]
+        else:
+            wanted = ["-gdir=res://tests", "-ginclude_subdirs"]
+        if name:
+            wanted.append(f"-gunit_test_name={name}")
         # -gconfig= : without it GUT also loads .gutconfig.json's own folders.
         return [
             *self.executable(), "--headless", "--fixed-fps", str(fps), "--path", path,
-            "-s", "addons/gut/gut_cmdln.gd", "-gconfig=", "-gdir=res://tests", "-ginclude_subdirs",
-            f"-gjunit_xml_file={junit}", "-gexit",
+            "-s", "addons/gut/gut_cmdln.gd", "-gconfig=", *wanted, f"-gjunit_xml_file={junit}", "-gexit",
         ]  # fmt: skip
 
     def lint(self, paths):
@@ -105,9 +110,3 @@ class Adapter(BaseAdapter):
                 if not any(name in text for other, text in contents.items() if other != path):
                     problems.append(f"resource nothing uses: {path}")
         return problems
-
-    def describe(self, command):
-        if "gut_cmdln" in command:
-            targeted = "-gtest=" in command or "-gunit_test_name=" in command
-            return "Running the card's tests" if targeted else "Running the full suite"
-        return "Checking lint and format" if "gdlint" in command or "gdformat" in command else ""

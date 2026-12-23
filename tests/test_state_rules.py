@@ -52,7 +52,7 @@ EXPECTED_INVOKE = {
     "verify-documentation": set(),
     "documentation-critic": set(),
     "write-documentation": set(),
-    "test-godot": {"Delete PRD + Kanban", "Implementation Done"},
+    "run-tests": {"Delete PRD + Kanban", "Implementation Done"},
     "finish-scope": {"Delete PRD + Kanban"},
     "release-check": {"Implementation Done"},
     "release-milestone": {"Implementation Done"},
@@ -73,7 +73,7 @@ EXPECTED_UNATTENDED = {
     "verify-documentation": {"Verify Documentation"},
     "documentation-critic": {"Verify Documentation"},
     "write-documentation": CARDS | {"Implementation Done"},
-    "test-godot": CARDS,
+    "run-tests": CARDS,
     "finish-scope": set(),
     "release-check": {"Implementation Done"},
     "release-milestone": set(),
@@ -470,7 +470,12 @@ class SetStateScriptTest(unittest.TestCase):
         self.project.write("version.txt", "version=%s\n" % version)
         self.project.write(
             "workflow.json",
-            json.dumps({"name": "T", "adapter": "command", "version": VERSION, "command": {"test": ["true"]}}),
+            json.dumps(
+                {
+                    "name": "T", "adapter": "command", "conventions": "c.md",
+                    "version": VERSION, "command": {"test": ["true"]},
+                }
+            ),
         )
         self.git("add", "version.txt", "workflow.json")
         self.git("commit", "-q", "-m", "release")

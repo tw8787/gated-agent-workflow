@@ -1,7 +1,7 @@
 ---
 name: documentation-critic
 model: opus
-description: "Runs the Documentation critic on a scope's Documentation in a fresh context: checks every Documentation file the cycle changed, and the file of every system that depends on a changed system, against the code and the tests, for missing behavior, wrong behavior, and untested behavior only, and reports each failure with evidence. Used by the Documentation critic loop (scripts/run-critic-loop.ps1 -Loop documentation) at Verify Documentation: 2-3 critic runs in parallel and one triage run per round, which turns accepted findings into fix cards. Not for writing Documentation, checking the Files, Tests, and Constants lists or the links (the docs sync test does that), or style."
+description: "Runs the Documentation critic on a scope's Documentation in a fresh context: checks every Documentation file the cycle changed, and the file of every system that depends on a changed system, against the code and the tests, for missing behavior, wrong behavior, and untested behavior only, and reports each failure with evidence. Used by the Documentation critic loop (scripts/run_critic_loop.py --loop documentation) at Verify Documentation: 2-3 critic runs in parallel and one triage run per round, which turns accepted findings into fix cards. Not for writing Documentation, checking the Files, Tests, and Constants lists or the links (the docs sync test does that), or style."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -19,7 +19,7 @@ allowed-tools:
 
 ## Trigger
 
-The Documentation critic loop (`scripts/run-critic-loop.ps1 -Loop documentation`) runs this skill unattended at Verify Documentation, after the gaps are filled and the System Map is rebuilt: 2 or 3 critic runs in parallel, then one triage run, each a fresh process. There is no separate user approval of the Documentation; this critic replaces it, and the user's invocation of finish-scope is the approval. A session that wrote or verified the Documentation never runs it.
+The Documentation critic loop (`scripts/run_critic_loop.py --loop documentation`) runs this skill unattended at Verify Documentation, after the gaps are filled and the System Map is rebuilt: 2 or 3 critic runs in parallel, then one triage run, each a fresh process. There is no separate user approval of the Documentation; this critic replaces it, and the user's invocation of finish-scope is the approval. A session that wrote or verified the Documentation never runs it.
 
 ## Objective
 
@@ -73,7 +73,7 @@ For each Behavior bullet, find the test that proves it, in the files the Tests s
 
 ### 6. Not in this check
 
-- The Files, Tests, and Constants lists and every relative link: `tests/test_docs_sync.gd` checks them at every commit.
+- The Files, Tests, and Constants lists and every relative link: a docs-sync test, where the project has one, checks them at every commit; where it has none, check them here.
 - Wording, style, and format.
 - Whether the behavior is the right design: that was decided before the code was written.
 

@@ -1,7 +1,7 @@
 ---
 name: post-implementation-critic
 model: opus
-description: "Runs the Post-Implementation Critic on a built scope in a fresh context: reads the kanban, the PRD, and the code, runs the full test suite and lint, and checks five questions — acceptance coverage, correctness against the PRD and locked decisions (including regressions), scope and traceability, code quality, and Documentation drift — and reports only failures, with evidence. Used by the Post-Implementation critic loop (scripts/run-critic-loop.ps1 -Loop implementation): 2-3 critic runs in parallel and one triage run per round, which turns accepted findings into fix cards. The user may also invoke /post-implementation-critic in a fresh session. Not for fixing code, triaging feedback by hand, or verifying Documentation."
+description: "Runs the Post-Implementation Critic on a built scope in a fresh context: reads the kanban, the PRD, and the code, runs the full test suite and lint, and checks five questions — acceptance coverage, correctness against the PRD and locked decisions (including regressions), scope and traceability, code quality, and Documentation drift — and reports only failures, with evidence. Used by the Post-Implementation critic loop (scripts/run_critic_loop.py --loop implementation): 2-3 critic runs in parallel and one triage run per round, which turns accepted findings into fix cards. The user may also invoke /post-implementation-critic in a fresh session. Not for fixing code, triaging feedback by hand, or verifying Documentation."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -17,16 +17,15 @@ allowed-tools:
   - Bash(wc *)
   - Bash(grep *)
   - Bash(mkdir -p artifacts)
-  - Bash(tools/godot/Godot_console.exe *)
-  - Bash(gdformat --check *)
-  - Bash(gdlint *)
+  - Bash(python scripts/run_tests.py*)
+  - Bash(python scripts/run_lint.py*)
 ---
 
 # post-implementation-critic
 
 ## Trigger
 
-The Post-Implementation critic loop (`scripts/run-critic-loop.ps1 -Loop implementation`), started by the chain after the agentic loop has finished every card and the state is at User Review, runs this skill unattended: 2 or 3 critic runs in parallel, then one triage run, each a fresh process (see Critic run and Triage run, below). Accepted findings become fix cards, which the loop builds before the next round; findings that need the user's call wait for User Review. The user may also invoke `/post-implementation-critic` in a fresh session; that run reports in the Output format instead of writing a findings file. A session that implemented cards, ran `implement-cards`, or ran `user-review` never runs it.
+The Post-Implementation critic loop (`scripts/run_critic_loop.py --loop implementation`), started by the chain after the agentic loop has finished every card and the state is at User Review, runs this skill unattended: 2 or 3 critic runs in parallel, then one triage run, each a fresh process (see Critic run and Triage run, below). Accepted findings become fix cards, which the loop builds before the next round; findings that need the user's call wait for User Review. The user may also invoke `/post-implementation-critic` in a fresh session; that run reports in the Output format instead of writing a findings file. A session that implemented cards, ran `implement-cards`, or ran `user-review` never runs it.
 
 ## Objective
 
@@ -45,7 +44,7 @@ Always read the kanban, the PRD, and the code. Read these, in this order, before
 3. `current/prd.md` — the plan the code must match. Include the rules that apply to every subsection (time source, boundaries, parents, coordinates), the Constants table, the Existing tests table, and Inputs, including any User Review refinements.
 4. The scope file, in `docs/scopes/` — the frozen scope: Scope in, Scope out, Locked decisions, Done criteria.
 5. `docs/decisions.md` — the decisions the PRD links, and any decision that supersedes them.
-6. The coding conventions inlined in `.claude/skills/implement-cards/SKILL.md`, section Coding conventions (inlined) — how GDScript is written, and the conventions review checklist in its Per-card process, step 5.
+6. The conventions file `workflow.json` names under `conventions` — how the code is written, and its review checklist.
 7. The scope diff: `git diff --stat <base>..HEAD` and `git log --oneline <base>..HEAD`. `<base>` is the milestone branch, named after the milestone file. Then read the code: every new or changed game file in full, and every changed test file. This is not optional. A green suite proves only that the tests pass, not that they test the PRD.
 8. `docs/system-map.md` and the Documentation files in `docs/documentation/` that the kanban's "Documentation to update" lines name, plus any Documentation file that mentions a symbol the scope changed or removed.
 9. For the sweeps (steps 4 and 6): the readers of every symbol the scope added, changed, or removed, found with Grep across the game code, `tests/`, and `docs/`. Read only the matching lines and enough around them to judge.
@@ -71,17 +70,17 @@ Run `git status`, `git branch --show-current`, and `git log --oneline -3`. Stop,
 
 Run these before reading closely. Their output is evidence, and a red suite reframes everything else.
 
-- Create `artifacts/` if it is missing (`mkdir -p artifacts`). Run the full suite: `tools/godot/Godot_console.exe --headless --fixed-fps 60 -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`. It can take several minutes, so give the call a long timeout.
-- Read `artifacts/gut-junit.xml`. It is the source of truth for pass and fail. If zero tests ran, the setup failed: report it as a failure, not a pass. Any failed or errored test is a Question 1 failure.
+- Run the full suite: `python scripts/run_tests.py`. It can take several minutes, so give the call a long timeout.
+- Read its last line, `TESTS_RESULT`. `setup-failure` means no test ran: report it as a failure, not a pass. Any failed or errored test is a Question 1 failure.
 - Collect the `SCRIPT ERROR`, `ERROR:`, and `WARNING:` lines from the run output. For each, find the file and line, and check with `git blame` and `git merge-base --is-ancestor <commit> <base>` whether it came from this scope. Report only warnings and errors this scope introduced. An `ERROR:` that a test provokes on purpose (a `push_error` path under test) is expected, not a finding.
-- Run `gdformat --check` and `gdlint` on every `.gd` file the scope diff changed. Any problem is a Question 4 failure.
+- Run `python scripts/run_lint.py <files>` on every source file the scope diff changed. Any problem is a Question 4 failure.
 
 ### 3. Build the trace
 
 Map each piece of the plan to the code and tests. Keep the trace in context. Do not write it to disk.
 
 - **Criterion → test.** For each card, take each Acceptance criterion and its test from the card's Tests line. Grep the test function by name. Read it and confirm three things: it sets up the Given, it performs the When, and it asserts the Then with the numbers the criterion states. A `(no-change)` criterion needs an assertion that would fail if the thing changed.
-- **PRD → code.** For each Design details subsection, find the code that implements it. Do the same for each rule that applies to every subsection, each edge case, each missing-input rule, and each constant (name and value in `systems/tuning.gd`).
+- **PRD → code.** For each Design details subsection, find the code that implements it. Do the same for each rule that applies to every subsection, each edge case, each missing-input rule, and each constant (name and value in the project's constants file).
 - **Diff → card.** For each file in the scope diff, find the card whose Code files list names it. Also find each card Code file that the diff does not contain.
 - **Feedback → change.** For each `- Feedback:` note, confirm the change it names is in the code, the tests, the PRD, and the card's Acceptance.
 
@@ -102,7 +101,7 @@ Every criterion is proven by a test that would fail if the behavior broke. Fail 
 The code does what the PRD and the locked decisions say, on every path. A locked decision is one in `docs/decisions.md` that is not superseded, a scope lock, or built behavior recorded in Documentation. Fail the question for each of these, with evidence:
 
 - The code differs from a Design details rule, an edge case, or a missing-input rule. Quote the PRD line and the code line.
-- A constant in `systems/tuning.gd` has a value that differs from the PRD Constants table, or the code uses a literal where the PRD names a constant.
+- A constant in the project's constants file has a value that differs from the PRD Constants table, or the code uses a literal where the PRD names a constant.
 - A rule that applies to every subsection is broken somewhere: a `Timer` node where the PRD says to add up `delta`, a node added to the wrong parent, local coordinates where global ones are required. Grep for it across all the new code, not only where it was expected.
 - A side path breaks a rule. Grep every caller that reaches the changed behavior, not only the main entry point. For example, if a rule says "takes no damage" or "no energy", find every path that deals damage or grants energy because of a hit (projectiles, abilities, area effects, signals emitted on hit). Then check that each one respects the rule. A rule enforced on the main method but bypassed by a sibling path is a finding.
 - Regression: built behavior from an earlier scope changed with no decision behind it, or a reader of a changed or removed symbol (a caller, scene, signal listener, or test) was left reading something that no longer exists or now means something else.
@@ -119,17 +118,17 @@ What was built traces to the scope, the decisions, and the PRD. The plan documen
 - A Done card's Acceptance contradicts the current PRD, or contradicts a later card that superseded it. Example: a later card rewrote the counts and the earlier card still states the old ones.
 - A `- Feedback:` note's change is missing from the code, the PRD, or the card's Acceptance.
 - A `- Found:` line has no recorded outcome (accepted, fixed, or parked).
-- A file in the scope diff belongs to no card's Code files, or a card's Code files names a file the diff never touched. Report only real gaps, not a `.uid` file that sits next to a listed script, nor `docs/playtest-log.md`, which user-review commits.
+- A file in the scope diff belongs to no card's Code files, or a card's Code files names a file the diff never touched. Report only real gaps, not a generated file that sits next to a listed one, nor `docs/playtest-log.md`, which user-review commits.
 - A Done criterion in the scope has no PRD subsection and no card that builds it. Or the code meets it only through a tuned number that differs from the scope's number. In that case, if the scope's Numbers section makes that number a placeholder, it is a note, not a failure.
 
 ### 7. Question 4 — Code quality
 
 The code follows the coding conventions and holds up when the next scope builds on it. Fail the question for each of these, with evidence:
 
-- `gdformat --check` or `gdlint` reports a problem on a changed file.
+- `run_lint.py` reports a problem on a changed file.
 - A warning or error in the test run was introduced by this scope (step 2).
 - The code breaks a rule in the coding conventions inlined in `.claude/skills/implement-cards/SKILL.md`. Quote the rule.
-- A number that is a gameplay value is written inline instead of coming from `systems/tuning.gd`. A safety bound the PRD marks as "not a tuning value" is fine.
+- A number that is a gameplay value is written inline instead of coming from the project's constants file. A safety bound the PRD marks as "not a tuning value" is fine.
 - The same logic exists in two places where the PRD names one shared component. Example: a second firing path beside the shared spawner, or a second hit check beside the shared component.
 - A class or method doc comment describes behavior the code no longer has: a stale value, a removed step, or a dependency that is gone.
 - Dead code: a function, constant, signal, or node that nothing reads, left by a removal the PRD asked for.
@@ -182,7 +181,7 @@ The verdict is `passed` only if no question has a failure. Report in the shape i
 
 ## Critic run (one critic in a critic loop)
 
-`scripts/run-critic-loop.ps1` starts 2 or 3 of these in parallel, each in a fresh context, and names in the prompt the loop, the round, this critic's number, what to check this round, the rejected log, and the findings file to write. A critic run follows the Process above, from the guard on, with these differences:
+`scripts/run_critic_loop.py` starts 2 or 3 of these in parallel, each in a fresh context, and names in the prompt the loop, the round, this critic's number, what to check this round, the rejected log, and the findings file to write. A critic run follows the Process above, from the guard on, with these differences:
 
 - **A checklist, not a hunt.** Give every checklist item a verdict, in order: `pass`, or a finding. What was checked must be countable. "No findings" is a valid result; a critic is not expected to find something.
 - **This round's scope.** Round 1 checks all of the work. A later round checks only what changed since the round before (the prompt names how to see it) plus every item that failed in the previous triage.
@@ -212,7 +211,7 @@ New evidence (only if the rejected log lists it): <what is new>
 
 ## Triage run (one per round)
 
-After the critics, `scripts/run-critic-loop.ps1` starts one triage run in a fresh context, as the writer of the work: a fresh session standing in for the card runs that built the scope. The prompt names the findings files, the rejected log, and the open-calls file.
+After the critics, `scripts/run_critic_loop.py` starts one triage run in a fresh context, as the writer of the work: a fresh session standing in for the card runs that built the scope. The prompt names the findings files, the rejected log, and the open-calls file.
 
 1. Read every findings file of the round. Merge findings that describe the same problem into one, keeping the strongest evidence.
 2. Check each merged finding against the work directly. Give it one verdict, with the evidence for it:
@@ -263,7 +262,7 @@ If the skill stopped at the guard, report instead: the current state, which chec
 | Uncommitted game code or test changes | Stop. Name the files. The critic checks committed work |
 | This context implemented cards or ran user-review | Stop. Tell the user to start a fresh session and invoke this skill there |
 | The suite runs zero tests | Fail Question 1: setup failure, not a pass |
-| The suite cannot start (Godot missing, `artifacts/` cannot be created) | Stop, report it |
+| The suite cannot start (`run_tests.py` reports a setup failure) | Stop, report it |
 | A warning or error in the run predates the scope | Not a finding. Leave it out, or put it in a note if this scope's tests make it louder |
 | An `ERROR:` comes from a test that provokes it on purpose | Expected. Not a finding |
 | A rule holds on the main path but a sibling path bypasses it | Question 2 finding. Name the sibling path's file and line |

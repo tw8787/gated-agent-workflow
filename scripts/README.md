@@ -11,31 +11,31 @@ flowchart TD
     U[User, in a Claude session] -->|invokes| K[planning-session, implement-cards, user-review]
     U -->|invokes| CM[release-check]
     U -->|invokes| FS[finish-scope, release-milestone]
-    K -->|launches in the background| CH[run-chain.ps1]
-    CH --> AL[run-agentic-loop.ps1]
-    CH --> CL[run-critic-loop.ps1]
+    K -->|launches in the background| CH[run_chain.py]
+    CH --> AL[run_agentic_loop.py]
+    CH --> CL[run_critic_loop.py]
     CH --> NODE[Chain node: create-kanban, verify-documentation]
-    CM -->|launches in the background| CU[run-release-check.ps1]
-    AL --> R[run-claude.ps1]
+    CM -->|launches in the background| CU[run_release_check.py]
+    AL --> R[run_claude.py]
     CL --> R
     NODE --> R
     CU --> R
     R -->|claude -p, fresh context| RUN[One unattended run]
-    FS --> GP[git-publish.ps1]
+    FS --> GP[git_publish.py]
     CU --> GP
 ```
 
 | Script | Role |
 | --- | --- |
-| `run-claude.ps1` | The runner. Every unattended Claude process goes through it. |
-| `run-chain.ps1` | The chain. Runs the cycle from the PRD to the end of Verify Documentation, stopping only at a user gate. |
-| `run-agentic-loop.ps1` | The agentic loop. Builds the kanban's cards one at a time, checks each one, and commits it. |
-| `run-critic-loop.ps1` | One round of a critic loop: the PRD, the implementation, or the Documentation. |
-| `run-release-check.ps1` | The release check's looks and fixes, one step at a time, and its scripted checks. |
-| `git-publish.ps1` | The only way the workflow merges and pushes. |
-| `set-state.ps1` | The only way a skill moves `.state.md` (the update-state skill runs it). Refuses any move the state rules do not allow. |
-| `watch-loop.ps1` | Shows the unattended work live. The chain and the release check open it in its own window, and it closes itself a few seconds after they exit. |
-| `LoopSupport.psm1` | Shared support: keep-awake, notifications, the status file, the run log, usage-limit parsing, UTF-8 file access, and the state rules (reading them, and `Set-WorkflowState`, the only code that moves the state). |
+| `run_claude.py` | The runner. Every unattended Claude process goes through it. |
+| `run_chain.py` | The chain. Runs the cycle from the PRD to the end of Verify Documentation, stopping only at a user gate. |
+| `run_agentic_loop.py` | The agentic loop. Builds the kanban's cards one at a time, checks each one, and commits it. |
+| `run_critic_loop.py` | One round of a critic loop: the PRD, the implementation, or the Documentation. |
+| `run_release_check.py` | The release check's looks and fixes, one step at a time, and its scripted checks. |
+| `git_publish.py` | The only way the workflow merges and pushes. |
+| `set_state.py` | The only way a skill moves `.state.md` (the update-state skill runs it). Refuses any move the state rules do not allow. |
+| `watch_loop.py` | Shows the unattended work live. The chain and the release check open it in its own window, and it closes itself a few seconds after they exit. |
+| `state.py` | Shared support: keep-awake, notifications, the status file, the run log, usage-limit parsing, UTF-8 file access, and the state rules (reading them, and `Set-WorkflowState`, the only code that moves the state). |
 
 The chain and the loops never start Claude themselves; they call the runner. Three hooks in `.claude/hooks/` guard every run (see The guards). Everything else is files on disk.
 
@@ -52,13 +52,13 @@ Code reads it; nothing restates it. `Set-WorkflowState` refuses a move it does n
 ## Who starts what
 
 - The user invokes every skill. A skill that needs unattended work launches its script with the Bash tool's background option and ends its turn; the session is notified when the script exits. The script belongs to that session, so the session stays open while it runs: closing it stops the script, and the next launch resumes from disk. A script launched in the foreground is killed after at most 10 minutes, so no loop ever runs in the foreground.
-- planning-session, implement-cards, and user-review launch `run-chain.ps1`. release-check launches `run-release-check.ps1`. finish-scope and release-milestone call `git-publish.ps1` directly.
-- The chain and the release check open `watch-loop.ps1` in its own window when they start (`-NoWatch` skips it). The window watches the process that opened it and closes itself a few seconds after that process exits, however it exits.
+- planning-session, implement-cards, and user-review launch `run_chain.py`. release-check launches `run_release_check.py`. finish-scope and release-milestone call `git_publish.py` directly.
+- The chain and the release check open `watch_loop.py` in its own window when they start (`--no-watch` skips it). The window watches the process that opened it and closes itself a few seconds after that process exits, however it exits.
 - Every script prints its progress one short line at a time, `HH:mm` then the card or step and what happened (for example `21:19  card-19 done in 2 min, suite 1065/1065 green`). A Claude session shows a background script as its last line, cut to one line, so each line leads with what matters. The full detail is in the status file and the watch window.
-- The chain runs `run-agentic-loop.ps1` and `run-critic-loop.ps1` as child processes and waits for them. It also runs two nodes itself, create-kanban and verify-documentation, as single runs.
-- The skill the user is in moves the state at a gate, through update-state, which runs `set-state.ps1`: planning-session to Kanban after the PRD approval; user-review to Kanban (Major), Implement Cards (Minor), or Verify Documentation (accepted); finish-scope to Implementation Done. The chain moves the state for the moves the rules give it (see The chain). Nothing else writes `.state.md`: `enforce-state.py` refuses a direct edit in every session, and refuses `set-state.ps1` to an unattended run. A move the user directs is `set-state.ps1 -Manual`, which the settings ask the user to confirm.
+- The chain runs `run_agentic_loop.py` and `run_critic_loop.py` as child processes and waits for them. It also runs two nodes itself, create-kanban and verify-documentation, as single runs.
+- The skill the user is in moves the state at a gate, through update-state, which runs `set_state.py`: planning-session to Kanban after the PRD approval; user-review to Kanban (Major), Implement Cards (Minor), or Verify Documentation (accepted); finish-scope to Implementation Done. The chain moves the state for the moves the rules give it (see The chain). Nothing else writes `.state.md`: `enforce-state.py` refuses a direct edit in every session, and refuses `set_state.py` to an unattended run. A move the user directs is `set_state.py --manual`, which the settings ask the user to confirm.
 
-## The runner: run-claude.ps1
+## The runner: run_claude.py
 
 The runner starts one `claude -p` process, with the prompt on stdin, and reports what happened. Every run gets:
 
@@ -77,7 +77,7 @@ A run reports by printing a marker on its own line. The caller passes the marker
 - **Interrupted** — no marker, no usage limit, no turn cap. The runner relaunches the work at most 2 times in a row, with a notice that a cut-off run may have left partial work. It is reported only once the relaunches are spent.
 - **TurnCap** — the run reached 100 turns. A run at the cap is stuck, not interrupted. It is never relaunched.
 
-## The chain: run-chain.ps1
+## The chain: run_chain.py
 
 The chain keeps nothing in memory: on every pass it reads Current node from `.state.md` and acts on it. A first launch, a crash, a closed session, and a usage limit all resume the same way.
 
@@ -94,9 +94,9 @@ The chain keeps nothing in memory: on every pass it reads Current node from `.st
 - **A chain node.** create-kanban and verify-documentation run as one Opus run each. The prompt tells the run it is unattended and that there is no user to ask: where the skill would ask, the run writes what it needs to `current/chain-handoff.md` and prints `NEEDS_INTERVENTION`. A finished node prints `NODE_DONE`.
 - **How it ends.** The last line printed is `CHAIN_RESULT: <result>`. Exit code 0 is `done`; 2 is a gate (`gate prd`, `gate review`, `gate calls prd`, `gate calls documentation`); 1 is `intervention`. Every stop writes the status file and shows a Windows notification with the message.
 
-## The agentic loop: run-agentic-loop.ps1
+## The agentic loop: run_agentic_loop.py
 
-The loop runs at the nodes the state rules list under `loops`: `agentic` (Implement Cards), or with `-FixCards`, `agentic-fix-cards` (also User Review and Verify Documentation), when the chain has it build a critic's fix cards.
+The loop runs at the nodes the state rules list under `loops`: `agentic` (Implement Cards), or with `--fix-cards`, `agentic-fix-cards` (also User Review and Verify Documentation), when the chain has it build a critic's fix cards.
 
 ### Before the first card
 
@@ -126,7 +126,7 @@ The status shows how long the cards left should take on a clean run: no usage-li
 - **Size.** Each card counts as 3 units, plus one per test named on its Tests line and one per file on its Code files line.
 - **Rate.** Seconds per unit, from `.loop-logs/cards.csv`: the last 30 timed cards, blended with a starting rate of 15 s per unit that counts as 40 units of evidence, so one card cannot swing it. Only a card built from scratch in one run is timed; a resume after a Blocked card and a feedback pass are not. Its time leaves out the runner's usage-limit waits.
 - **Shown.** The units left times the rate, with a range of 0.75 to 1.5 times it, since cards overrun more often than they underrun. The watch window counts it down between cards, never below the cards after the current one plus a quarter of the current card's own estimate. Each card's start line in the session repeats it.
-- **Tuning.** The constants are at the top of the estimate section of `LoopSupport.psm1`. Compare `cards.csv` with the cards' units to see whether the starting rate or the size rule is off.
+- **Tuning.** The constants are at the top of the estimate section of `state.py`. Compare `cards.csv` with the cards' units to see whether the starting rate or the size rule is off.
 
 ### When a card is Blocked
 
@@ -145,17 +145,17 @@ The card is marked Blocked, the reason is written to `current/handoff-note.md`, 
 
 The user gives a fix direction in implement-cards, which appends it to the note under `## Fix direction from the user`, sets the card To do, and launches the chain again.
 
-## The critic loops: run-critic-loop.ps1
+## The critic loops: run_critic_loop.py
 
-One call runs one round of one loop, `-Loop prd`, `implementation`, or `documentation`, with the skill post-prd-critic, post-implementation-critic, or documentation-critic. The chain calls it round after round until the loop is done.
+One call runs one round of one loop, `--loop prd`, `implementation`, or `documentation`, with the skill post-prd-critic, post-implementation-critic, or documentation-critic. The chain calls it round after round until the loop is done.
 
-- **A round.** 2 Opus critics (3 with `-Critics 3`), in parallel, each writing `round-<n>-critic-<m>.md`. Then one Opus triage, which writes `triage-<n>.md`, applies the accepted findings (the PRD loop edits the PRD; the others add fix cards to the kanban), and updates `rejected.md` and `open-calls.md`.
+- **A round.** 2 Opus critics (3 with `--critics 3`), in parallel, each writing `round-<n>-critic-<m>.md`. Then one Opus triage, which writes `triage-<n>.md`, applies the accepted findings (the PRD loop edits the PRD; the others add fix cards to the kanban), and updates `rejected.md` and `open-calls.md`.
 - **Counting rounds.** The round number is the count of `triage-*.md` files plus 1. A fourth round is never started.
 - **What a later round checks.** For the PRD, the changes since `prd-round-<n>.md`. For the others, `git diff` since the commit in `base-round-<n>.txt`. Plus every item that failed in the last triage.
 - **Critics change nothing.** The round fingerprints the work before the critics run (the PRD's hash, or HEAD and `git status`) and fails if it changed.
 - **How it ends.** The last line printed is `CRITIC_RESULT: <clean | changes <k> | max-rounds | failed> open_calls=<n>`. The chain writes `done` in the loop's folder on `clean` or `max-rounds`, and stops on `failed`.
 
-## The release check: run-release-check.ps1
+## The release check: run_release_check.py
 
 It derives its next step from `current/release-check/plan.md`, the findings files, `checks.md`, and git.
 
@@ -164,14 +164,14 @@ It derives its next step from `current/release-check/plan.md`, the findings file
 - **Scripted checks.** Once every look is fixed, with no Claude run: lint on every script, leftovers, the suite at 60, 30, and 144 frames per second, and the suite in a clean clone, all with the same test count. A failure gets a Sonnet `checks-fix` run, then every check runs again. After 3 failed rounds it stops for the user.
 - It shares `current/loop.lock` with the agentic loop, and clears a dead loop's lock.
 - The last line printed is `LOOP_RESULT: <ready | intervention>`. Exit code 0 is ready for the release question; 1 is intervention, with the reason in `current/release-check/handoff-note.md`.
-- `-DryRun` prints the next step without running it.
+- `--dry-run` prints the next step without running it.
 
-## Merges and pushes: git-publish.ps1
+## Merges and pushes: git_publish.py
 
 The project settings ask before a direct `git merge`, `git push`, or `git tag`; this script is allowed instead, and it allows only these:
 
 - `merge <source>`: scope into milestone, milestone into `main`, `main` into milestone, milestone into scope.
-- `push <branch>`: `main` or a milestone branch; a scope branch only with `-SetUpstream`, its one branch-creation push.
+- `push <branch>`: `main` or a milestone branch; a scope branch only with `--set-upstream`, its one branch-creation push.
 - `push-tag <vX.Y.Z>`: an annotated tag that exists locally.
 - `delete-remote <branch>`: a scope or milestone branch already merged into the current branch.
 
@@ -181,9 +181,9 @@ It never forces, never moves a tag, and never skips a hook. A refused operation 
 
 - **`.claude/hooks/protect-unattended.py`** (a PreToolUse hook). For a run with `CLAUDE_UNATTENDED=1`, it blocks an edit or write of a protected path, a shell command that names a protected path and writes, and `--no-verify`. An interactive session passes untouched.
 - **`.claude/hooks/protect-local-docs.py`** (a PreToolUse hook). For every session, it blocks a shell command that would change `.local-docs/`, and `git clean -x` or `-X`.
-- **`.claude/hooks/enforce-state.py`** (a PreToolUse and UserPromptExpansion hook). For every session, it enforces the state rules: it refuses a project skill Claude starts (the Skill tool) or the user types (a slash command) at a node the rules do not allow, and, for an unattended run, a read of a skill's folder at such a node (the scripts tell a run to read a skill, not to start it). It refuses every direct write to `.state.md`, and `set-state.ps1` to an unattended run.
+- **`.claude/hooks/enforce-state.py`** (a PreToolUse and UserPromptExpansion hook). For every session, it enforces the state rules: it refuses a project skill Claude starts (the Skill tool) or the user types (a slash command) at a node the rules do not allow, and, for an unattended run, a read of a skill's folder at such a node (the scripts tell a run to read a skill, not to start it). It refuses every direct write to `.state.md`, and `set_state.py` to an unattended run.
 - **`.claude/hooks/shell_patterns.py`** — the shell-write patterns the hooks share, in one place.
-- **`.claude/settings.json`** denies `--no-verify`, `rm -rf`, and edits of `.local-docs/` and `docs/brainstorm.md`, and asks before a direct merge, push, or tag, and before `set-state.ps1 -Manual`.
+- **`.claude/settings.json`** denies `--no-verify`, `rm -rf`, and edits of `.local-docs/` and `docs/brainstorm.md`, and asks before a direct merge, push, or tag, and before `set_state.py --manual`.
 - The hooks' shell checks match text, so they err on the side of blocking: a command that names `.state.md` and writes any file is refused, even when the write is elsewhere. A run blocked by a hook sees the reason and reports it, never works around it.
 
 ## The files the machinery keeps
@@ -202,14 +202,14 @@ It never forces, never moves a tag, and never skips a hook. A refused operation 
 
 ### `.loop-logs/` (kept across cycles, gitignored)
 
-- `status.json` — the live status: node, state, progress, current card or round, step, elapsed time, estimate, and `needs_user`. `watch-loop.ps1` shows it. Each chain node, critic round, agentic loop, and release check starts it afresh, so nothing a finished loop wrote shows under the next one.
+- `status.json` — the live status: node, state, progress, current card or round, step, elapsed time, estimate, and `needs_user`. `watch_loop.py` shows it. Each chain node, critic round, agentic loop, and release check starts it afresh, so nothing a finished loop wrote shows under the next one.
 - `cards.csv` — one row per timed card: when it finished, its units, and its work time in seconds. The agentic loop's estimate learns its rate from it. It keeps its newest 300 rows.
 - `runs.csv` — one row per run: label, kind, model, outcome, turns, time. The first place to look for what ran and how it ended. It keeps its newest 2000 rows, a few scopes' worth.
 - `doc-critic/` — the Documentation critic's per-system log, read by the release check, deleted after the release.
 
 ### Elsewhere
 
-- `.state.md` — Current node, Last completed, and the Kanban list. Written only by `Set-WorkflowState` (through `set-state.ps1`, or by the chain for its own moves); the agentic loop also ticks a card Done in its Kanban list.
+- `.state.md` — Current node, Last completed, and the Kanban list. Written only by `Set-WorkflowState` (through `set_state.py`, or by the chain for its own moves); the agentic loop also ticks a card Done in its Kanban list.
 - `artifacts/gut-junit.xml`, `artifacts/loop-suite.log` — the last full suite the loop ran. finish-scope empties `artifacts/` when a scope closes.
 
 ## Diagnosing a stop
@@ -237,11 +237,11 @@ Before a script change is committed, from the repository root:
 - **Parse.** Every `.ps1` and `.psm1` parses with `[System.Management.Automation.Language.Parser]::ParseFile` and no errors.
 - **Lint.** `Invoke-ScriptAnalyzer -Path scripts -Recurse -Settings scripts/PSScriptAnalyzerSettings.psd1` prints nothing. The settings file says which rules are off and why. A false positive is suppressed at its site with `SuppressMessageAttribute` and a comment, never by turning its rule off.
 - **Characters.** No control character other than tab and line feed, and no non-ASCII character, in a `.ps1` or `.psm1` (see Known weak points).
-- **State rules.** `python -m unittest discover -s .claude/hooks -p "test_*.py"` passes. Run it for any change to the state rules, the hooks, or the state code in `LoopSupport.psm1`.
+- **State rules.** `python -m unittest discover -s .claude/hooks -p "test_*.py"` passes. Run it for any change to the state rules, the hooks, or the state code in `state.py`.
 
 ## Known weak points
 
-- **Untested in a real cycle.** The card loop has run end to end, and a critic loop has run a clean round. These have not yet run for real: the create-kanban node, the chain's move from the agentic loop to the Post-Implementation critic loop with fix cards, the relaunch after user-review, verify-documentation and the Documentation critic loop, and finish-scope through `git-publish.ps1`. The release check has run end to end only with a stand-in for Claude. The first run of each is watched.
-- **Backslashes through tools.** A Windows path written through a shell heredoc or a tool that reads escapes can lose a backslash and the letter after it to a control character (`\r` to a carriage return). This happened once in `run-chain.ps1`, and it silently disabled the PRD recheck after a Major update. A script edit is checked for control characters before it is committed.
+- **Untested in a real cycle.** The card loop has run end to end, and a critic loop has run a clean round. These have not yet run for real: the create-kanban node, the chain's move from the agentic loop to the Post-Implementation critic loop with fix cards, the relaunch after user-review, verify-documentation and the Documentation critic loop, and finish-scope through `git_publish.py`. The release check has run end to end only with a stand-in for Claude. The first run of each is watched.
+- **Backslashes through tools.** A Windows path written through a shell heredoc or a tool that reads escapes can lose a backslash and the letter after it to a control character (`\r` to a carriage return). This happened once in `run_chain.py`, and it silently disabled the PRD recheck after a Major update. A script edit is checked for control characters before it is committed.
 - **A failed commit mid-plan.** The loop makes the plan's commits one at a time. If a later one is refused, the earlier ones stay. The fix direction says whether to keep them.
 - **One frame rate.** The loop runs the suite at 60 frames per second only. The 30 and 144 checks run in the release check.

@@ -1,7 +1,7 @@
 ---
 name: verify-documentation
 model: sonnet
-description: "Verifies the Documentation is complete and correct, fixes stale limitations, rebuilds the System Map, and commits them, before the Documentation critic loop checks the cycle's Documentation against the code and tests. Run by the chain (scripts/run-chain.ps1) at Verify Documentation, after User Review is accepted; there is no separate user approval of the Documentation - the Documentation critic replaces it, and invoking finish-scope is the approval. Not for writing a system's Documentation from scratch, the critic itself, or deleting the PRD and kanban."
+description: "Verifies the Documentation is complete and correct, fixes stale limitations, rebuilds the System Map, and commits them, before the Documentation critic loop checks the cycle's Documentation against the code and tests. Run by the chain (scripts/run_chain.py) at Verify Documentation, after User Review is accepted; there is no separate user approval of the Documentation - the Documentation critic replaces it, and invoking finish-scope is the approval. Not for writing a system's Documentation from scratch, the critic itself, or deleting the PRD and kanban."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -18,7 +18,7 @@ allowed-tools:
 
 ## Trigger
 
-The chain (`scripts/run-chain.ps1`) runs this skill unattended at the Verify Documentation step, after the user accepts User Review. The user may also invoke it to resume, at the same step.
+The chain (`scripts/run_chain.py`) runs this skill unattended at the Verify Documentation step, after the user accepts User Review. The user may also invoke it to resume, at the same step.
 
 ## Objective
 

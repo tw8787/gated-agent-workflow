@@ -3,6 +3,7 @@
     {
       "name": "My Game",
       "adapter": "godot",
+      "conventions": ".claude/workflow/godot/conventions.md",
       "version": {"file": "project.godot", "pattern": "^config/version=\\"([^\\"]+)\\""},
       "godot": {"executable": "tools/godot/Godot_console.exe"}
     }
@@ -33,6 +34,7 @@ class Project:
 
     name: str
     adapter: object
+    conventions: str
     version_file: str
     version_pattern: str
 
@@ -62,6 +64,7 @@ def load(root: str) -> Project:
         return Project(
             name=config["name"],
             adapter=module.Adapter(root, config.get(kind, {})),
+            conventions=config["conventions"],
             version_file=version["file"],
             version_pattern=version["pattern"],
         )

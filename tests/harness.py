@@ -95,6 +95,7 @@ class Sandbox:
         write(root, "docs/scopes/scope-01-x.md", "# Scope\n")
         write(root, "docs/milestones/milestone-01-y.md", "# Milestone\n")
         write(root, "docs/decisions.md", "# Decisions\n")
+        write(root, "docs/conventions.md", "# Conventions\n")
         write(root, "src/a.gd", scenarios.GAME)
         write(root, "workflow.json", json.dumps(self.config(), indent=2) + "\n")
         write(root, "tests/test_a.gd", scenarios.TESTS)
@@ -128,6 +129,7 @@ class Sandbox:
         return {
             "name": "Test",
             "adapter": "godot",
+            "conventions": "docs/conventions.md",
             "version": {"file": "project.godot", "pattern": '^config/version="([^"]+)"'},
             "godot": godot,
         }

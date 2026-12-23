@@ -65,7 +65,10 @@ class BaseAdapter:
         raise NotImplementedError
 
     def suite_command(self, path: str, junit: str, **options) -> list[str]:
-        """The command that runs the full suite of the project at path, writing junit."""
+        """The command that runs the suite of the project at path, writing junit.
+
+        files or name narrow it to some test files or one test.
+        """
         raise NotImplementedError
 
     def lint(self, paths: list[str]) -> str:
@@ -99,10 +102,6 @@ class BaseAdapter:
     def source_files(self) -> list[str]:
         """Every tracked file lint applies to."""
         return []
-
-    def describe(self, command: str) -> str:
-        """A shell command as a step for the status view, or "" when it is not the project's."""
-        return ""
 
     # --- Shared ---
 

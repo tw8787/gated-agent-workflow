@@ -1,0 +1,35 @@
+"""Runs every test file at once, each in its own process. Exit code 0 when all pass.
+
+    python tests/run_all.py
+"""
+
+import glob
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def main() -> int:
+    environment = dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1", WORKFLOW_QUIET="1")
+    running = {
+        os.path.basename(path): subprocess.Popen(
+            [sys.executable, path], cwd=HERE, env=environment, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+        )
+        for path in sorted(glob.glob(os.path.join(HERE, "test_*.py")))
+    }  # fmt: skip
+    failed = False
+    for name, process in running.items():
+        output = process.communicate()[0]
+        summary = [line for line in output.splitlines() if line.startswith("Ran ")]
+        print(f"{'ok  ' if process.returncode == 0 else 'FAIL'} {name}: {summary[-1] if summary else 'did not run'}")
+        if process.returncode:
+            failed = True
+            print(output)
+    return 1 if failed or not running else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

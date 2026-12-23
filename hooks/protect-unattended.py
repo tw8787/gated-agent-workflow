@@ -39,6 +39,9 @@ PROTECTED_PATH_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Running the tests or lint names scripts/ but changes nothing in it.
+CHECKS_RE = re.compile(r"python3?\s+scripts/run_(tests|lint)\.py", re.IGNORECASE)
+
 
 def block(reason: str) -> None:
     """Rejects the tool call, with the reason the run reads."""
@@ -72,7 +75,7 @@ def main() -> None:
             return
         if NO_VERIFY_RE.search(command):
             block("--no-verify skips the hooks. Hooks are never bypassed.")
-        protected = PROTECTED_PATH_RE.search(command) or names_workflow_repository(command)
+        protected = PROTECTED_PATH_RE.search(CHECKS_RE.sub("", command)) or names_workflow_repository(command)
         if protected and WRITE_RE.search(command):
             block(
                 "the command names a protected path and would change it. An unattended run "

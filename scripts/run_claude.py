@@ -30,7 +30,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import desktop
-import project
 from files import changed_workflow_files, read_text, remove, workflow_files, write_text
 from loop_log import log_path, log_run, now, say, update_status
 
@@ -94,8 +93,9 @@ def describe_step(root: str, tool: dict) -> str:
         path = path[len(base) :]
     if name == "Bash":
         command = str(given.get("command", ""))
-        known = project.load(root).adapter.describe(command)
-        return known or ("Reading git" if re.search(r"\bgit\b", command) else "Running a command")
+        known = {"run_tests.py": "Running tests", "run_lint.py": "Checking lint and format"}
+        script = next((step for name, step in known.items() if name in command), "")
+        return script or ("Reading git" if re.search(r"\bgit\b", command) else "Running a command")
     steps = {
         "Edit": f"Editing {path}",
         "Write": f"Writing {path}",
