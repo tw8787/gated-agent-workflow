@@ -425,7 +425,285 @@ function Open-LoopWatcher {
     }
 }
 
+# --- The state rules (.claude/workflow/state-rules.json) and the state file ---
+#
+# The rules file is the only list of the allowed state moves and of the nodes
+# each loop runs at. Set-WorkflowState is the only code that moves .state.md
+# from node to node: the chain calls it for its moves, and scripts/set-state.ps1
+# (run by the update-state skill) for the skills' moves. A hook refuses every
+# other write to .state.md.
+
+function Get-StateRules {
+    <#
+    .SYNOPSIS
+        Returns the parsed state rules. Throws when the file is missing or malformed.
+    #>
+    param([Parameter(Mandatory)][string]$RepoRoot)
+    $path = Join-Path $RepoRoot ".claude\workflow\state-rules.json"
+    if (-not (Test-Path -LiteralPath $path)) { throw "The state rules are missing: .claude/workflow/state-rules.json." }
+    try { $rules = (Read-Utf8File -Path $path) | ConvertFrom-Json }
+    catch { throw "The state rules are not valid JSON: $($_.Exception.Message)" }
+    foreach ($field in @("nodes", "moves", "loops", "skills")) {
+        if (-not ($rules.PSObject.Properties.Name -contains $field)) { throw "The state rules have no '$field'." }
+    }
+    return $rules
+}
+
+
+function Get-LoopNode {
+    <#
+    .SYNOPSIS
+        Returns the nodes a loop may run at, from the state rules. Throws when the loop is not listed.
+    #>
+    param([Parameter(Mandatory)][string]$RepoRoot, [Parameter(Mandatory)][string]$Loop)
+    $rules = Get-StateRules -RepoRoot $RepoRoot
+    if (-not ($rules.loops.PSObject.Properties.Name -contains $Loop)) { throw "The state rules list no loop '$Loop'." }
+    return @($rules.loops.$Loop)
+}
+
+
+function Read-WorkflowState {
+    <#
+    .SYNOPSIS
+        Returns the fields of .state.md: Node, Scope, Milestone, LastCompleted, SubLine. Throws when it is missing.
+    #>
+    param([Parameter(Mandatory)][string]$RepoRoot)
+    $path = Join-Path $RepoRoot ".state.md"
+    if (-not (Test-Path -LiteralPath $path)) { throw ".state.md is missing." }
+    $text = Read-Utf8File -Path $path
+    $field = {
+        param($Pattern)
+        if ($text -match $Pattern) { return $Matches[1].Trim() }
+        return ""
+    }
+    return [pscustomobject]@{
+        Node          = & $field '(?m)^Current node:\s*(.+?)\s*$'
+        Scope         = & $field '(?m)^Scope:\s*(.+?)\s*$'
+        Milestone     = & $field '(?m)^Milestone:\s*(.+?)\s*$'
+        LastCompleted = & $field '(?m)^Last completed:\s*(.+?)\s*$'
+        SubLine       = & $field '(?m)^Last completed:.*\r?\n  - (.+?)\s*$'
+    }
+}
+
+
+function Get-StateBranchName {
+    # The branch named after a scope or milestone file ("" when none is picked).
+    param([string]$File)
+    if ($File -in @("", "not yet picked")) { return "" }
+    return ($File -replace '\.md$', '')
+}
+
+
+function Test-GitRef {
+    # True when the ref (refs/heads/..., refs/tags/...) exists.
+    param([Parameter(Mandatory)][string]$RepoRoot, [Parameter(Mandatory)][string]$Ref)
+    & git -C $RepoRoot rev-parse --verify --quiet $Ref 2>$null | Out-Null
+    return ($LASTEXITCODE -eq 0)
+}
+
+
+function Test-MergedOrGone {
+    # True when the branch is gone locally (git branch -d deletes only a merged
+    # branch, and -D is never used), or is an ancestor of the target.
+    param([Parameter(Mandatory)][string]$RepoRoot, [Parameter(Mandatory)][string]$Branch, [Parameter(Mandatory)][string]$Target)
+    if (-not (Test-GitRef -RepoRoot $RepoRoot -Ref "refs/heads/$Branch")) { return $true }
+    & git -C $RepoRoot merge-base --is-ancestor $Branch $Target 2>$null | Out-Null
+    return ($LASTEXITCODE -eq 0)
+}
+
+
+function Test-StateCheck {
+    <#
+    .SYNOPSIS
+        Returns "" when a move's check holds on disk, or the reason it does not. An unknown check fails.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$Check,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Scope,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Milestone
+    )
+    $current = Join-Path $RepoRoot "current"
+    $kanban = Read-Utf8File -Path (Join-Path $current "kanban.md")
+    $scopeBranch = Get-StateBranchName $Scope
+    $milestoneBranch = Get-StateBranchName $Milestone
+    switch ($Check) {
+        "milestone-file" { if ($Milestone -and (Test-Path (Join-Path $RepoRoot "docs\milestones\$Milestone"))) { return "" }; return "docs/milestones/$Milestone does not exist" }
+        "milestone-branch" { if ($milestoneBranch -and (Test-GitRef $RepoRoot "refs/heads/$milestoneBranch")) { return "" }; return "the milestone branch '$milestoneBranch' does not exist" }
+        "scope-file" { if ($Scope -and (Test-Path (Join-Path $RepoRoot "docs\scopes\$Scope"))) { return "" }; return "docs/scopes/$Scope does not exist" }
+        "scope-branch" { if ($scopeBranch -and (Test-GitRef $RepoRoot "refs/heads/$scopeBranch")) { return "" }; return "the scope branch '$scopeBranch' does not exist" }
+        "prd-exists" { if (Test-Path (Join-Path $current "prd.md")) { return "" }; return "current/prd.md does not exist" }
+        "kanban-exists" { if (Test-Path (Join-Path $current "kanban.md")) { return "" }; return "current/kanban.md does not exist" }
+        "prd-and-kanban-deleted" {
+            if ((Test-Path (Join-Path $current "prd.md")) -or (Test-Path (Join-Path $current "kanban.md"))) { return "current/prd.md or current/kanban.md still exists" }
+            return ""
+        }
+        "decisions-committed" {
+            $changes = (& git -C $RepoRoot status --porcelain -- docs/decisions.md) -join ""
+            if ($changes.Trim() -eq "") { return "" }; return "docs/decisions.md has uncommitted changes"
+        }
+        "all-cards-done" {
+            $statuses = @([regex]::Matches($kanban, '(?m)^- Status: (.+?)\s*$') | ForEach-Object { $_.Groups[1].Value })
+            if ($statuses.Count -eq 0) { return "the kanban has no cards" }
+            $open = @($statuses | Where-Object { $_ -ne "Done" })
+            if ($open.Count -eq 0) { return "" }; return "$($open.Count) card(s) are not Done"
+        }
+        "a-card-to-do" { if ($kanban -match '(?m)^- Status: To do\s*$') { return "" }; return "no card is To do: a Minor update returns its cards to To do" }
+        "prd-recheck-seeded" { if (Test-Path (Join-Path $current "critic\prd\recheck-base.md")) { return "" }; return "current/critic/prd/recheck-base.md does not exist: a Major update seeds the PRD recheck" }
+        "documentation-verified" { if (Test-Path (Join-Path $current "critic\documentation\verified")) { return "" }; return "the Documentation is not verified (no current/critic/documentation/verified)" }
+        "documentation-loop-done" { if (Test-Path (Join-Path $current "critic\documentation\done")) { return "" }; return "the Documentation critic loop is not done" }
+        "no-open-calls-documentation" {
+            $calls = Read-Utf8File -Path (Join-Path $current "critic\documentation\open-calls.md")
+            if ($calls -match '(?m)^- ') { return "the Documentation critic holds open calls" }; return ""
+        }
+        "scope-branch-merged" {
+            if (-not $scopeBranch -or -not $milestoneBranch) { return "no scope or milestone is picked" }
+            if (Test-MergedOrGone $RepoRoot $scopeBranch $milestoneBranch) { return "" }
+            return "the scope branch '$scopeBranch' is not merged into '$milestoneBranch'"
+        }
+        "milestone-merged-to-main" {
+            if (-not $milestoneBranch) { return "no milestone is picked" }
+            if (Test-MergedOrGone $RepoRoot $milestoneBranch "main") { return "" }
+            return "the milestone branch '$milestoneBranch' is not merged into main"
+        }
+        "release-tag" {
+            $project = (& git -C $RepoRoot show main:project.godot 2>$null) -join "`n"
+            if ($project -notmatch '(?m)^config/version="([^"]+)"') { return "main's project.godot has no config/version" }
+            $version = $Matches[1]
+            if ($version -match '-dev$') { return "main still carries the -dev version $version" }
+            if (Test-GitRef $RepoRoot "refs/tags/v$version") { return "" }
+            return "the tag v$version does not exist"
+        }
+        default { return "the state rules name an unknown check '$Check'" }
+    }
+}
+
+
+function Write-WorkflowStateFile {
+    <#
+    .SYNOPSIS
+        Writes .state.md in its fixed format, with the PRD, Kanban, and card list read from disk.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$Node,
+        [Parameter(Mandatory)][string]$Scope,
+        [Parameter(Mandatory)][string]$Milestone,
+        [Parameter(Mandatory)][string]$LastCompleted,
+        [Parameter(Mandatory)][string]$SubLine
+    )
+    $dash = [char]0x2014
+    $prdFile = Join-Path $RepoRoot "current\prd.md"
+    $kanbanFile = Join-Path $RepoRoot "current\kanban.md"
+    $deleted = ($Node -eq "Implementation Done")
+    $prd = if (Test-Path $prdFile) { "exists $dash current/prd.md" } elseif ($deleted) { "deleted after Documentation" } else { "not yet written" }
+    $lines = @("# State $dash where we are in the workflow graph", "", "Current node: $Node", "Scope: $Scope", "Milestone: $Milestone", "", "PRD: $prd")
+    if (Test-Path $kanbanFile) {
+        $lines += "Kanban: exists $dash current/kanban.md"
+        $lines += @([regex]::Matches((Read-Utf8File -Path $kanbanFile), '(?ms)^### (card-\d+-[a-z0-9-]+):.*?^- Status: ([^\r\n]+)') |
+            ForEach-Object { "  - $($_.Groups[1].Value): $(($_.Groups[2].Value -split ' - ')[0].Trim())" })
+    } elseif ($deleted) {
+        $lines += "Kanban: deleted after Documentation"
+    } else {
+        $lines += "Kanban: not yet created"
+    }
+    $lines += @("", "Last completed: $LastCompleted", "  - $SubLine", "")
+    Write-Utf8File -Path (Join-Path $RepoRoot ".state.md") -Text ($lines -join "`n")
+}
+
+
+function Set-WorkflowState {
+    <#
+    .SYNOPSIS
+        Moves .state.md to the destination node, only by a move the state rules list for this mover.
+
+    .DESCRIPTION
+        By is "chain" (scripts/run-chain.ps1) or "skill" (scripts/set-state.ps1,
+        run by the update-state skill). The move must be listed in the rules
+        with this mover, and every check it names must hold on disk. Scope and
+        Milestone are set from the checked-out branch where the move says so.
+        Throws, writing nothing, when the move is refused. Returns the new state.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$Destination,
+        [Parameter(Mandatory)][ValidateSet("chain", "skill")][string]$By
+    )
+    $rules = Get-StateRules -RepoRoot $RepoRoot
+    $state = Read-WorkflowState -RepoRoot $RepoRoot
+    $move = @($rules.moves | Where-Object { $_.from -eq $state.Node -and $_.to -eq $Destination })
+    if ($move.Count -eq 0) {
+        $exits = @($rules.moves | Where-Object { $_.from -eq $state.Node } | ForEach-Object { $_.to })
+        throw "Refused: the state rules have no move from '$($state.Node)' to '$Destination'. From '$($state.Node)' the moves are: $(if ($exits) { $exits -join ', ' } else { 'none' })."
+    }
+    $move = $move[0]
+    if (-not (@($move.by) -contains $By)) {
+        throw "Refused: the move from '$($state.Node)' to '$Destination' is made by $(@($move.by) -join ' or '), not by the $By."
+    }
+    $scope = $state.Scope
+    $milestone = $state.Milestone
+    $setRule = if ($move.PSObject.Properties.Name -contains "set") { $move.set } else { "" }
+    $branch = ((& git -C $RepoRoot branch --show-current) -join "").Trim()
+    switch ($setRule) {
+        "" { }
+        "milestone-from-branch" { $milestone = "$branch.md" }
+        "scope-from-branch" { $scope = "$branch.md" }
+        "reset" { $scope = "not yet picked"; $milestone = "not yet picked" }
+        default { throw "Refused: the state rules name an unknown set rule '$setRule'." }
+    }
+    # A reset clears Scope and Milestone after the move; its checks are about
+    # the milestone being released, so they read the values from before it.
+    $checkScope = if ($setRule -eq "reset") { $state.Scope } else { $scope }
+    $checkMilestone = if ($setRule -eq "reset") { $state.Milestone } else { $milestone }
+    $failed = @(foreach ($check in @($move.checks)) {
+        $reason = Test-StateCheck -RepoRoot $RepoRoot -Check $check -Scope $checkScope -Milestone $checkMilestone
+        if ($reason) { "${check}: $reason" }
+    })
+    if ($failed.Count -gt 0) {
+        throw "Refused: '$($state.Node)' is not finished, so the state cannot move to '$Destination'. $($failed -join '; ')."
+    }
+    $lastCompleted = if ($move.PSObject.Properties.Name -contains "last_completed") { $move.last_completed } else { $state.Node }
+    Write-WorkflowStateFile -RepoRoot $RepoRoot -Node $Destination -Scope $scope -Milestone $milestone -LastCompleted $lastCompleted -SubLine $move.sub_line
+    return Read-WorkflowState -RepoRoot $RepoRoot
+}
+
+
+function Set-WorkflowStateManual {
+    <#
+    .SYNOPSIS
+        A move the user directs: any listed node, Last completed kept, or given when .state.md is missing.
+
+    .DESCRIPTION
+        The settings ask the user before scripts/set-state.ps1 runs with -Manual,
+        so a manual move is never made without the user's confirmation. The
+        destination must still be a node the rules list.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$Destination,
+        [string]$Scope = "",
+        [string]$Milestone = "",
+        [string]$LastCompleted = "",
+        [string]$SubLine = ""
+    )
+    $rules = Get-StateRules -RepoRoot $RepoRoot
+    if (-not (@($rules.nodes) -contains $Destination)) { throw "Refused: '$Destination' is not a node in the state rules: $(@($rules.nodes) -join ', ')." }
+    $existing = $null
+    if (Test-Path (Join-Path $RepoRoot ".state.md")) { $existing = Read-WorkflowState -RepoRoot $RepoRoot }
+    if (-not $existing -and (-not $Scope -or -not $Milestone -or -not $LastCompleted)) {
+        throw "Refused: .state.md is missing, so a manual move needs -Scope, -Milestone, and -LastCompleted (use 'not yet picked' and 'none' where they apply)."
+    }
+    $newScope = if ($Scope) { $Scope } else { $existing.Scope }
+    $newMilestone = if ($Milestone) { $Milestone } else { $existing.Milestone }
+    $newLast = if ($LastCompleted) { $LastCompleted } else { $existing.LastCompleted }
+    $newSub = if ($SubLine) { $SubLine } elseif ($existing -and -not $LastCompleted) { $existing.SubLine } else { "moved by the user" }
+    if ($newLast -ne "none" -and -not (@($rules.nodes) -contains $newLast)) { throw "Refused: Last completed '$newLast' is not a node in the state rules." }
+    Write-WorkflowStateFile -RepoRoot $RepoRoot -Node $Destination -Scope $newScope -Milestone $newMilestone -LastCompleted $newLast -SubLine $newSub
+    return Read-WorkflowState -RepoRoot $RepoRoot
+}
+
 Export-ModuleMember -Function Read-Utf8File, Write-Utf8File, Get-LoopLogDirectory, Enable-KeepAwake,
     Show-LoopNotification, Update-LoopStatus, Add-RunLogEntry, Test-UsageLimitText, Get-UsageWaitSeconds,
     Write-LoopLine, Open-LoopWatcher, Get-CardUnits, Add-CardTimeEntry, Get-SecondsPerUnit,
-    Get-CardsEstimate, Format-Duration, Format-Estimate
+    Get-CardsEstimate, Format-Duration, Format-Estimate, Get-StateRules, Get-LoopNode,
+    Read-WorkflowState, Set-WorkflowState, Set-WorkflowStateManual

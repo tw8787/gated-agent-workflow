@@ -48,7 +48,7 @@ After the release, `main` stays at the release version. The next `-dev` version 
 A refusal from the script is a stop: report it, never work around it.
 
 1. **Guard.** Stop and report it if any of these is true:
-   - Current node is not Implementation Done.
+   - The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it.
    - The current branch is neither the milestone branch (the branch named after the milestone file) nor `main`. The milestone branch is where a release starts; `main` is where a release that stopped after its merge resumes.
    - The milestone file does not exist in `docs/milestones/`.
    - A scope branch still exists. Every scope is closed and its branch deleted before the release. Stop and report the scope branches.
@@ -125,7 +125,7 @@ From Milestone, the user picks the next milestone.
 
 | Situation | Action |
 |-----------|--------|
-| Current node is not Implementation Done | Stop. Report the current state |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | On neither the milestone branch nor `main` | Stop. Report the current branch |
 | On `main`, but steps 3–4 are not all done | Stop. The release has not merged yet; it continues on the milestone branch |
 | Milestone file does not exist | Stop. Report it |

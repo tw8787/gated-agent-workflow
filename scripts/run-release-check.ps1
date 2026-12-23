@@ -478,7 +478,11 @@ if (-not (Test-Path $StateFile)) { Stop-Loop -Code 1 -Message ".state.md is miss
 if (-not (Test-Path $PlanFile)) { Stop-Loop -Code 1 -Message "current/release-check/plan.md is missing: invoke /release-check, which writes it." }
 if (-not (Test-Path $GodotExe)) { Stop-Loop -Code 1 -Message "tools/godot/Godot_console.exe is missing." }
 $stateText = Read-Utf8File -Path $StateFile
-if ($stateText -notmatch '(?m)^Current node:\s*Implementation Done\s*$') { Stop-Loop -Code 1 -Message "Current node is not Implementation Done. The release check runs only there." }
+# Where the release check may run is in the state rules, never here.
+try { $allowedNodes = @(Get-LoopNode -RepoRoot $RepoRoot -Loop "release-check") }
+catch { Stop-Loop -Code 1 -Message $_.Exception.Message }
+$currentNode = if ($stateText -match '(?m)^Current node:\s*(.+?)\s*$') { $Matches[1] } else { "" }
+if (-not ($allowedNodes -contains $currentNode)) { Stop-Loop -Code 1 -Message "Current node is '$currentNode'. The state rules let the release check run only at: $($allowedNodes -join ', ')." }
 $MilestoneBranch = if ($stateText -match '(?m)^Milestone:\s*(\S+)\.md\s*$') { $Matches[1] } else { "" }
 $branch = ((Invoke-Native { git branch --show-current }).Lines -join "").Trim()
 if ($MilestoneBranch -eq "" -or $branch -ne $MilestoneBranch) { Stop-Loop -Code 1 -Message "Not on the milestone branch: expected '$MilestoneBranch', on '$branch'." }

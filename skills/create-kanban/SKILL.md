@@ -48,7 +48,7 @@ Read `.state.md`, then verify it against disk:
 Stop, do no work, and report the current state and what to invoke instead, if any of these is true:
 
 - `.state.md` is missing. Offer to recreate it from disk with user approval, or start at the beginning of the graph. Recreate it only with the user's approval.
-- Current node is not `Kanban`. This skill runs only after the PRD is approved. If the current node is `Implement Cards` and Last completed is `User Review`, and both `current/prd.md` and `current/kanban.md` exist, add a PRD-vs-kanban check to the stop report (see below).
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. This skill runs only after the PRD is approved. The rules also allow it at `Implement Cards` after `User Review`, for one thing only: do no work and stop, and if both `current/prd.md` and `current/kanban.md` exist, add a PRD-vs-kanban check to the stop report (see below).
 - The current git branch is not the scope branch. Derive the expected branch from Scope: the scope branch is named after the scope file.
 - `current/prd.md` is missing. There is no kanban without a PRD. Tell the user to run the Planning Session first (or User Review, for a Major update).
 - The scope file or the milestone file is missing. Files on disk win.
@@ -179,7 +179,7 @@ If the skill stopped at the guard or at any step, report instead: what the curre
 | Scenario | Action |
 | --- | --- |
 | `.state.md` missing | Stop, offer to recreate it from disk with approval, or start at the beginning of the graph |
-| Current node is not `Kanban` | Stop, do no work, tell the user the current node and the skill for that node |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | Current node is `Implement Cards`, Last completed `User Review`, PRD was edited | Stop. Run the PRD-vs-kanban check. Match → `/implement-cards`. Differ → list the differences, `/user-review` to triage as Major |
 | Not on the scope branch | Stop. The kanban is created on the scope branch |
 | `current/prd.md` missing | Stop, tell the user to run the Planning Session first (or User Review, for a Major update) |

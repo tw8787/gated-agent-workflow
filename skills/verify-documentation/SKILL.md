@@ -42,7 +42,7 @@ Read these, in this order, before verifying:
 
 Verify the context, then stop and report if any of these is true:
 
-- The current node is not `Verify Documentation`. The guard checks the current node and the files on disk only. Stop and report the current state and the skill that state expects.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it.
 - Not on the scope branch. Derive the expected branch from the scope and milestone in `.state.md` and compare it to the actual git branch.
 - No Documentation files exist in `docs/documentation/`. Nothing to verify. Stop and report it.
 - The System Map does not exist (`docs/system-map.md`). Stop and report it.
@@ -130,7 +130,7 @@ Next: the Documentation critic loop (the chain runs it)
 
 | Scenario | Action |
 | --- | --- |
-| Current node is not Verify Documentation | Stop. Report the current state and the skill that state expects |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | Not on the scope branch | Stop, report it |
 | No Documentation files exist | Stop. Nothing to verify — report it |
 | System Map does not exist | Stop, report it |

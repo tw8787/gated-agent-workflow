@@ -69,7 +69,7 @@ Read `.state.md`, then verify it against disk:
 Stop, do no work, and report the current state and what to invoke instead, if any of these is true:
 
 - `.state.md` is missing. Offer to recreate it from disk with user approval, or start at the beginning of the graph. Recreate it only with the user's approval.
-- Current node is not `Milestone`. This skill runs only at the beginning of a cycle, on `main`, with no scope or milestone picked yet.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. This skill runs only at the beginning of a cycle, on `main`, with no scope or milestone picked yet.
 - The current git branch is not `main`. The milestone branch is created off `main`, and only `main`.
 - `git status` shows uncommitted changes other than the milestone file itself. Leave the other changes alone — commit only the milestone file.
 - The files on disk contradict `.state.md` — a PRD or kanban exists, or a scope or milestone is already named. Files on disk win.
@@ -186,7 +186,7 @@ If the skill stopped at the guard or at any step, report instead: what the curre
 | Scenario | Action |
 |---|---|
 | `.state.md` missing | Stop, offer to recreate it from disk with approval, or start at the beginning of the graph |
-| Current node is not `Milestone` | Stop, do no work, tell the user the current node and the skill for that node |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | Not on `main` | Stop. The milestone branch is created off `main` |
 | No milestone file, or more than one candidate | Stop and ask which file to add |
 | Milestone file already tracked on `main` | Stop, tell the user to delete it from `main` first, then invoke this skill again |

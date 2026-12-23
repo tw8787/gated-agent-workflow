@@ -47,7 +47,7 @@ The feedback is in the session context — the user just gave it. It can be one 
 
 Verify the context, then stop and report if any of these is true:
 
-- The current node is not `User Review`, `Kanban` (open calls on a Major update's PRD recheck), or `Verify Documentation` (open calls from the Documentation critic). The guard checks the current node and the files on disk only. Stop and report the current state and the skill that state expects.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. The rules allow it at `User Review`, and at `Kanban` or `Verify Documentation` only while that node's critic loop holds open calls.
 - Not on the scope branch. Derive the expected branch from the scope and milestone in `.state.md` and compare it to the actual git branch.
 - The PRD does not exist (`current/prd.md`). Feedback is about the scope's plan — without a PRD there is nothing to change. Stop and report it.
 - The kanban does not exist (`current/kanban.md`). Stop and report it.
@@ -183,7 +183,7 @@ Next: keep this session open; closing it stops the chain.
 
 | Scenario | Action |
 | --- | --- |
-| Current node is not User Review | Stop. Report the current state and the skill that state expects |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | Not on the scope branch | Stop, report it |
 | PRD does not exist | Stop. Feedback is about the scope's plan — report it |
 | Kanban does not exist | Stop, report it |

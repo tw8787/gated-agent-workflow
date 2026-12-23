@@ -1,0 +1,191 @@
+{
+  "about": "The workflow's state rules, as data. The only list of where each project skill may run, where each loop may run, and which state moves are allowed. Read by .claude/hooks/enforce-state.py (skills), scripts/LoopSupport.psm1 (moves and loops), and tested by .claude/hooks/test_enforce_state.py. A skill folder in .claude/skills/ with no entry here is refused everywhere. A condition the code does not know is refused.",
+  "nodes": [
+    "Milestone",
+    "Scope",
+    "Planning Session",
+    "Kanban",
+    "Implement Cards",
+    "User Review",
+    "Verify Documentation",
+    "Delete PRD + Kanban",
+    "Implementation Done"
+  ],
+  "conditions": {
+    "blocked-card": "current/kanban.md has a card whose Status is Blocked",
+    "open-calls:prd": "current/critic/prd/open-calls.md lists at least one '- ' item",
+    "open-calls:documentation": "current/critic/documentation/open-calls.md lists at least one '- ' item",
+    "prd-recheck": "current/critic/prd/recheck-base.md exists and current/critic/prd/done does not",
+    "last-completed:<node>": ".state.md's Last completed is <node>"
+  },
+  "state_missing_allows": ["update-state"],
+  "skills": {
+    "add-milestone": {
+      "invoke": [{ "nodes": ["Milestone"] }],
+      "unattended": []
+    },
+    "add-scope": {
+      "invoke": [{ "nodes": ["Scope", "Implementation Done"] }],
+      "unattended": []
+    },
+    "planning-session": {
+      "invoke": [{ "nodes": ["Planning Session"] }],
+      "unattended": []
+    },
+    "write-prd": {
+      "invoke": [{ "nodes": ["Planning Session", "User Review"] }],
+      "unattended": []
+    },
+    "update-decisions": {
+      "invoke": [{ "nodes": ["Planning Session", "User Review"] }],
+      "unattended": []
+    },
+    "post-prd-critic": {
+      "invoke": [],
+      "unattended": [
+        { "nodes": ["Planning Session"] },
+        { "nodes": ["Kanban"], "when": "prd-recheck" }
+      ]
+    },
+    "create-kanban": {
+      "invoke": [
+        { "nodes": ["Kanban"] },
+        { "nodes": ["Implement Cards"], "when": "last-completed:User Review", "why": "its PRD-vs-kanban stop report after a Minor update" }
+      ],
+      "unattended": [{ "nodes": ["Kanban"] }]
+    },
+    "implement-cards": {
+      "invoke": [
+        { "nodes": ["Implement Cards"] },
+        { "nodes": ["User Review", "Verify Documentation"], "when": "blocked-card", "why": "resuming a Blocked critic fix card" }
+      ],
+      "unattended": [
+        { "nodes": ["Implement Cards", "User Review", "Verify Documentation"], "why": "card runs, and critic fix cards" },
+        { "nodes": ["Implementation Done"], "why": "a release check fix step reads its coding conventions" }
+      ]
+    },
+    "post-implementation-critic": {
+      "invoke": [],
+      "unattended": [{ "nodes": ["User Review"] }]
+    },
+    "user-review": {
+      "invoke": [
+        { "nodes": ["User Review"] },
+        { "nodes": ["Kanban"], "when": "open-calls:prd" },
+        { "nodes": ["Verify Documentation"], "when": "open-calls:documentation" }
+      ],
+      "unattended": []
+    },
+    "verify-documentation": {
+      "invoke": [],
+      "unattended": [{ "nodes": ["Verify Documentation"] }]
+    },
+    "documentation-critic": {
+      "invoke": [],
+      "unattended": [{ "nodes": ["Verify Documentation"] }]
+    },
+    "write-documentation": {
+      "invoke": [],
+      "unattended": [
+        { "nodes": ["Implement Cards", "User Review", "Verify Documentation"], "why": "card runs, and critic fix cards" },
+        { "nodes": ["Implementation Done"], "why": "a release check fix step reads its Documentation format" }
+      ]
+    },
+    "test-godot": {
+      "invoke": [{ "nodes": ["Delete PRD + Kanban", "Implementation Done"], "why": "the merge checks of finish-scope and release-milestone" }],
+      "unattended": [{ "nodes": ["Implement Cards", "User Review", "Verify Documentation"], "why": "card runs, and critic fix cards" }]
+    },
+    "finish-scope": {
+      "invoke": [{ "nodes": ["Delete PRD + Kanban"] }],
+      "unattended": []
+    },
+    "release-check": {
+      "invoke": [{ "nodes": ["Implementation Done"] }],
+      "unattended": [{ "nodes": ["Implementation Done"] }]
+    },
+    "release-milestone": {
+      "invoke": [{ "nodes": ["Implementation Done"] }],
+      "unattended": []
+    },
+    "commit": {
+      "invoke": [{ "nodes": ["*"], "why": "it has its own branch and type guards" }],
+      "unattended": [{ "nodes": ["Verify Documentation", "Implementation Done"], "why": "verify-documentation and release check fix steps; card runs never commit" }]
+    },
+    "update-state": {
+      "invoke": [{ "nodes": ["*"], "why": "scripts/set-state.ps1 refuses any move not listed under moves" }],
+      "unattended": []
+    }
+  },
+  "loops": {
+    "agentic": ["Implement Cards"],
+    "agentic-fix-cards": ["Implement Cards", "User Review", "Verify Documentation"],
+    "release-check": ["Implementation Done"]
+  },
+  "moves": [
+    {
+      "from": "Milestone", "to": "Scope", "by": ["skill"],
+      "sub_line": "milestone added, committed on the milestone branch, branch pushed",
+      "set": "milestone-from-branch",
+      "checks": ["milestone-file", "milestone-branch"]
+    },
+    {
+      "from": "Scope", "to": "Planning Session", "by": ["skill"],
+      "sub_line": "scope added, committed on the scope branch, branch pushed",
+      "set": "scope-from-branch",
+      "checks": ["scope-file", "scope-branch"]
+    },
+    {
+      "from": "Planning Session", "to": "Kanban", "by": ["skill"],
+      "sub_line": "PRD written, PRD critic loop done, user approved the PRD, decisions committed in docs/decisions.md",
+      "checks": ["prd-exists", "decisions-committed"]
+    },
+    {
+      "from": "Kanban", "to": "Implement Cards", "by": ["chain"],
+      "sub_line": "kanban created",
+      "checks": ["prd-exists", "kanban-exists"]
+    },
+    {
+      "from": "Implement Cards", "to": "User Review", "by": ["chain", "skill"],
+      "sub_line": "all cards done and committed, full suite green",
+      "checks": ["kanban-exists", "all-cards-done"]
+    },
+    {
+      "from": "User Review", "to": "Implement Cards", "by": ["skill"],
+      "sub_line": "feedback recorded in kanban cards (and the PRD for a tuning value)",
+      "checks": ["kanban-exists", "a-card-to-do"]
+    },
+    {
+      "from": "User Review", "to": "Kanban", "by": ["skill"],
+      "sub_line": "PRD updated via write-prd for a Major update",
+      "checks": ["prd-exists", "prd-recheck-seeded"]
+    },
+    {
+      "from": "User Review", "to": "Verify Documentation", "by": ["skill"],
+      "sub_line": "accepted unchanged",
+      "checks": ["kanban-exists", "all-cards-done"]
+    },
+    {
+      "from": "Verify Documentation", "to": "Delete PRD + Kanban", "by": ["chain"],
+      "sub_line": "Documentation verified and committed, Documentation critic loop done",
+      "checks": ["documentation-verified", "documentation-loop-done", "no-open-calls-documentation", "all-cards-done"]
+    },
+    {
+      "from": "Delete PRD + Kanban", "to": "Implementation Done", "by": ["skill"],
+      "sub_line": "PRD and kanban deleted, scope merged into the milestone branch, scope branch deleted",
+      "checks": ["prd-and-kanban-deleted", "scope-branch-merged"]
+    },
+    {
+      "from": "Implementation Done", "to": "Planning Session", "by": ["skill"],
+      "last_completed": "Scope",
+      "sub_line": "scope added, committed on the scope branch, branch pushed",
+      "set": "scope-from-branch",
+      "checks": ["scope-file", "scope-branch"]
+    },
+    {
+      "from": "Implementation Done", "to": "Milestone", "by": ["skill"],
+      "sub_line": "milestone released, merged into main, version set to the release version and tagged",
+      "set": "reset",
+      "checks": ["milestone-merged-to-main", "release-tag"]
+    }
+  ]
+}

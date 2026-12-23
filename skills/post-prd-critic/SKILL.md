@@ -51,7 +51,7 @@ Never load `docs/brainstorm.md`. Never load all scopes, all Documentation, or th
 Run `git status`, `git branch --show-current`, and `git log --oneline -3`. Stop, do no checking, and report the current state and what to invoke instead, if any of these is true:
 
 - `.state.md` is missing.
-- Current node is not `Planning Session`. The critic runs only inside the Planning Session's critic loop.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. The critic runs only inside a PRD critic loop: the Planning Session's, or the recheck at `Kanban` after a Major update.
 - The current git branch is not the scope branch. Derive the expected branch from Scope: the scope branch is named after the scope file.
 - `current/prd.md` does not exist. There is nothing to check — the Planning Session has not written the PRD yet.
 - `current/kanban.md` exists. The PRD is past the critic.
@@ -235,7 +235,7 @@ If the skill stopped at the guard, report instead: what the current state is, wh
 | Scenario | Action |
 |---|---|
 | `.state.md` missing | Stop, report it |
-| Current node is not `Planning Session` | Stop. Report the current node and the skill for that node |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | Not on the scope branch | Stop, report it |
 | `current/prd.md` missing | Stop. Nothing to check — the Planning Session writes the PRD first |
 | `current/kanban.md` exists | Stop. The PRD is past the critic |

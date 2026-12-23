@@ -23,43 +23,25 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shell_patterns import (  # noqa: E402 - the hook folder is not a package
+    FILE_TOOLS,
+    NO_VERIFY_RE,
+    SHELL_TOOLS,
+    WRITE_RE,
+    relative_to_project,
+)
+
 PROTECTED_PATH_RE = re.compile(
     r"(^|[\s\"'=/\\])(\.local-docs[/\\]|\.state\.md\b|scripts[/\\]|\.claude[/\\]|CLAUDE\.md\b)",
     re.IGNORECASE,
 )
-
-WRITE_PATTERNS = [
-    r">(?!&|\s*/dev/null|\s*\$null)",  # redirect into a file (not 2>&1, not /dev/null)
-    r"\b(sed|perl)\b[^|;&\n]*\s-[A-Za-z]*i",  # in-place edit
-    r"\b(rm|rmdir|unlink|shred|mv|cp|tee|touch|truncate|chmod|attrib|ln|dd|install)\b",
-    r"\b(Set-Content|Add-Content|Out-File|Clear-Content|Remove-Item|Move-Item|"
-    r"Copy-Item|Rename-Item|New-Item|Set-ItemProperty)\b",
-    r"\b(del|erase|move|copy|ren|rename|xcopy|robocopy)\b",  # cmd.exe
-    r"File\]::(Write|Append|Delete|Move|Copy|Create|Replace|Open)",  # .NET
-    r"\bgit\b[^|;&\n]*\b(rm|mv|checkout|restore|clean|stash|reset)\b",
-]
-WRITE_RE = re.compile("|".join(WRITE_PATTERNS), re.IGNORECASE)
-NO_VERIFY_RE = re.compile(r"\bgit\b[^|;&\n]*--no-verify\b", re.IGNORECASE)
-
-FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-SHELL_TOOLS = {"Bash", "PowerShell"}
 
 
 def block(reason: str) -> None:
     """Rejects the tool call, with the reason the run reads."""
     print(f"Blocked by .claude/hooks/protect-unattended.py: {reason}", file=sys.stderr)
     sys.exit(2)
-
-
-def relative_to_project(path: str) -> str:
-    """Returns the path relative to the project root, with forward slashes."""
-    project = os.environ.get("CLAUDE_PROJECT_DIR", "")
-    normalized = path.replace("\\", "/")
-    if project:
-        root = project.replace("\\", "/").rstrip("/") + "/"
-        if normalized.lower().startswith(root.lower()):
-            return normalized[len(root):]
-    return normalized
 
 
 def main() -> None:

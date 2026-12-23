@@ -58,7 +58,7 @@ A refusal from the script is a stop: report it, never work around it.
 
 Verify the context, then stop and report if any of these is true:
 
-- The current node is not `Delete PRD + Kanban`. The guard checks the current node and the files on disk only. Stop and report the current state and the skill that state expects.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it.
 - The PRD does not exist (`current/prd.md`) or the kanban does not exist (`current/kanban.md`). Stop and report it.
 - A card in the kanban is not Done. A scope closes only when all of its PRD work is done — nothing carries forward. Stop and report the unfinished cards, with their IDs and statuses.
 - The milestone branch does not exist. There is nothing to merge into. Stop and report it.
@@ -147,7 +147,7 @@ From Implementation Done, the user chooses more scopes, or releasing the milesto
 
 | Scenario | Action |
 | --- | --- |
-| Current node is not Delete PRD + Kanban | Stop. Report the current state and the skill that state expects |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | On neither the scope branch nor a milestone branch that already contains the scope merge | Stop, report the branch |
 | On the milestone branch, scope branch already merged | Resume: run the suite on the milestone branch, skip the merge, then delete the cycle's files, then the branch |
 | A merge is in progress | Stop. The user finishes the merge commit, then re-invokes |

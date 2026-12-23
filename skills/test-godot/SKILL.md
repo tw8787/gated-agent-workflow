@@ -28,7 +28,7 @@ The run to make is in the session context: which tests to run (the card's test f
 
 1. `.gutconfig.json` — the GUT configuration (test directories, JUnit XML output). If it is missing, the setup is wrong.
 2. The test file(s) to run, in `res://tests/` — confirm they exist and extend `GutTest`.
-3. `.state.md` — the current node, scope, and milestone. This skill runs while Current node is `Implement Cards` (dispatched by implement-cards), or under the merge-check exception below.
+3. `.state.md` — the current node, scope, and milestone. This skill runs inside a card run (dispatched by implement-cards), or under the merge-check exception below. The state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it.
 
 ## Process
 
@@ -41,7 +41,7 @@ Verify the context, then stop and report if any of these is true:
 
   | Dispatched by | Current node | Branch | Runs allowed |
   |---|---|---|---|
-  | implement-cards (a card run) | `Implement Cards` | the scope branch | full suite, the card's test files, or one test |
+  | implement-cards (a card run, or a critic fix card) | any node the state rules allow a card run (the hook checks it) | the scope branch | full suite, the card's test files, or one test |
   | finish-scope (merge check) | `Delete PRD + Kanban` | the scope branch before the merge; the milestone branch after a merge that was not a fast-forward, or on a resume after a resolved merge conflict | full suite only |
   | release-milestone (merge check) | `Implementation Done` | the milestone branch before the merge; `main` after a merge that was not a fast-forward, or on a resume after the merge | full suite only |
 

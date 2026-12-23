@@ -59,7 +59,7 @@ Never load `docs/brainstorm.md`. Never load all scopes or all Documentation at o
 Run `git status`, `git branch --show-current`, and `git log --oneline -3`. Stop, check nothing, and report the current state and what to invoke instead, if any of these is true:
 
 - `.state.md` is missing.
-- The current node is not `User Review`.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it.
 - The current git branch is not the scope branch, which is named after the scope file.
 - `current/prd.md` or `current/kanban.md` does not exist.
 - A card on the kanban is not `Done`. The loop is not finished, so the critic would check half-built work.
@@ -256,7 +256,7 @@ If the skill stopped at the guard, report instead: the current state, which chec
 | Scenario | Action |
 |---|---|
 | `.state.md` missing | Stop, report it |
-| Current node is not `User Review` | Stop. Report the current node and the skill for that node |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | Not on the scope branch | Stop, report it |
 | `current/prd.md` or `current/kanban.md` missing | Stop, report it |
 | A card is not `Done` | Stop. The loop is not finished. Name the card |

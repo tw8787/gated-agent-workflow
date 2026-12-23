@@ -33,10 +33,21 @@ flowchart TD
 | `run-critic-loop.ps1` | One round of a critic loop: the PRD, the implementation, or the Documentation. |
 | `run-release-check.ps1` | The release check's looks and fixes, one step at a time, and its scripted checks. |
 | `git-publish.ps1` | The only way the workflow merges and pushes. |
+| `set-state.ps1` | The only way a skill moves `.state.md` (the update-state skill runs it). Refuses any move the state rules do not allow. |
 | `watch-loop.ps1` | Shows the unattended work live. The chain and the release check open it in its own window, and it closes itself a few seconds after they exit. |
-| `LoopSupport.psm1` | Shared support: keep-awake, notifications, the status file, the run log, usage-limit parsing, UTF-8 file access. |
+| `LoopSupport.psm1` | Shared support: keep-awake, notifications, the status file, the run log, usage-limit parsing, UTF-8 file access, and the state rules (reading them, and `Set-WorkflowState`, the only code that moves the state). |
 
-The chain and the loops never start Claude themselves; they call the runner. Two hooks in `.claude/hooks/` guard every run. Everything else is files on disk.
+The chain and the loops never start Claude themselves; they call the runner. Three hooks in `.claude/hooks/` guard every run (see The guards). Everything else is files on disk.
+
+## The state rules
+
+`.claude/workflow/state-rules.json` is the only list, as data, of:
+
+- **`moves`** — every allowed move of `.state.md`: from, to, who makes it (`chain` or `skill`), the checks that must hold on disk (the PRD exists, all cards are Done, the scope branch is merged, ...), and the Last completed sub-line.
+- **`skills`** — where each project skill may run: `invoke` (Claude starts it, or the user types it) and `unattended` (an unattended run starts it or reads its files). A rule may carry one condition from a closed list (a Blocked card, a loop's open calls, a PRD recheck, Last completed).
+- **`loops`** — where the agentic loop, its fix-cards mode, and the release check may run.
+
+Code reads it; nothing restates it. `Set-WorkflowState` refuses a move it does not list for that mover, or whose checks fail, and writes nothing. `enforce-state.py` refuses a skill at a node it does not allow. The loops refuse to start at a node it does not list for them. A skill folder with no entry, an unknown condition or check, or an unreadable rules file is a refusal. `.claude/hooks/test_enforce_state.py` pins the whole table, so a change to the rules changes that test too.
 
 ## Who starts what
 
@@ -45,7 +56,7 @@ The chain and the loops never start Claude themselves; they call the runner. Two
 - The chain and the release check open `watch-loop.ps1` in its own window when they start (`-NoWatch` skips it). The window watches the process that opened it and closes itself a few seconds after that process exits, however it exits.
 - Every script prints its progress one short line at a time, `HH:mm` then the card or step and what happened (for example `21:19  card-19 done in 2 min, suite 1065/1065 green`). A Claude session shows a background script as its last line, cut to one line, so each line leads with what matters. The full detail is in the status file and the watch window.
 - The chain runs `run-agentic-loop.ps1` and `run-critic-loop.ps1` as child processes and waits for them. It also runs two nodes itself, create-kanban and verify-documentation, as single runs.
-- The skill the user is in moves the state at a gate, through update-state: planning-session to Kanban after the PRD approval; user-review to Kanban (Major), Implement Cards (Minor), or Verify Documentation (accepted); finish-scope to Implementation Done. The chain moves the state for the transitions it runs (see The chain). No unattended run writes `.state.md`: the unattended-run hook blocks it.
+- The skill the user is in moves the state at a gate, through update-state, which runs `set-state.ps1`: planning-session to Kanban after the PRD approval; user-review to Kanban (Major), Implement Cards (Minor), or Verify Documentation (accepted); finish-scope to Implementation Done. The chain moves the state for the moves the rules give it (see The chain). Nothing else writes `.state.md`: `enforce-state.py` refuses a direct edit in every session, and refuses `set-state.ps1` to an unattended run. A move the user directs is `set-state.ps1 -Manual`, which the settings ask the user to confirm.
 
 ## The runner: run-claude.ps1
 
@@ -79,13 +90,13 @@ The chain keeps nothing in memory: on every pass it reads Current node from `.st
 | Verify Documentation | The verify-documentation node (unless `current/critic/documentation/verified` exists), then the Documentation critic loop with its fix cards. Open calls: stops. Otherwise moves the state to Delete PRD + Kanban and ends. |
 | Anything else | Nothing to run: stops. |
 
-- **The state moves the chain makes.** Kanban to Implement Cards, Implement Cards to User Review, and Verify Documentation to Delete PRD + Kanban, and no others. It writes Current node, Last completed with a one-line sub-line, and the Kanban list, and nothing else. Any other move is refused, and the chain stops.
+- **The state moves the chain makes.** Kanban to Implement Cards, Implement Cards to User Review, and Verify Documentation to Delete PRD + Kanban: the moves the state rules list with `chain`, through `Set-WorkflowState -By chain`, and only when their checks hold on disk. Any other move, or a failed check, is refused, and the chain stops with the reason.
 - **A chain node.** create-kanban and verify-documentation run as one Opus run each. The prompt tells the run it is unattended and that there is no user to ask: where the skill would ask, the run writes what it needs to `current/chain-handoff.md` and prints `NEEDS_INTERVENTION`. A finished node prints `NODE_DONE`.
 - **How it ends.** The last line printed is `CHAIN_RESULT: <result>`. Exit code 0 is `done`; 2 is a gate (`gate prd`, `gate review`, `gate calls prd`, `gate calls documentation`); 1 is `intervention`. Every stop writes the status file and shows a Windows notification with the message.
 
 ## The agentic loop: run-agentic-loop.ps1
 
-The loop runs at Implement Cards, or with `-FixCards` at User Review and Verify Documentation, when the chain has it build a critic's fix cards.
+The loop runs at the nodes the state rules list under `loops`: `agentic` (Implement Cards), or with `-FixCards`, `agentic-fix-cards` (also User Review and Verify Documentation), when the chain has it build a critic's fix cards.
 
 ### Before the first card
 
@@ -170,8 +181,10 @@ It never forces, never moves a tag, and never skips a hook. A refused operation 
 
 - **`.claude/hooks/protect-unattended.py`** (a PreToolUse hook). For a run with `CLAUDE_UNATTENDED=1`, it blocks an edit or write of a protected path, a shell command that names a protected path and writes, and `--no-verify`. An interactive session passes untouched.
 - **`.claude/hooks/protect-local-docs.py`** (a PreToolUse hook). For every session, it blocks a shell command that would change `.local-docs/`, and `git clean -x` or `-X`.
-- **`.claude/settings.json`** denies `--no-verify`, `rm -rf`, and edits of `.local-docs/` and `docs/brainstorm.md`, and asks before a direct merge, push, or tag.
-- Both hooks match text, so they err on the side of blocking. A run blocked by a hook sees the reason and reports it, never works around it.
+- **`.claude/hooks/enforce-state.py`** (a PreToolUse and UserPromptExpansion hook). For every session, it enforces the state rules: it refuses a project skill Claude starts (the Skill tool) or the user types (a slash command) at a node the rules do not allow, and, for an unattended run, a read of a skill's folder at such a node (the scripts tell a run to read a skill, not to start it). It refuses every direct write to `.state.md`, and `set-state.ps1` to an unattended run.
+- **`.claude/hooks/shell_patterns.py`** — the shell-write patterns the hooks share, in one place.
+- **`.claude/settings.json`** denies `--no-verify`, `rm -rf`, and edits of `.local-docs/` and `docs/brainstorm.md`, and asks before a direct merge, push, or tag, and before `set-state.ps1 -Manual`.
+- The hooks' shell checks match text, so they err on the side of blocking: a command that names `.state.md` and writes any file is refused, even when the write is elsewhere. A run blocked by a hook sees the reason and reports it, never works around it.
 
 ## The files the machinery keeps
 
@@ -196,7 +209,7 @@ It never forces, never moves a tag, and never skips a hook. A refused operation 
 
 ### Elsewhere
 
-- `.state.md` — Current node, Last completed, and the Kanban list. Written by update-state in a session, or by the chain for its own moves.
+- `.state.md` — Current node, Last completed, and the Kanban list. Written only by `Set-WorkflowState` (through `set-state.ps1`, or by the chain for its own moves); the agentic loop also ticks a card Done in its Kanban list.
 - `artifacts/gut-junit.xml`, `artifacts/loop-suite.log` — the last full suite the loop ran. finish-scope empties `artifacts/` when a scope closes.
 
 ## Diagnosing a stop
@@ -224,6 +237,7 @@ Before a script change is committed, from the repository root:
 - **Parse.** Every `.ps1` and `.psm1` parses with `[System.Management.Automation.Language.Parser]::ParseFile` and no errors.
 - **Lint.** `Invoke-ScriptAnalyzer -Path scripts -Recurse -Settings scripts/PSScriptAnalyzerSettings.psd1` prints nothing. The settings file says which rules are off and why. A false positive is suppressed at its site with `SuppressMessageAttribute` and a comment, never by turning its rule off.
 - **Characters.** No control character other than tab and line feed, and no non-ASCII character, in a `.ps1` or `.psm1` (see Known weak points).
+- **State rules.** `python -m unittest discover -s .claude/hooks -p "test_*.py"` passes. Run it for any change to the state rules, the hooks, or the state code in `LoopSupport.psm1`.
 
 ## Known weak points
 

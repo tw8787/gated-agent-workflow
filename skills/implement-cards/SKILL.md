@@ -55,7 +55,7 @@ Read `.state.md`, then verify it against disk:
 Stop, do no work, and report the current state and what to invoke instead, if any of these is true:
 
 - `.state.md` is missing. Offer to recreate it from disk with user approval, or start at the beginning of the graph. Recreate it only with the user's approval.
-- Current node is not `Implement Cards`. This skill runs only after the kanban is created.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. The rules allow it at `Implement Cards`, and at `User Review` or `Verify Documentation` only while a card is Blocked: there it only resumes that Blocked critic fix card (step 3).
 - The current git branch is not the scope branch. Derive the expected branch from Scope: the scope branch is named after the scope file.
 - `current/kanban.md` is missing. There is no loop without a kanban. Tell the user to run create-kanban first.
 - `current/prd.md` is missing. Tell the user to run the Planning Session first.
@@ -64,7 +64,7 @@ Stop, do no work, and report the current state and what to invoke instead, if an
 
 ### 2. Read the outcome on disk and pick the behavior
 
-Read Last completed AFTER the guard passes. It must be `Kanban` (a first pass) or `User Review` (a feedback pass, after user-review returned cards to To do). Any other value: stop and report the inconsistency.
+At `Implement Cards`, read Last completed AFTER the guard passes. It must be `Kanban` (a first pass) or `User Review` (a feedback pass, after user-review returned cards to To do). Any other value: stop and report the inconsistency. At `User Review` or `Verify Documentation` (a Blocked critic fix card), Last completed is not checked.
 
 Check the loop lock before anything else. Cards never run in parallel: the loop script takes `current/loop.lock` (holding its process ID) for its whole run and refuses to start while another loop holds it, or while a card run from a dead loop is still alive.
 
@@ -446,7 +446,7 @@ If the skill stopped at the guard, report instead: what the current state is, wh
 | Scenario | Action |
 |---|---|
 | `.state.md` missing | Stop, offer to recreate it from disk with approval, or start at the beginning of the graph |
-| Current node is not `Implement Cards` | Stop, do no work, tell the user the current node and the skill for that node |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | Not on the scope branch | Stop. Cards are implemented on the scope branch |
 | `current/kanban.md` missing | Stop, tell the user to run create-kanban first |
 | `current/prd.md` missing | Stop, tell the user to run the Planning Session first |

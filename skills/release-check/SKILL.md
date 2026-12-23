@@ -75,7 +75,7 @@ A scope merged after the record commit changes other files, so the check runs ag
 
 In the session.
 
-1. **Guard.** Stop and report if any is true: Current node is not `Implementation Done`; the checked-out branch is not the milestone branch; a scope branch exists locally or on the remote; `current/prd.md` or `current/kanban.md` exists; `git status` shows changes or a merge in progress. Then `git pull --ff-only origin <milestone-branch>`; a branch that cannot fast-forward is a stop.
+1. **Guard.** The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. Stop and report if any is true: the checked-out branch is not the milestone branch; a scope branch exists locally or on the remote; `current/prd.md` or `current/kanban.md` exists; `git status` shows changes or a merge in progress. Then `git pull --ff-only origin <milestone-branch>`; a branch that cannot fast-forward is a stop.
 2. **Find what to hunt.** `git diff --stat main...HEAD` shows what the milestone changed. From the System Map, pick the systems where a bug costs the player something they care about (hp, gold, energy, a run, or a saved setting) and that the milestone changed, or that depend on one it changed. Add every system with a defect in `docs/playtest-log.md` since the last release. Group systems that work together (for example damage, shields, and healing) into one hunt, small enough that one run can read all of its code. A system that fits neither rule is not hunted.
 3. **Write `plan.md`** from the template: `duplication`, `docs`, then one `hunt-<name>` per group.
 4. Go on to The loop. Do not ask the user about the plan.
@@ -175,7 +175,7 @@ Next: <wait | try the lines above | the release question>
 
 | Situation | Action |
 |---|---|
-| Current node is not `Implementation Done` | Stop. Report the node and the skill it expects |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | A look finds nothing | The script marks its fix done and goes on |
 | A usage limit, a cut-off run, a closed session, a shutdown | The loop waits, retries, or resumes from disk |
 | A step reaches the turn cap, or a finding is `blocked` | The loop writes the handoff note and stops |

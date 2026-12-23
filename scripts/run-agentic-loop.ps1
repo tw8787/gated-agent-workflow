@@ -710,9 +710,12 @@ foreach ($required in @(
 if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { Stop-Loop "The claude CLI is not on PATH. Stop. Card runs need it." }
 
 $stateText = Read-Utf8File -Path $StateFile
-$allowedNodes = if ($FixCards) { "Implement Cards|User Review|Verify Documentation" } else { "Implement Cards" }
-if ($stateText -notmatch "(?m)^Current node:\s*($allowedNodes)\s*$") {
-    Stop-Loop ".state.md does not say Current node: $($allowedNodes -replace '\|', ' or '). Stop."
+# Where the loop may run is in the state rules, never here.
+try { $allowedNodes = @(Get-LoopNode -RepoRoot $RepoRoot -Loop $(if ($FixCards) { "agentic-fix-cards" } else { "agentic" })) }
+catch { Stop-Loop "$($_.Exception.Message) Stop." }
+$currentNode = if ($stateText -match '(?m)^Current node:\s*(.+?)\s*$') { $Matches[1] } else { "" }
+if (-not ($allowedNodes -contains $currentNode)) {
+    Stop-Loop ".state.md says Current node: '$currentNode'. The state rules let this loop run only at: $($allowedNodes -join ', '). Stop."
 }
 $scopeFile = ""
 $milestoneFile = ""

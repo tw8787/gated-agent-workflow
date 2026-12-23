@@ -136,36 +136,20 @@ When the node is done and written to disk, print exactly one marker on its own l
 function Set-StateNode {
     <#
     .SYNOPSIS
-        Moves the state to the next node, by the update-state skill's rules.
+        Moves the state to the next node, by a chain move the state rules list.
 
     .DESCRIPTION
-        An unattended Claude run may never write .state.md (the protection
-        hook blocks it), so the chain moves the state itself, deterministically,
-        for the transitions it runs: Kanban -> Implement Cards, Implement
-        Cards -> User Review, Verify Documentation -> Delete PRD + Kanban.
-        Current node becomes the destination, Last completed the node that
-        finished (with its one-line sub-line), and the Kanban list is
-        refreshed from the kanban. Nothing else in the file changes.
+        An unattended Claude run may never write .state.md (the hooks block
+        it), so the chain moves the state itself, through Set-WorkflowState
+        -By chain: only the moves .claude/workflow/state-rules.json lists for
+        the chain, and only when their checks hold on disk. A refused move
+        stops the chain with the reason.
     #>
-    param([Parameter(Mandatory)][string]$Destination, [Parameter(Mandatory)][string]$SubLine)
-    $allowed = @{ "Kanban" = "Implement Cards"; "Implement Cards" = "User Review"; "Verify Documentation" = "Delete PRD + Kanban" }
-    $finished = Get-CurrentNode
-    if (-not $allowed.ContainsKey($finished) -or $allowed[$finished] -ne $Destination) {
-        Stop-Chain -Result "intervention" -Code 1 -Message "The chain cannot move the state from '$finished' to '$Destination'."
-    }
-    $text = Read-Utf8File -Path $StateFile
-    $newline = if ($text -match "`r`n") { "`r`n" } else { "`n" }
-    $text = [regex]::Replace($text, '(?m)^Current node:.*$', "Current node: $Destination")
-    $text = [regex]::Replace($text, '(?m)^Last completed:.*(\r?\n  - .*)?$', "Last completed: $finished$newline  - $SubLine")
-    if (Test-Path $KanbanFile) {
-        $cards = @([regex]::Matches((Read-Utf8File -Path $KanbanFile), '(?ms)^### (card-\d+-[a-z0-9-]+):.*?^- Status: ([^\r\n]+)') |
-            ForEach-Object { "  - $($_.Groups[1].Value): $(($_.Groups[2].Value -split ' - ')[0].Trim())" })
-        $list = "Kanban: exists $([char]0x2014) current/kanban.md" + $newline + ($cards -join $newline)
-        $text = [regex]::Replace($text, '(?ms)^Kanban:.*?(?=\r?\n\r?\nLast completed:)', $list)
-    }
-    Write-Utf8File -Path $StateFile -Text $text
-    if ((Get-CurrentNode) -ne $Destination) {
-        Stop-Chain -Result "intervention" -Code 1 -Message "Could not move the state to $Destination; .state.md says $(Get-CurrentNode)."
+    param([Parameter(Mandatory)][string]$Destination)
+    try {
+        Set-WorkflowState -RepoRoot $RepoRoot -Destination $Destination -By chain | Out-Null
+    } catch {
+        Stop-Chain -Result "intervention" -Code 1 -Message "The chain could not move the state to ${Destination}: $($_.Exception.Message)"
     }
 }
 
@@ -255,14 +239,14 @@ while ($true) {
             }
             Invoke-Node -Label "create-kanban" -Instruction "Read .claude/skills/create-kanban/SKILL.md and follow it for this scope, up to its self-check. Do not invoke update-state: the chain moves the state when the kanban is written."
             if (-not (Test-Path $KanbanFile)) { Stop-Chain -Result "intervention" -Code 1 -Message "create-kanban finished but wrote no current/kanban.md." }
-            Set-StateNode -Destination "Implement Cards" -SubLine "kanban created"
+            Set-StateNode -Destination "Implement Cards"
         }
         "Implement Cards" {
             $code = Invoke-AgenticLoop
             if ($code -ne 0) {
                 Stop-Chain -Result "intervention" -Code 1 -Message "A card is Blocked. Next: invoke /implement-cards, read current/handoff-note.md, and give a fix direction."
             }
-            Set-StateNode -Destination "User Review" -SubLine "all cards done and committed, full suite green"
+            Set-StateNode -Destination "User Review"
         }
         "User Review" {
             Invoke-CriticLoop -Loop implementation
@@ -289,7 +273,7 @@ while ($true) {
                     Stop-Chain -Result "intervention" -Code 1 -Message "A Documentation fix card is Blocked. Next: invoke /implement-cards and give a fix direction."
                 }
             }
-            Set-StateNode -Destination "Delete PRD + Kanban" -SubLine "Documentation verified and committed, Documentation critic loop done"
+            Set-StateNode -Destination "Delete PRD + Kanban"
             Stop-Chain -Result "done" -Code 0 -Message "The scope is built, reviewed, and documented. Next: invoke /finish-scope to merge it."
         }
         default {

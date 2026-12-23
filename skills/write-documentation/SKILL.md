@@ -32,7 +32,7 @@ The card is in the session context: the card just built, the code it changed, an
 4. The PRD section the card implements — for what was planned. If what was built differs from the PRD, the Documentation records what was built.
 5. `docs/system-map.md` — for the system's relationships, and to add a new file to the Systems list.
 6. `docs/decisions.md` — for the why behind a behavior. Link to it; do not restate it.
-7. `.state.md` — the current node, scope, and milestone. This skill runs while Current node is `Implement Cards` (dispatched by implement-cards).
+7. `.state.md` — the current node, scope, and milestone. This skill runs inside a card run (dispatched by implement-cards), at the nodes the state rules allow card runs.
 
 ## Process
 
@@ -40,7 +40,8 @@ The card is in the session context: the card just built, the code it changed, an
 
 Verify the context, then stop and report if any of these is true:
 
-- `.state.md` is missing, or Current node is not `Implement Cards`. This skill runs only inside Implement Cards (dispatched by implement-cards).
+- `.state.md` is missing.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it.
 - No card in context — implement-cards did not just build a card. A Documentation file without a built card is a guess, not a record. Stop and report it.
 - The card has no Documentation to update field. Every card names the Documentation to update. Stop and report it.
 - The code files the card changed do not exist. The code was not built yet. Stop and report it.
@@ -130,7 +131,8 @@ System Map: <updated | unchanged>
 
 | Scenario | Action |
 | --- | --- |
-| `.state.md` missing, or Current node is not `Implement Cards` | Stop. This skill runs only inside Implement Cards |
+| `.state.md` missing | Stop, report it |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | No card in context | Stop. A Documentation file without a built card is a guess — report it |
 | Card has no Documentation to update field | Stop. Every card names the Documentation to update — report it |
 | Code files do not exist | Stop. The code was not built yet — report it |

@@ -38,7 +38,7 @@ The decision is in the session context: its title, the decision itself, why it w
 Stop and report, if any of these is true:
 
 - No decision in context, or it is missing its title, its decision, or its why.
-- The current node is not `Planning Session` or `User Review`.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it.
 - It is not a game decision. A workflow rule (the branch model, versioning, a release, the cycle's steps, critics, loops, gates) is never recorded in the log.
 - It fails the threshold: it is easy to reverse (one commit, nothing else changes), or a future session changing this code would not need it to avoid a mistake. It belongs in the PRD or the Documentation instead.
 - It is already recorded: an entry in force makes the same decision.

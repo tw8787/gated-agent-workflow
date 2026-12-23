@@ -50,7 +50,8 @@ Never load `docs/brainstorm.md`, the scopes, or the whole codebase.
 
 Stop and report the state, if any of these is true:
 
-- `.state.md` is missing, or Current node is not `Verify Documentation`.
+- `.state.md` is missing.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it.
 - The current git branch is not the scope branch (named after the scope file).
 - `current/kanban.md` is missing: the files the cycle changed cannot be found.
 

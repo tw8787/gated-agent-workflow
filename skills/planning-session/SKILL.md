@@ -52,7 +52,7 @@ Read `.state.md`, then verify it against disk:
 Stop, do no work, and report the current state and what to invoke instead, if any of these is true:
 
 - `.state.md` is missing. Offer to recreate it from disk with user approval, or start at the beginning of the graph. Recreate it only with the user's approval.
-- Current node is not `Planning Session`. This skill runs only after a scope is added.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. This skill runs only after a scope is added.
 - The current git branch is not the scope branch. Derive the expected branch from Scope: the scope branch is named after the scope file.
 - The scope file or the milestone file is missing. Files on disk win.
 - The files on disk contradict `.state.md` — a kanban already exists. The PRD is already written and kanban created, so the work is past Planning Session. Files on disk win.
@@ -153,7 +153,7 @@ If the skill stopped at the guard or at any step, report instead: what the curre
 | Scenario | Action |
 |---|---|
 | `.state.md` missing | Stop, offer to recreate it from disk with approval, or start at the beginning of the graph |
-| Current node is not `Planning Session` | Stop, do no work, tell the user the current node and the skill for that node |
+| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | Not on the scope branch | Stop. The Planning Session runs on the scope branch |
 | Scope file or milestone file missing | Stop, tell the user to add the scope (or milestone) first |
 | Kanban already exists | Stop. The PRD is already written and kanban created — the work is past Planning Session |
