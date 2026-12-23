@@ -184,6 +184,17 @@ function Test-ToDoCards {
     return ((Read-Utf8File -Path $KanbanFile) -match '(?m)^- Status: To do\s*$')
 }
 
+function Invoke-FixCards {
+    # Builds the fix cards To do on the kanban (implementation and
+    # documentation loops only); a Blocked card stops the chain.
+    param([Parameter(Mandatory)][string]$Loop)
+    if ($Loop -eq "prd" -or -not (Test-ToDoCards)) { return }
+    $code = Invoke-AgenticLoop -FixCards
+    if ($code -ne 0) {
+        Stop-Chain -Result "intervention" -Code 1 -Message "A fix card from the $Loop critic is Blocked. Next: invoke /implement-cards and give a fix direction."
+    }
+}
+
 function Invoke-CriticLoop {
     <#
     .SYNOPSIS
@@ -192,8 +203,12 @@ function Invoke-CriticLoop {
     .DESCRIPTION
         For the implementation and documentation loops, fix cards a round
         adds are built by the agentic loop before the next round checks them.
+        Fix cards still To do when the loop starts (a Blocked fix card the user
+        unblocked, or a chain stopped mid-build) are built first, so a resumed
+        round never checks work that is not committed yet.
     #>
     param([Parameter(Mandatory)][ValidateSet("prd", "implementation", "documentation")][string]$Loop)
+    if (-not (Test-LoopDone -Loop $Loop)) { Invoke-FixCards -Loop $Loop }
     while (-not (Test-LoopDone -Loop $Loop)) {
         $round = @(Get-ChildItem -Path (Join-Path $CriticRoot $Loop) -Filter "triage-*.md" -ErrorAction SilentlyContinue).Count + 1
         Write-LoopLine "$($CriticNames[$Loop]) round $round started"
@@ -205,12 +220,7 @@ function Invoke-CriticLoop {
         }
         $result = $line[0]
         Write-LoopLine "$($CriticNames[$Loop]) round ${round}: $($result -replace '^CRITIC_RESULT: ', '')"
-        if ($Loop -ne "prd" -and (Test-ToDoCards)) {
-            $code = Invoke-AgenticLoop -FixCards
-            if ($code -ne 0) {
-                Stop-Chain -Result "intervention" -Code 1 -Message "A fix card from the $Loop critic is Blocked. Next: invoke /implement-cards and give a fix direction."
-            }
-        }
+        Invoke-FixCards -Loop $Loop
         if ($result -match 'CRITIC_RESULT: clean') { Set-LoopDone -Loop $Loop -Result "clean" }
         elseif ($result -match 'CRITIC_RESULT: max-rounds') { Set-LoopDone -Loop $Loop -Result "max-rounds" }
     }

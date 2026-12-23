@@ -75,7 +75,7 @@ The chain keeps nothing in memory: on every pass it reads Current node from `.st
 | Planning Session | With `current/prd.md` on disk: the PRD critic loop until it is done. Then stops at the PRD gate. |
 | Kanban | If `current/critic/prd/recheck-base.md` exists and the PRD loop is not done (a Major update): the PRD critic loop on the changed sections, and a stop if it holds open calls. Then the create-kanban node, then moves the state to Implement Cards. |
 | Implement Cards | The agentic loop. All cards Done: moves the state to User Review. A Blocked card: stops. |
-| User Review | The Post-Implementation critic loop, with the agentic loop building its fix cards between rounds. Then stops at the User Review gate. |
+| User Review | The Post-Implementation critic loop, with the agentic loop building its fix cards between rounds. Fix cards still To do on a relaunch (an unblocked fix card) are built before the next round starts. Then stops at the User Review gate. |
 | Verify Documentation | The verify-documentation node (unless `current/critic/documentation/verified` exists), then the Documentation critic loop with its fix cards. Open calls: stops. Otherwise moves the state to Delete PRD + Kanban and ends. |
 | Anything else | Nothing to run: stops. |
 
