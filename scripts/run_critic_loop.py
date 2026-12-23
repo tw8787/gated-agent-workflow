@@ -32,7 +32,7 @@ from datetime import datetime
 import desktop
 from files import head, read_text, work_fingerprint, write_text
 from loop_log import log_path, update_status
-from run_claude import run_claude
+from run_claude import Locked, loop_lock, run_claude
 
 MAX_ROUNDS = 3
 MODEL = "opus"
@@ -229,7 +229,11 @@ def main() -> int:
     parser.add_argument("--critics", type=int, choices=(2, 3), default=2)
     parser.add_argument("--root", default=os.getcwd())
     options = parser.parse_args()
-    result = run_round(options.root, options.loop, options.critics)
+    try:
+        with loop_lock(options.root):
+            result = run_round(options.root, options.loop, options.critics)
+    except Locked as error:
+        result = RoundResult("failed", problem=str(error))
     if result.problem:
         print(result.problem)
     kind = f"changes {result.accepted}" if result.kind == "changes" else result.kind

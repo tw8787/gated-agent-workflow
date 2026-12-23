@@ -43,6 +43,19 @@ class TaskRunTest(Case):
         self.assertIn("changed the commit history itself", result["check"])
 
 
+class OneLoopTest(Case):
+    def test_nothing_starts_beside_a_running_loop(self):
+        lock = {".workflow/loop.lock": f"pid={os.getpid()}\nstarted=2026-01-01T00:00:00\n"}
+        for run, node in (("chain", "Planning Session"), ("critic", "Planning Session"), ("loop", "Implement Tasks")):
+            with self.subTest(run):
+                files = dict(s.ONE, **lock)
+                result, printed = self.run_scenario(
+                    {"run": run, "loop": "spec", "node": node, "files": files, "claude": []}
+                )
+                self.assertIn("another loop is running", printed)
+                self.assertTrue(result["lock_left"], "the running loop keeps its lock")
+
+
 class CriticTest(Case):
     def round(self, loop, do, files=None, triage_do=None):
         claude = [s.critic(loop, 1, 1, do), s.critic(loop, 1, 2), s.triage(loop, 1, 0, triage_do)]

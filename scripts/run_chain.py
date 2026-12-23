@@ -25,7 +25,7 @@ import desktop
 import state
 from files import read_text, write_text
 from loop_log import say, update_status
-from run_claude import run_claude
+from run_claude import Locked, loop_lock, run_claude
 from run_critic_loop import folder_of, open_calls, rounds_done, run_round
 from run_task_loop import run_loop
 from task_list import has_task_to_do
@@ -228,10 +228,15 @@ def main() -> int:
     parser.add_argument("--root", default=os.getcwd())
     options = parser.parse_args()
     desktop.keep_awake()
-    if not options.no_watch:
-        desktop.open_watcher(options.root)
     try:
-        Chain(options.root).run()
+        with loop_lock(options.root):
+            if not options.no_watch:
+                desktop.open_watcher(options.root)
+            Chain(options.root).run()
+    except Locked as error:  # the status on disk belongs to the loop that holds the lock
+        print(error)
+        print("CHAIN_RESULT: intervention")
+        return 1
     except Stop as stop:
         print(stop)
         needs = "Feature ready to close: invoke /finish-feature." if stop.result == "done" else str(stop)

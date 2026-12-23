@@ -224,7 +224,7 @@ def run_claude(root: str, prompt: str, model: str, label: str, kind: str, marker
 
 
 def lock_file(root: str) -> str:
-    """The lock the task loop and the release check share."""
+    """The lock the chain, the critic loops, the task loop, and the release check share."""
     return os.path.join(root, ".workflow", "loop.lock")
 
 
@@ -237,9 +237,13 @@ def loop_lock(root: str, wait_for_orphans: bool = False):
     """Holds .workflow/loop.lock. Clears the lock of a loop that is provably dead.
 
     A run a dead loop started may still be working on its own: it is reported,
-    or waited for, and never worked beside.
+    or waited for, and never worked beside. The chain holds the lock for the
+    loops it runs, so a process that already holds it goes straight on.
     """
     path = lock_file(root)
+    if f"pid={os.getpid()}\n" in read_text(path):
+        yield
+        return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     for _ in range(2):
         try:

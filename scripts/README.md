@@ -55,7 +55,7 @@ Code reads it; nothing restates it. `state.move()` refuses a move it does not li
 - planning-session, implement-tasks, and user-review launch `run_chain.py`. release-check launches `run_release_check.py`. finish-feature and release-milestone call `git_publish.py` directly.
 - The chain and the release check open `watch_loop.py` in its own window when they start (`--no-watch` skips it). The window watches the process that opened it and closes itself a few seconds after that process exits, however it exits.
 - Every script prints its progress one short line at a time, `HH:mm` then the task or step and what happened (for example `21:19  task-19 done in 2 min, suite 1065/1065 green`). A Claude session shows a background script as its last line, cut to one line, so each line leads with what matters. The full detail is in the status file and the watch window.
-- The chain runs `run_task_loop.py` and `run_critic_loop.py` in its own process. It also runs two nodes itself, create-tasks and verify-documentation, as single runs.
+- The chain runs `run_task_loop.py` and `run_critic_loop.py` in its own process. It holds `.workflow/loop.lock` from start to end, for them too, so a second chain or loop refuses to start. It also runs two nodes itself, create-tasks and verify-documentation, as single runs.
 - The skill the user is in moves the state at a gate, through update-state, which runs `set_state.py`: planning-session to Tasks after the spec approval; user-review to Tasks (Major), Implement Tasks (Minor), or Verify Documentation (accepted); finish-feature to Implementation Done. The chain moves the state for the moves the rules give it (see The chain). Nothing else writes `.workflow/state.md`: `enforce-state.py` refuses a direct edit in every session, and refuses `set_state.py` to an unattended run. A move the user directs is `set_state.py --manual`, which the settings ask the user to confirm.
 
 ## The runner: run_claude.py
@@ -164,7 +164,7 @@ It derives its next step from `.workflow/release-check/plan.md`, the findings fi
 - **Looks and fixes.** Each look in the plan is one Opus run that reads and reports, then, if it left a finding open, one Sonnet run that fixes or rejects it. A step prints `RELEASE_STEP_DONE <step-id>` or `NEEDS_INTERVENTION`. The loop checks the branch, a clean tree, that a look made no commit, and that the step shows as done on disk. After a fix it pushes the milestone branch as a backup; a failed push is a warning.
 - **The clone.** A hunt breaks the code on purpose in a fresh clone in the temp folder (`release-check-<hash of the project path>`), never in the repository. The clean-clone check uses the same place, and the loop deletes it when it ends.
 - **Scripted checks.** Once every look is fixed, with no Claude run: lint on every script, leftovers, the suite in every variant the adapter names (for Godot, 60, 30, and 144 frames per second), and the suite in a clean clone, all with the same test count. A failure gets a Sonnet `checks-fix` run, then every check runs again. After 3 failed rounds it stops for the user.
-- It shares `.workflow/loop.lock` with the task loop, and clears a dead loop's lock.
+- It shares `.workflow/loop.lock` with the chain and its loops, and clears a dead loop's lock.
 - The last line printed is `LOOP_RESULT: <ready | intervention>`. Exit code 0 is ready for the release question; 1 is intervention, with the reason in `.workflow/release-check/handoff-note.md`.
 - `--dry-run` prints the next step without running it.
 
