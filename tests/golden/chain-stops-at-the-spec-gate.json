@@ -1,5 +1,5 @@
 {
-  "cards": {},
+  "tasks": {},
   "check": "",
   "claude_runs": 3,
   "commits": [],
@@ -13,7 +13,7 @@
     "Reported"
   ],
   "result": [
-    "CHAIN_RESULT: gate prd"
+    "CHAIN_RESULT: gate spec"
   ],
   "uncommitted": [],
   "unused_answers": 0

@@ -1,7 +1,7 @@
-"""The loop's own check of a finished card, and the commits it makes.
+"""The loop's own check of a finished task, and the commits it makes.
 
 A run says what it did; nothing here takes its word for it. Every function
-returns the reason a card fails, or "".
+returns the reason a task fails, or "".
 """
 
 import json
@@ -10,11 +10,11 @@ import re
 
 from adapters.base import BaseAdapter
 from files import GitError, changed_paths, current_branch, git, read_text, remove, write_text
-from kanban import Card
+from task_list import Task
 
-COMMIT_PLAN = "current/commit-plan.json"
+COMMIT_PLAN = ".workflow/commit-plan.json"
 # The hook blocks these during the run, by matching text; this checks the diff.
-PROTECTED = re.compile(r"\.local-docs/|\.state\.md$|scripts/|\.claude/|CLAUDE\.md$|workflow\.json$")
+PROTECTED = re.compile(r"\.local-docs/|\.workflow/state\.md$|scripts/|\.claude/|CLAUDE\.md$|workflow\.json$")
 SUBJECT = re.compile(r"(feat|fix|test|docs|refactor|chore)\([a-z0-9-]+\): \S.*")
 CODE_TYPES = ("feat", "fix", "test", "refactor")
 
@@ -23,13 +23,13 @@ class PlanError(Exception):
     """The commit plan does not match the work."""
 
 
-def protected_test_changes(root: str, adapter: BaseAdapter, card: Card, changed: list[str]) -> list[str]:
-    """The existing tests a card changed that its Tests line does not list.
+def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed: list[str]) -> list[str]:
+    """The existing tests a task changed that its Tests line does not list.
 
     Compares each function with its version at HEAD. A changed helper counts
-    when a test the card does not list calls it.
+    when a test the task does not list calls it.
     """
-    listed = set(re.findall(r"\btest_\w+|\w*[Tt]est\w*", card.tests))
+    listed = set(re.findall(r"\btest_\w+|\w*[Tt]est\w*", task.tests))
     problems = []
     for path in changed:
         if not adapter.is_test_file(path):
@@ -41,8 +41,8 @@ def protected_test_changes(root: str, adapter: BaseAdapter, card: Card, changed:
         after_text = read_text(os.path.join(root, path))
         before = adapter.functions(before_text)
         if before is None:
-            if path not in card.tests:
-                problems.append(f"{path} (not on the card)")
+            if path not in task.tests:
+                problems.append(f"{path} (not on the task)")
             continue
         after = adapter.functions(after_text)
         for name, body in before.items():
@@ -50,7 +50,7 @@ def protected_test_changes(root: str, adapter: BaseAdapter, card: Card, changed:
                 continue
             if name.startswith("test"):
                 if name not in listed:
-                    problems.append(f"{path}: {name} (not on the card)")
+                    problems.append(f"{path}: {name} (not on the task)")
                 continue
             callers = [
                 test for test, text in before.items()
@@ -115,7 +115,7 @@ def make_commits(root: str, commits: list[dict]) -> None:
     The index is emptied first: a run may have staged something (`git rm`
     does), which would otherwise land in the first commit whatever it is.
     """
-    message = os.path.join(root, "current", "commit-message.txt")
+    message = os.path.join(root, ".workflow", "commit-message.txt")
     git(root, "reset", "--quiet")
     for commit in commits:
         git(root, "add", "--all", "--", *commit["files"])
@@ -125,24 +125,24 @@ def make_commits(root: str, commits: list[dict]) -> None:
     remove(os.path.join(root, COMMIT_PLAN))
 
 
-def check_done(root: str, adapter: BaseAdapter, card: Card, branch: str) -> tuple[str, list[dict], int]:
-    """Checks a card reported done. Returns the reason it fails, its commits, and the test count."""
+def check_done(root: str, adapter: BaseAdapter, task: Task, branch: str) -> tuple[str, list[dict], int]:
+    """Checks a task reported done. Returns the reason it fails, its commits, and the test count."""
 
     def fail(reason: str) -> tuple[str, list[dict], int]:
         return reason, [], 0
 
     actual = current_branch(root)
     if actual != branch:
-        return fail(f"the run left the scope branch: on {actual}, expected {branch}")
+        return fail(f"the run left the feature branch: on {actual}, expected {branch}")
     changed = changed_paths(root)
     if not changed:
         return fail("the run reported done but changed nothing")
     protected = [path for path in changed if PROTECTED.match(path)]
     if protected:
         return fail(f"the run changed protected paths: {', '.join(protected)}")
-    tests = protected_test_changes(root, adapter, card, changed)
+    tests = protected_test_changes(root, adapter, task, changed)
     if tests:
-        return fail(f"the run changed tests the card does not list: {'; '.join(tests)}")
+        return fail(f"the run changed tests the task does not list: {'; '.join(tests)}")
     lint = adapter.lint(changed)
     if lint:
         return fail(f"lint or format is not clean:\n{lint}")
@@ -156,16 +156,16 @@ def check_done(root: str, adapter: BaseAdapter, card: Card, branch: str) -> tupl
 
 
 def check_already_done(root: str, adapter: BaseAdapter, branch: str, resumed: bool) -> tuple[str, int]:
-    """Checks a card reported already done. Returns the reason it fails and the test count.
+    """Checks a task reported already done. Returns the reason it fails and the test count.
 
-    Only a resumed card or a feedback pass may close with no commit: a first
-    pass with nothing to build means the kanban is wrong.
+    Only a resumed task or a feedback pass may close with no commit: a first
+    pass with nothing to build means the task list is wrong.
     """
     if not resumed:
-        return "a first pass with nothing to commit; the card may not belong in the kanban", 0
+        return "a first pass with nothing to commit; the task may not belong in the task list", 0
     actual = current_branch(root)
     if actual != branch:
-        return f"the run left the scope branch: on {actual}, expected {branch}", 0
+        return f"the run left the feature branch: on {actual}, expected {branch}", 0
     changed = changed_paths(root)
     if changed:
         return f"the run said nothing is left to commit, but the working tree changed: {', '.join(changed)}", 0

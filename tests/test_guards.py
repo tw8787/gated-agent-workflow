@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(harness.KIT, "scripts"))
 import files
 
 LINK = os.path.join(harness.KIT, "link.py")
-IGNORED = "/.claude/skills\n/.claude/hooks\n/.claude/workflow\n/scripts\n/.state.md\n"
+IGNORED = "/.claude/skills\n/.claude/hooks\n/.claude/workflow\n/scripts\n/.workflow/state.md\n"
 
 
 class LinkedProject(unittest.TestCase):
@@ -28,7 +28,7 @@ class LinkedProject(unittest.TestCase):
         shutil.copy(LINK, self.kit)
         self.project = os.path.join(self.base, "project")
         harness.write(self.project, ".gitignore", IGNORED)
-        harness.write(self.project, ".state.md", "Current node: User Review\nLast completed: Kanban\n")
+        harness.write(self.project, ".workflow/state.md", "Current node: User Review\nLast completed: Task list\n")
         harness.git(self.project, "init", "-q")
         self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
         self.addCleanup(self.link, "--remove")
@@ -64,6 +64,7 @@ class HookTest(LinkedProject):
         for command in (
             f"echo x > {self.kit}/scripts/state.py",
             f"cd '{self.kit}' && sed -i s/a/b/ hooks/enforce-state.py",
+            "cd .workflow && echo x > state.md",
             "cp weak.json ../kit/workflow/state-rules.json",
         ):
             with self.subTest(command):
@@ -85,7 +86,7 @@ class HookTest(LinkedProject):
         self.assertFalse(self.allowed("Edit", file_path=os.path.join(self.project, "workflow.json")))
 
     def test_reading_a_skill_by_its_real_path_obeys_the_state_rules(self):
-        path = os.path.join(self.kit, "skills", "finish-scope", "SKILL.md")
+        path = os.path.join(self.kit, "skills", "finish-feature", "SKILL.md")
         self.assertFalse(self.hook("enforce-state.py", "Read", {"file_path": path}))
 
     def test_a_missing_link_refuses_everything(self):

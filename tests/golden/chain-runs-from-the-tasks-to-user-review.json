@@ -1,15 +1,14 @@
 {
-  "cards": {
-    "card-01-thing": "Done",
-    "card-02-thing": "Done"
+  "tasks": {
+    "task-01-thing": "Done"
   },
   "check": "",
-  "claude_runs": 7,
+  "claude_runs": 5,
   "commits": [
     [
-      "feat(thing): Add thing 2",
+      "feat(thing): Add thing 1",
       [
-        "A\tsrc/new_2.gd"
+        "A\tsrc/new_1.gd"
       ]
     ]
   ],
@@ -18,8 +17,6 @@
   "lock_left": false,
   "node": "User Review",
   "outcomes": [
-    "Reported",
-    "Reported",
     "Reported",
     "Reported",
     "Reported",

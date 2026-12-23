@@ -3,7 +3,7 @@
 Every scenario runs the real scripts in a throwaway repository, with fakes only
 for Claude, the test engine, and the linters.
 
-One recording was corrected by hand: in chain-stops-at-the-prd-gate, two
+One recording was corrected by hand: in chain-stops-at-the-spec-gate, two
 PowerShell critics wrote runs.csv at once and left a second header row in it.
 
     python tests/test_scenarios.py [scenario ...]

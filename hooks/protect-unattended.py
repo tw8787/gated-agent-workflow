@@ -1,6 +1,6 @@
 """PreToolUse hook: keep an unattended run away from the rules it follows.
 
-An unattended run - a card run, a critic, a chain node, a release check step - is
+An unattended run - a task run, a critic, a chain node, a release check step - is
 started by scripts/run_claude.py, which sets CLAUDE_UNATTENDED=1 in its
 environment. For such a run, this hook blocks (exit 2, reason on stderr):
 
@@ -10,8 +10,8 @@ environment. For such a run, this hook blocks (exit 2, reason on stderr):
 - a git command that skips the hooks (--no-verify).
 
 Protected paths are the files that define how the work is done, which a run
-follows but never changes: .local-docs/, .state.md, scripts/, .claude/,
-CLAUDE.md, and workflow.json. The loops, not the runs, write .state.md. The
+follows but never changes: .local-docs/, .workflow/state.md, scripts/, .claude/,
+CLAUDE.md, and workflow.json. The loops, not the runs, write .workflow/state.md. The
 workflow repository behind the project's links counts as those same paths.
 
 An interactive session (no CLAUDE_UNATTENDED) passes untouched: the user is
@@ -35,7 +35,7 @@ from shell_patterns import (  # noqa: E402 - the hook folder is not a package
 )
 
 PROTECTED_PATH_RE = re.compile(
-    r"(^|[\s\"'=/\\])(\.local-docs[/\\]|\.state\.md\b|scripts[/\\]|\.claude[/\\]|CLAUDE\.md\b|workflow\.json\b)",
+    r"(^|[\s\"'=/\\])(\.local-docs[/\\]|state\.md\b|scripts[/\\]|\.claude[/\\]|CLAUDE\.md\b|workflow\.json\b)",
     re.IGNORECASE,
 )
 
@@ -64,7 +64,7 @@ def main() -> None:
         if isinstance(path, str) and PROTECTED_PATH_RE.search("/" + relative_to_project(path)):
             block(
                 f"{path} is protected. An unattended run never changes .local-docs/, "
-                ".state.md, scripts/, .claude/, CLAUDE.md, or workflow.json. If the work needs that change, "
+                ".workflow/state.md, scripts/, .claude/, CLAUDE.md, or workflow.json. If the work needs that change, "
                 "stop and report it in the handoff note."
             )
         return
@@ -79,7 +79,7 @@ def main() -> None:
         if protected and WRITE_RE.search(command):
             block(
                 "the command names a protected path and would change it. An unattended run "
-                "never changes .local-docs/, .state.md, scripts/, .claude/, CLAUDE.md, or workflow.json."
+                "never changes .local-docs/, .workflow/state.md, scripts/, .claude/, CLAUDE.md, or workflow.json."
             )
 
 

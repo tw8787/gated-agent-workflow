@@ -1,6 +1,6 @@
 """Runs one unattended Claude Code process and reports what happened.
 
-The one runner every unattended run goes through: a card run, a critic, a
+The one runner every unattended run goes through: a task run, a critic, a
 chain node, a release check step. For every run it:
 
   - starts a fresh `claude -p` process (fresh context), the prompt on stdin,
@@ -215,8 +215,8 @@ def run_claude(root: str, prompt: str, model: str, label: str, kind: str, marker
 
 
 def lock_file(root: str) -> str:
-    """The lock the agentic loop and the release check share."""
-    return os.path.join(root, "current", "loop.lock")
+    """The lock the task loop and the release check share."""
+    return os.path.join(root, ".workflow", "loop.lock")
 
 
 class Locked(Exception):
@@ -225,7 +225,7 @@ class Locked(Exception):
 
 @contextlib.contextmanager
 def loop_lock(root: str, wait_for_orphans: bool = False):
-    """Holds current/loop.lock. Clears the lock of a loop that is provably dead.
+    """Holds .workflow/loop.lock. Clears the lock of a loop that is provably dead.
 
     A run a dead loop started may still be working on its own: it is reported,
     or waited for, and never worked beside.
@@ -248,16 +248,16 @@ def loop_lock(root: str, wait_for_orphans: bool = False):
             time.sleep(0.1)
         if not owner:
             raise Locked(
-                "Loop not started: current/loop.lock exists but names no process. Check that no loop is running, "
-                "then delete current/loop.lock and start again."
+                "Loop not started: .workflow/loop.lock exists but names no process. Check that no loop is running, "
+                "then delete .workflow/loop.lock and start again."
             )
         if "py" in desktop.process_name(owner):
             raise Locked(f"Loop not started: another loop is running (PID {owner}). Only one loop runs at a time.")
         remove(path)
-        log_run(root, "stale-lock", "card", "none", f"ClearedLockOfDeadLoop{owner}")
+        log_run(root, "stale-lock", "task", "none", f"ClearedLockOfDeadLoop{owner}")
         say(f"Cleared the lock of a loop that is no longer running (PID {owner}).")
     else:
-        raise Locked("Loop not started: could not take current/loop.lock.")
+        raise Locked("Loop not started: could not take .workflow/loop.lock.")
     try:
         for waited in range(241):
             orphans = orphaned_runs(root)
@@ -267,7 +267,7 @@ def loop_lock(root: str, wait_for_orphans: bool = False):
                 names = ", ".join(str(pid) for pid in orphans)
                 raise Locked(
                     f"Loop not started: a run started by a dead loop is still running (PID {names}). "
-                    "Wait for it to finish, check the kanban, then start again."
+                    "Wait for it to finish, check the task list, then start again."
                 )
             if waited == 0:
                 say("A run left by a dead loop is still working. Waiting for it to finish.")

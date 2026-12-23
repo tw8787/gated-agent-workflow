@@ -11,7 +11,7 @@
 
 Test files to run are added to the end of test; test_name is added to run one
 test. test_function finds a top-level function's first line, for languages that
-indent a body. Without it a test file is protected whole: a card may change an
+indent a body. Without it a test file is protected whole: a task may change an
 existing one only when its Tests line names the file.
 """
 

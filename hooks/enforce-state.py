@@ -1,7 +1,7 @@
 """Hook: enforce the workflow's state rules, from .claude/workflow/state-rules.json.
 
 The rules file is the only list of where each project skill may run. This hook
-reads the Current node in .state.md and refuses, with the reason, anything the
+reads the Current node in .workflow/state.md and refuses, with the reason, anything the
 rules do not allow. No skill's own text can widen it.
 
 - PreToolUse, Skill tool: a project skill Claude starts. Checked against the
@@ -11,9 +11,9 @@ rules do not allow. No skill's own text can widen it.
 - PreToolUse, Read, unattended runs only: an unattended run follows a skill by
   reading its files (the scripts tell it to), not through the Skill tool. A run
   may read a skill's folder only where the skill's "unattended" rules allow it.
-- PreToolUse, Edit/Write/MultiEdit/NotebookEdit and Bash/PowerShell: .state.md
+- PreToolUse, Edit/Write/MultiEdit/NotebookEdit and Bash/PowerShell: .workflow/state.md
   is written only by scripts/set_state.py (the update-state skill runs it) and
-  by the chain. A direct edit, or a shell command that names .state.md and
+  by the chain. A direct edit, or a shell command that names .workflow/state.md and
   would write, is refused in every session. An unattended run may not run
   scripts/set_state.py at all.
 
@@ -39,12 +39,12 @@ from shell_patterns import (  # noqa: E402 - the hook folder is not a package
 )
 
 RULES_PATH = ".claude/workflow/state-rules.json"
-STATE_PATH = ".state.md"
-STATE_FILE_RE = re.compile(r"(^|[\s\"'=/\\])\.state\.md\b", re.IGNORECASE)
+STATE_PATH = ".workflow/state.md"
+STATE_FILE_RE = re.compile(r"(^|[\s\"'=/\\])state\.md\b", re.IGNORECASE)
 SET_STATE_RE = re.compile(r"set_state\.py", re.IGNORECASE)
 SKILL_DIR_RE = re.compile(r"^\.claude/skills/([^/]+)/", re.IGNORECASE)
 OPEN_CALL_RE = re.compile(r"^- ", re.MULTILINE)
-BLOCKED_CARD_RE = re.compile(r"^- Status: Blocked", re.MULTILINE)
+BLOCKED_TASK_RE = re.compile(r"^- Status: Blocked", re.MULTILINE)
 HOOK_NAME = ".claude/hooks/enforce-state.py"
 
 
@@ -81,7 +81,7 @@ def load_rules(root: str) -> dict:
 
 
 def read_state(root: str) -> dict | None:
-    """Returns the state's Current node and Last completed, or None if .state.md is missing."""
+    """Returns the state's Current node and Last completed, or None if .workflow/state.md is missing."""
     text = read_text(root, STATE_PATH)
     if text is None:
         return None
@@ -95,19 +95,19 @@ def read_state(root: str) -> dict | None:
 
 def condition_holds(condition: str, root: str, state: dict) -> bool:
     """True when the condition holds on disk. Raises RulesError for an unknown condition."""
-    if condition == "blocked-card":
-        kanban = read_text(root, "current/kanban.md") or ""
-        return bool(BLOCKED_CARD_RE.search(kanban))
+    if condition == "blocked-task":
+        tasks = read_text(root, ".workflow/tasks.md") or ""
+        return bool(BLOCKED_TASK_RE.search(tasks))
     if condition.startswith("open-calls:"):
         loop = condition.split(":", 1)[1]
-        if loop not in ("prd", "implementation", "documentation"):
+        if loop not in ("spec", "implementation", "documentation"):
             raise RulesError(f"unknown critic loop in condition '{condition}'")
-        calls = read_text(root, f"current/critic/{loop}/open-calls.md") or ""
+        calls = read_text(root, f".workflow/critic/{loop}/open-calls.md") or ""
         return bool(OPEN_CALL_RE.search(calls))
-    if condition == "prd-recheck":
+    if condition == "spec-recheck":
         return (
-            read_text(root, "current/critic/prd/recheck-base.md") is not None
-            and not os.path.exists(os.path.join(root, "current/critic/prd/done"))
+            read_text(root, ".workflow/critic/spec/recheck-base.md") is not None
+            and not os.path.exists(os.path.join(root, ".workflow/critic/spec/done"))
         )
     if condition.startswith("last-completed:"):
         return state["last_completed"] == condition.split(":", 1)[1]
@@ -155,10 +155,10 @@ def check_skill(root: str, skill: str, mode: str) -> str | None:
         if state is None:
             if skill in rules.get("state_missing_allows", []):
                 return None
-            return f".state.md is missing, so {skill} cannot run. Recreate the state first."
+            return f".workflow/state.md is missing, so {skill} cannot run. Recreate the state first."
         node = state["node"]
         if node not in rules["nodes"]:
-            return f".state.md names the node '{node}', which {RULES_PATH} does not list."
+            return f".workflow/state.md names the node '{node}', which {RULES_PATH} does not list."
         rule_list = entry.get(mode)
         if not isinstance(rule_list, list):
             return f"{skill} has no '{mode}' list in {RULES_PATH}."
@@ -177,7 +177,7 @@ def check_skill(root: str, skill: str, mode: str) -> str | None:
         )
         return (
             f"{skill} cannot run at '{node}': {allowed}. "
-            f"The node is in .state.md and the rules are in {RULES_PATH}; neither may be "
+            f"The node is in .workflow/state.md and the rules are in {RULES_PATH}; neither may be "
             "worked around. Stop and tell the user."
         )
     except RulesError as error:
@@ -185,12 +185,12 @@ def check_skill(root: str, skill: str, mode: str) -> str | None:
 
 
 def state_write_reason(tool: str, tool_input: dict, unattended: bool) -> str | None:
-    """Returns the refusal reason if the tool call would write .state.md, else None."""
+    """Returns the refusal reason if the tool call would write .workflow/state.md, else None."""
     if tool in FILE_TOOLS:
         path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
         if isinstance(path, str) and relative_to_project(path).lower() == STATE_PATH:
             return (
-                ".state.md is written only by scripts/set_state.py (run by the update-state "
+                ".workflow/state.md is written only by scripts/set_state.py (run by the update-state "
                 "skill) and by the chain. Invoke update-state with the destination node."
             )
         return None
@@ -202,7 +202,7 @@ def state_write_reason(tool: str, tool_input: dict, unattended: bool) -> str | N
             return "an unattended run never moves the state; the chain does."
         if STATE_FILE_RE.search(command) and WRITE_RE.search(command):
             return (
-                "the command names .state.md and would write a file. .state.md is written "
+                "the command names .workflow/state.md and would write a file. .workflow/state.md is written "
                 "only by scripts/set_state.py. Read it in a command that writes nothing."
             )
     return None

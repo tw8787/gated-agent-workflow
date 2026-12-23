@@ -12,17 +12,17 @@ TESTS = (
 NEW_TEST = TESTS + "\n\nfunc test_new():\n\tpass\n"
 
 
-def card(number, status="To do", tests="test_new", depends="none", extra=""):
+def task(number, status="To do", tests="test_new", depends="none", extra=""):
     return (
-        f"### card-{number:02d}-thing: Build thing {number}\n"
-        f"- PRD section: Thing\n- Acceptance:\n  - it works\n- Tests: {tests}\n"
+        f"### task-{number:02d}-thing: Build thing {number}\n"
+        f"- spec section: Thing\n- Acceptance:\n  - it works\n- Tests: {tests}\n"
         f"- Documentation to update: docs/documentation/thing.md\n- Code files: src/new_{number}.gd\n"
         f"- Depends on: {depends}\n{extra}- Status: {status}\n\n"
     )
 
 
-def kanban(*cards):
-    return "# Kanban\n\n" + "".join(cards)
+def task_file(*tasks):
+    return "# Task list\n\n" + "".join(tasks)
 
 
 def plan(*commits):
@@ -36,24 +36,24 @@ def write(path, text):
 
 
 def build(number, commits=None, files=None, result=None):
-    """A card run that writes one script and plans one commit for it."""
+    """A task run that writes one script and plans one commit for it."""
     path = f"src/new_{number}.gd"
     files = files if files is not None else [write(path, GAME)]
     commits = commits if commits is not None else [(f"feat(thing): Add thing {number}", [path])]
     return {
-        "match": f"Card: card-{number:02d}-thing",
-        "do": files + [write("current/commit-plan.json", plan(*commits))],
-        "result": result or f"Built it.\nCARD_DONE card-{number:02d}-thing",
+        "match": f"Task: task-{number:02d}-thing",
+        "do": files + [write(".workflow/commit-plan.json", plan(*commits))],
+        "result": result or f"Built it.\nTASK_DONE task-{number:02d}-thing",
     }
 
 
-ONE = {"current/kanban.md": kanban(card(1))}
+ONE = {".workflow/tasks.md": task_file(task(1))}
 NODE_DONE = "All written.\nNODE_DONE"
 CRITIC = "CRITIC_DONE"
 
 
 def critic(loop, round_number, number, do=None):
-    path = f"current/critic/{loop}/round-{round_number}-critic-{number}.md"
+    path = f".workflow/critic/{loop}/round-{round_number}-critic-{number}.md"
     return {
         "match": f"write the findings to {path}",
         "do": [write(path, "No findings.\n")] + (do or []),
@@ -62,7 +62,7 @@ def critic(loop, round_number, number, do=None):
 
 
 def triage(loop, round_number, accepted=0, do=None):
-    path = f"current/critic/{loop}/triage-{round_number}.md"
+    path = f".workflow/critic/{loop}/triage-{round_number}.md"
     return {
         "match": f"Write the triage to {path}",
         "do": [write(path, "Triage.\n")] + (do or []),
@@ -75,10 +75,10 @@ def clean_round(loop, round_number=1):
 
 
 SCENARIOS = {
-    # --- The agentic loop ---
-    "loop-builds-cards-in-dependency-order": {
+    # --- The task loop ---
+    "loop-builds-tasks-in-dependency-order": {
         "run": "loop",
-        "files": {"current/kanban.md": kanban(card(1, depends="card-02-thing"), card(2))},
+        "files": {".workflow/tasks.md": task_file(task(1, depends="task-02-thing"), task(2))},
         "claude": [build(2), build(1)],
     },
     "loop-commits-code-and-docs-apart-and-attaches-sidecars": {
@@ -150,7 +150,7 @@ SCENARIOS = {
     },
     "loop-allows-a-change-to-a-listed-test": {
         "run": "loop",
-        "files": {"current/kanban.md": kanban(card(1, tests="test_other, test_new"))},
+        "files": {".workflow/tasks.md": task_file(task(1, tests="test_other, test_new"))},
         "claude": [
             build(
                 1,
@@ -200,23 +200,23 @@ SCENARIOS = {
         "files": ONE,
         "claude": [build(1, files=[])],
     },
-    "loop-blocks-the-wrong-card-marker": {
+    "loop-blocks-the-wrong-task-marker": {
         "run": "loop",
         "files": ONE,
-        "claude": [build(1, result="CARD_DONE card-09-other")],
+        "claude": [build(1, result="TASK_DONE task-09-other")],
     },
     "loop-blocks-the-turn-cap": {
         "run": "loop",
         "files": ONE,
-        "claude": [{"match": "card-01", "result": "still going", "terminal_reason": "max_turns"}],
+        "claude": [{"match": "task-01", "result": "still going", "terminal_reason": "max_turns"}],
     },
     "loop-stops-on-an-intervention-with-a-note": {
         "run": "loop",
         "files": ONE,
         "claude": [
             {
-                "match": "card-01",
-                "do": [write("current/handoff-note.md", "# Handoff note - card-01-thing\n\nStuck.\n")],
+                "match": "task-01",
+                "do": [write(".workflow/handoff-note.md", "# Handoff note - task-01-thing\n\nStuck.\n")],
                 "result": "NEEDS_INTERVENTION",
             }
         ],
@@ -224,31 +224,31 @@ SCENARIOS = {
     "loop-blocks-an-intervention-without-a-note": {
         "run": "loop",
         "files": ONE,
-        "claude": [{"match": "card-01", "result": "NEEDS_INTERVENTION"}],
+        "claude": [{"match": "task-01", "result": "NEEDS_INTERVENTION"}],
     },
     "loop-blocks-already-done-on-a-first-pass": {
         "run": "loop",
         "files": ONE,
-        "claude": [{"match": "card-01", "result": "CARD_ALREADY_DONE card-01-thing"}],
+        "claude": [{"match": "task-01", "result": "TASK_ALREADY_DONE task-01-thing"}],
     },
     "loop-closes-already-done-on-a-feedback-pass": {
         "run": "loop",
-        "files": {"current/kanban.md": kanban(card(1, extra="- Feedback (1): make it blue\n"))},
-        "claude": [{"match": "make it blue", "result": "CARD_ALREADY_DONE card-01-thing"}],
+        "files": {".workflow/tasks.md": task_file(task(1, extra="- Feedback (1): make it blue\n"))},
+        "claude": [{"match": "make it blue", "result": "TASK_ALREADY_DONE task-01-thing"}],
     },
-    "loop-recovers-a-card-left-in-progress": {
+    "loop-recovers-a-task-left-in-progress": {
         "run": "loop",
-        "files": {"current/kanban.md": kanban(card(1, status="In progress")), "src/new_1.gd": "# half\n"},
+        "files": {".workflow/tasks.md": task_file(task(1, status="In progress")), "src/new_1.gd": "# half\n"},
         "claude": [dict(build(1), match="Partial attempt in the working tree")],
     },
     "loop-clears-the-lock-of-a-dead-loop": {
         "run": "loop",
-        "files": dict(ONE, **{"current/loop.lock": "pid=999999\nstarted=2026-01-01T00:00:00\n"}),
+        "files": dict(ONE, **{".workflow/loop.lock": "pid=999999\nstarted=2026-01-01T00:00:00\n"}),
         "claude": [build(1)],
     },
     "loop-refuses-a-lock-with-no-process": {
         "run": "loop",
-        "files": dict(ONE, **{"current/loop.lock": "garbage\n"}),
+        "files": dict(ONE, **{".workflow/loop.lock": "garbage\n"}),
         "claude": [],
     },
     "loop-refuses-the-wrong-branch": {
@@ -265,40 +265,40 @@ SCENARIOS = {
     },
     "loop-refuses-an-unknown-status": {
         "run": "loop",
-        "files": {"current/kanban.md": kanban(card(1, status="Maybe"))},
+        "files": {".workflow/tasks.md": task_file(task(1, status="Maybe"))},
         "claude": [],
     },
-    "loop-stops-when-only-blocked-cards-are-left": {
+    "loop-stops-when-only-blocked-tasks-are-left": {
         "run": "loop",
-        "files": {"current/kanban.md": kanban(card(1, status="Blocked (x)"), card(2, depends="card-01-thing"))},
+        "files": {".workflow/tasks.md": task_file(task(1, status="Blocked (x)"), task(2, depends="task-01-thing"))},
         "claude": [],
     },
     # --- The critic loop ---
-    "critic-clean": {"run": "critic", "loop": "prd", "node": "Planning Session", "files": {}, "claude": clean_round("prd")},
+    "critic-clean": {"run": "critic", "loop": "spec", "node": "Planning Session", "files": {}, "claude": clean_round("spec")},
     "critic-changes": {
         "run": "critic",
-        "loop": "prd",
+        "loop": "spec",
         "node": "Planning Session",
         "files": {},
         "claude": [
-            critic("prd", 1, 1),
-            critic("prd", 1, 2),
-            triage("prd", 1, 2, [write("current/critic/prd/open-calls.md", "# Open calls\n\n- one?\n")]),
+            critic("spec", 1, 1),
+            critic("spec", 1, 2),
+            triage("spec", 1, 2, [write(".workflow/critic/spec/open-calls.md", "# Open calls\n\n- one?\n")]),
         ],
     },
     "critic-stops-at-three-rounds": {
         "run": "critic",
-        "loop": "prd",
+        "loop": "spec",
         "node": "Planning Session",
-        "files": {f"current/critic/prd/triage-{n}.md": "t\n" for n in (1, 2, 3)},
+        "files": {f".workflow/critic/spec/triage-{n}.md": "t\n" for n in (1, 2, 3)},
         "claude": [],
     },
     "critic-fails-when-a-critic-edits-the-work": {
         "run": "critic",
-        "loop": "prd",
+        "loop": "spec",
         "node": "Planning Session",
         "files": {},
-        "claude": [critic("prd", 1, 1, [write("current/prd.md", "# Rewritten\n")]), critic("prd", 1, 2)],
+        "claude": [critic("spec", 1, 1, [write(".workflow/spec.md", "# Rewritten\n")]), critic("spec", 1, 2)],
     },
     "critic-fails-without-a-findings-file": {
         "run": "critic",
@@ -308,30 +308,30 @@ SCENARIOS = {
         "claude": [critic("implementation", 1, 1), {"match": "Critic 2 of 2", "result": CRITIC}],
     },
     # --- The chain ---
-    "chain-stops-at-the-prd-gate": {
+    "chain-stops-at-the-spec-gate": {
         "run": "chain",
         "node": "Planning Session",
         "files": {},
-        "claude": clean_round("prd"),
+        "claude": clean_round("spec"),
     },
-    "chain-runs-from-the-kanban-to-user-review": {
+    "chain-runs-from-the-tasks-to-user-review": {
         "run": "chain",
-        "node": "Kanban",
+        "node": "Tasks",
         "files": {},
         "claude": [
             {
-                "match": "create-kanban/SKILL.md",
-                "do": [write("current/kanban.md", kanban(card(1)))],
+                "match": "create-tasks/SKILL.md",
+                "do": [write(".workflow/tasks.md", task_file(task(1)))],
                 "result": NODE_DONE,
             },
             build(1),
             *clean_round("implementation"),
         ],
     },
-    "chain-builds-a-fix-card-then-checks-again": {
+    "chain-builds-a-fix-task-then-checks-again": {
         "run": "chain",
         "node": "User Review",
-        "files": {"current/kanban.md": kanban(card(1, status="Done"))},
+        "files": {".workflow/tasks.md": task_file(task(1, status="Done"))},
         "claude": [
             critic("implementation", 1, 1),
             critic("implementation", 1, 2),
@@ -339,7 +339,7 @@ SCENARIOS = {
                 "implementation",
                 1,
                 1,
-                [write("current/kanban.md", kanban(card(1, status="Done"), card(2)))],
+                [write(".workflow/tasks.md", task_file(task(1, status="Done"), task(2)))],
             ),
             build(2),
             *clean_round("implementation", 2),
@@ -348,27 +348,27 @@ SCENARIOS = {
     "chain-verifies-documentation-to-the-end": {
         "run": "chain",
         "node": "Verify Documentation",
-        "files": {"current/kanban.md": kanban(card(1, status="Done"))},
+        "files": {".workflow/tasks.md": task_file(task(1, status="Done"))},
         "claude": [
             {
                 "match": "verify-documentation/SKILL.md",
-                "do": [write("current/critic/documentation/verified", "yes\n")],
+                "do": [write(".workflow/critic/documentation/verified", "yes\n")],
                 "result": NODE_DONE,
             },
             *clean_round("documentation"),
         ],
     },
-    "chain-stops-when-a-card-is-blocked": {
+    "chain-stops-when-a-task-is-blocked": {
         "run": "chain",
-        "node": "Implement Cards",
+        "node": "Implement Tasks",
         "files": ONE,
         "claude": [build(1, files=[write("src/new_1.gd", "# SUITEBAD\n")])],
     },
     "chain-stops-when-a-node-needs-the-user": {
         "run": "chain",
-        "node": "Kanban",
+        "node": "Tasks",
         "files": {},
-        "claude": [{"match": "create-kanban/SKILL.md", "result": "NEEDS_INTERVENTION"}],
+        "claude": [{"match": "create-tasks/SKILL.md", "result": "NEEDS_INTERVENTION"}],
     },
     "chain-has-nothing-to-run-after-the-close": {
         "run": "chain",

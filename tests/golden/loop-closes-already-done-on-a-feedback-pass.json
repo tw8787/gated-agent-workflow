@@ -1,6 +1,6 @@
 {
-  "cards": {
-    "card-01-thing": "Done"
+  "tasks": {
+    "task-01-thing": "Done"
   },
   "check": "",
   "claude_runs": 1,
@@ -8,7 +8,7 @@
   "exit": 0,
   "handoff": [],
   "lock_left": false,
-  "node": "Implement Cards",
+  "node": "Implement Tasks",
   "outcomes": [
     "Reported"
   ],

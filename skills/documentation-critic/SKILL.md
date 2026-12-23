@@ -1,7 +1,7 @@
 ---
 name: documentation-critic
 model: opus
-description: "Runs the Documentation critic on a scope's Documentation in a fresh context: checks every Documentation file the cycle changed, and the file of every system that depends on a changed system, against the code and the tests, for missing behavior, wrong behavior, and untested behavior only, and reports each failure with evidence. Used by the Documentation critic loop (scripts/run_critic_loop.py --loop documentation) at Verify Documentation: 2-3 critic runs in parallel and one triage run per round, which turns accepted findings into fix cards. Not for writing Documentation, checking the Files, Tests, and Constants lists or the links (the docs sync test does that), or style."
+description: "Runs the Documentation critic on a feature's Documentation in a fresh context: checks every Documentation file the cycle changed, and the file of every system that depends on a changed system, against the code and the tests, for missing behavior, wrong behavior, and untested behavior only, and reports each failure with evidence. Used by the Documentation critic loop (scripts/run_critic_loop.py --loop documentation) at Verify Documentation: 2-3 critic runs in parallel and one triage run per round, which turns accepted findings into fix tasks. Not for writing Documentation, checking the Files, Tests, and Constants lists or the links (the docs sync test does that), or style."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -19,7 +19,7 @@ allowed-tools:
 
 ## Trigger
 
-The Documentation critic loop (`scripts/run_critic_loop.py --loop documentation`) runs this skill unattended at Verify Documentation, after the gaps are filled and the System Map is rebuilt: 2 or 3 critic runs in parallel, then one triage run, each a fresh process. There is no separate user approval of the Documentation; this critic replaces it, and the user's invocation of finish-scope is the approval. A session that wrote or verified the Documentation never runs it.
+The Documentation critic loop (`scripts/run_critic_loop.py --loop documentation`) runs this skill unattended at Verify Documentation, after the gaps are filled and the System Map is rebuilt: 2 or 3 critic runs in parallel, then one triage run, each a fresh process. There is no separate user approval of the Documentation; this critic replaces it, and the user's invocation of finish-feature is the approval. A session that wrote or verified the Documentation never runs it.
 
 ## Objective
 
@@ -29,20 +29,20 @@ Check that the Documentation states what the code does, completely and correctly
 2. **Wrong** — does the file state something the code contradicts?
 3. **Untested** — does the file state a behavior no test proves?
 
-The code is the truth. A missing or wrong statement is fixed in the Documentation, never by changing the code. This skill checks; the triage run decides and turns accepted findings into fix cards.
+The code is the truth. A missing or wrong statement is fixed in the Documentation, never by changing the code. This skill checks; the triage run decides and turns accepted findings into fix tasks.
 
 ## Context
 
 Read these, in this order. Load only what the check needs.
 
-1. `.state.md` — the current node, scope, and milestone.
-2. `current/kanban.md` — the cycle's cards and their Documentation to update fields: the files the cycle changed.
-3. `docs/system-map.md` — its Relationships: the systems that depend on a changed system. A change to one system can make a file that depends on it wrong without touching that file, so those files are in scope too.
+1. `.workflow/state.md` — the current node, feature, and milestone.
+2. `.workflow/tasks.md` — the cycle's tasks and their Documentation to update fields: the files the cycle changed.
+3. `docs/system-map.md` — its Relationships: the systems that depend on a changed system. A change to one system can make a file that depends on it wrong without touching that file, so those files are in feature too.
 4. The Documentation files in scope: the ones the cycle changed, and the ones of every system that depends on a changed system.
 5. For each file: the code files its Files section lists, and the test files its Tests section lists — only those.
 6. `docs/decisions.md` — only to understand a behavior a file links a decision for. Never to judge the Documentation against the decisions: the code is the truth.
 
-Never load `docs/brainstorm.md`, the scopes, or the whole codebase.
+Never load `docs/brainstorm.md`, the features, or the whole codebase.
 
 ## Process
 
@@ -50,14 +50,14 @@ Never load `docs/brainstorm.md`, the scopes, or the whole codebase.
 
 Stop and report the state, if any of these is true:
 
-- `.state.md` is missing.
+- `.workflow/state.md` is missing.
 - The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it.
-- The current git branch is not the scope branch (named after the scope file).
-- `current/kanban.md` is missing: the files the cycle changed cannot be found.
+- The current git branch is not the feature branch (named after the feature file).
+- `.workflow/tasks.md` is missing: the files the cycle changed cannot be found.
 
-### 2. Build the scope
+### 2. Build the feature
 
-List the Documentation files in scope: every file a card names in its Documentation to update field, and every file of a system that, in the System Map's Relationships, depends on one of those systems. That list is the checklist: one item per file, and inside each file, one item per Behavior bullet.
+List the Documentation files in scope: every file a task names in its Documentation to update field, and every file of a system that, in the System Map's Relationships, depends on one of those systems. That list is the checklist: one item per file, and inside each file, one item per Behavior bullet.
 
 ### 3. Missing
 
@@ -82,7 +82,7 @@ For each Behavior bullet, find the test that proves it, in the files the Tests s
 The loop starts 2 or 3 of these in parallel, each in a fresh context, and names in the prompt the round, this critic's number, what to check this round, the rejected log, and the findings file to write. Follow the Process above, with these rules:
 
 - **A checklist, not a hunt.** Give every file, and every Behavior bullet in it, a verdict: `pass`, or a finding. "No findings" is a valid result; a critic is not expected to find something.
-- **This round's scope.** Round 1 checks every file in scope. A later round checks only what changed since the round before (the prompt names how to see it) plus every item that failed in the previous triage.
+- **This round's feature.** Round 1 checks every file in scope. A later round checks only what changed since the round before (the prompt names how to see it) plus every item that failed in the previous triage.
 - **Evidence, or it is not a finding.** Each finding names the Documentation file and bullet (or, for missing, the file), the code or test file and line that shows the problem, and what is missing, wrong, or untested.
 - **Severity.** Missing, wrong, and untested are `blocking`. Wording is `minor`.
 - **The rejected log.** Read it first. Do not raise a finding it lists again unless the finding brings evidence the log did not have; say what is new.
@@ -110,14 +110,14 @@ New evidence (only if the rejected log lists it): <what is new>
 
 ## Triage run (one per round)
 
-After the critics, the loop starts one triage run in a fresh context, standing in for the cards that wrote the Documentation. The prompt names the findings files, the rejected log, and the open-calls file.
+After the critics, the loop starts one triage run in a fresh context, standing in for the tasks that wrote the Documentation. The prompt names the findings files, the rejected log, and the open-calls file.
 
-1. Read every findings file of the round. In round 1, also read `current/critic/documentation/verify-findings.md`, if it exists: the checklist failures, coverage gaps, and broken links verify-documentation reported; treat each line as a finding. Merge findings that describe the same problem into one, keeping the strongest evidence.
+1. Read every findings file of the round. In round 1, also read `.workflow/critic/documentation/verify-findings.md`, if it exists: the checklist failures, coverage gaps, and broken links verify-documentation reported; treat each line as a finding. Merge findings that describe the same problem into one, keeping the strongest evidence.
 2. Check each merged finding against the code and tests directly. Give it one verdict, with the evidence for it:
    - **accept** — it is right;
    - **reject** — it is wrong, out of scope (a list, a link, or style), already handled, or a duplicate of a rejected finding with no new evidence. Push back on the merits; never accept by default;
    - **needs the user's call** — an untested behavior whose test would fail against the code as it is: the code does not do what the file states, and the user decides whether the code or the Documentation is wrong.
-3. Apply every accepted finding: add one fix card per Documentation file to `current/kanban.md`, at the end, with the next card number and Status `To do`. Its Acceptance states the observable fix (the statement the file must make, or the behavior a new test must prove); its Tests name any new test; its Documentation to update names the file; and it carries a `- Feedback (1): documentation critic, round <n>: <finding titles>` line. A missing or wrong statement is fixed in the Documentation, because the code is the truth. An untested behavior gets a test, which must pass against the code as it is.
+3. Apply every accepted finding: add one fix task per Documentation file to `.workflow/tasks.md`, at the end, with the next task number and Status `To do`. Its Acceptance states the observable fix (the statement the file must make, or the behavior a new test must prove); its Tests name any new test; its Documentation to update names the file; and it carries a `- Feedback (1): documentation critic, round <n>: <finding titles>` line. A missing or wrong statement is fixed in the Documentation, because the code is the truth. An untested behavior gets a test, which must pass against the code as it is.
 4. Append each rejected finding to the rejected log (`- <title> — rejected: <reason>`), and each needs-call finding to the open-calls file (`- <title> — <the question for the user>`). Never delete a line from either.
 5. Write the triage file: one line per merged finding — its system, its title, its severity, its verdict, and the reason. End with `Accepted blocking: <k>`.
 6. Print `TRIAGE_DONE accepted_blocking=<k>`.
@@ -126,9 +126,9 @@ After the critics, the loop starts one triage run in a fresh context, standing i
 
 - The code is the truth. A finding never asks for a code change, except through the user's call on an untested behavior whose test would fail.
 - Only missing, wrong, and untested. Lists, links, and style are out of this check.
-- A critic changes nothing but its findings file. The triage changes only the kanban, the triage file, the rejected log, and the open-calls file.
+- A critic changes nothing but its findings file. The triage changes only the task list, the triage file, the rejected log, and the open-calls file.
 - Every finding carries evidence. A finding without it is not written.
-- The Documentation never links to or names the PRD, the kanban, or a card; a fix card's Acceptance never asks it to.
+- The Documentation never links to or names the spec, the task list, or a task; a fix task's Acceptance never asks it to.
 
 ## Edges
 

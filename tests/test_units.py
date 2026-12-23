@@ -15,14 +15,14 @@ from datetime import datetime
 import harness
 
 sys.path.insert(0, os.path.join(harness.KIT, "scripts"))
-import card_check
+import task_check
 import desktop
 import git_publish
 import loop_log
 import run_claude
 import run_release_check
 from adapters import base, command
-from kanban import Card
+from task_list import Task
 
 
 def log_many(root):
@@ -42,10 +42,10 @@ class LogTest(Folder):
     def test_parallel_writers_lose_no_row(self):
         with ProcessPoolExecutor(4) as pool:
             list(pool.map(log_many, [self.root] * 4))
-        rows = list(csv.DictReader(io.StringIO(harness.read(self.root, ".loop-logs/runs.csv"))))
+        rows = list(csv.DictReader(io.StringIO(harness.read(self.root, ".workflow/logs/runs.csv"))))
         self.assertEqual(len(rows), 100)
         self.assertEqual({row["outcome"] for row in rows}, {"Reported"})
-        self.assertEqual(json.loads(harness.read(self.root, ".loop-logs/status.json"))["step"], "x")
+        self.assertEqual(json.loads(harness.read(self.root, ".workflow/logs/status.json"))["step"], "x")
 
     def test_the_log_keeps_its_latest_rows(self):
         path = os.path.join(self.root, "log.csv")
@@ -55,9 +55,9 @@ class LogTest(Folder):
         self.assertEqual((rows[0], rows[-1]), ('"n"', '"29"'))
         self.assertLessEqual(len(rows), 12)
 
-    def test_the_estimate_follows_the_timed_cards(self):
+    def test_the_estimate_follows_the_timed_tasks(self):
         self.assertEqual(loop_log.seconds_per_unit(self.root), 15)
-        loop_log.log_card_time(self.root, "card-01-a", 40, 1800)
+        loop_log.log_task_time(self.root, "task-01-a", 40, 1800)
         self.assertEqual(loop_log.seconds_per_unit(self.root), 30)
 
 
@@ -92,22 +92,22 @@ class PublishTest(unittest.TestCase):
 
     def test_the_workflow_merges_are_allowed(self):
         for name, current in (
-            ("scope-01-x", "milestone-01-y"), ("milestone-01-y", "main"),
-            ("main", "milestone-01-y"), ("milestone-01-y", "scope-01-x"),
+            ("feature-01-x", "milestone-01-y"), ("milestone-01-y", "main"),
+            ("main", "milestone-01-y"), ("milestone-01-y", "feature-01-x"),
         ):  # fmt: skip
             self.assertEqual(self.plan(f"merge {name}", current), ["merge", name])
 
     def test_every_other_merge_is_refused(self):
-        for name, current in (("scope-01-x", "main"), ("main", "scope-01-x"), ("scope-01-x", "scope-02-z"), ("topic", "main"), ("milestone-01-y", "")):
+        for name, current in (("feature-01-x", "main"), ("main", "feature-01-x"), ("feature-01-x", "feature-02-z"), ("topic", "main"), ("milestone-01-y", "")):
             self.assertIsNone(self.plan(f"merge {name}", current), (name, current))
 
-    def test_a_scope_branch_is_pushed_only_at_creation(self):
-        self.assertIsNone(self.plan("push scope-01-x", "scope-01-x"))
-        self.assertEqual(self.plan("push scope-01-x --set-upstream", "scope-01-x"), ["push", "-u", "origin", "scope-01-x"])
+    def test_a_feature_branch_is_pushed_only_at_creation(self):
+        self.assertIsNone(self.plan("push feature-01-x", "feature-01-x"))
+        self.assertEqual(self.plan("push feature-01-x --set-upstream", "feature-01-x"), ["push", "-u", "origin", "feature-01-x"])
         self.assertEqual(self.plan("push main", "main"), ["push", "origin", "main"])
         self.assertIsNone(self.plan("push --force", "main"))
 
-    def test_a_branch_that_is_not_a_scope_or_milestone_is_never_deleted(self):
+    def test_a_branch_that_is_not_a_feature_or_milestone_is_never_deleted(self):
         self.assertIsNone(self.plan("delete-remote main", "main"))
         self.assertIsNone(self.plan("push-tag latest", "main"))
 
@@ -140,9 +140,9 @@ class CommandAdapterTest(Folder):
         harness.git(self.root, "add", "-A")
         harness.git(self.root, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "start")
         harness.write(self.root, "tests/test_x.py", after)
-        card = Card("card-01-a", "g", "", "", "", tests, "", "", "To do")
+        task = Task("task-01-a", "g", "", "", "", tests, "", "", "To do")
         adapter = command.Adapter(self.root, {"test": ["pytest"], **config})
-        return card_check.protected_test_changes(self.root, adapter, card, ["tests/test_x.py"])
+        return task_check.protected_test_changes(self.root, adapter, task, ["tests/test_x.py"])
 
     def test_an_unlisted_test_is_protected(self):
         weaker = self.BEFORE.replace("assert helper()", "pass")
@@ -156,7 +156,7 @@ class CommandAdapterTest(Folder):
     def test_a_file_that_cannot_be_split_is_protected_whole(self):
         self.assertEqual(len(self.changes(self.BEFORE + "#\n", "test_b", {})), 1)
 
-    def test_a_card_may_name_the_file(self):
+    def test_a_task_may_name_the_file(self):
         self.assertEqual(self.changes(self.BEFORE + "#\n", "tests/test_x.py", {}), [])
 
 
@@ -170,27 +170,27 @@ class ReleaseCheckTest(unittest.TestCase):
         answer = {
             "match": "Step: duplication-look",
             "do": [
-                {"write": "current/release-check/plan.md", "text": looked},
-                {"write": "current/release-check/duplication.md", "text": "- F1 minor. Status: dropped\n"},
+                {"write": ".workflow/release-check/plan.md", "text": looked},
+                {"write": ".workflow/release-check/duplication.md", "text": "- F1 minor. Status: dropped\n"},
             ],
             "result": "RELEASE_STEP_DONE duplication-look",
         }
         result, box = self.run_check([answer])
         self.assertIn("LOOP_RESULT: ready", result.stdout, result.stdout + result.stderr)
-        self.assertIn("Status: Passed", harness.read(box.root, "current/release-check/checks.md"))
-        self.assertIn("a clean clone", harness.read(box.root, "current/release-check/checks.md"))
+        self.assertIn("Status: Passed", harness.read(box.root, ".workflow/release-check/checks.md"))
+        self.assertIn("a clean clone", harness.read(box.root, ".workflow/release-check/checks.md"))
 
     def test_a_claim_the_files_do_not_show_stops_it(self):
         answer = {"match": "Step: duplication-look", "result": "RELEASE_STEP_DONE duplication-look"}
         result, box = self.run_check([answer])
         self.assertEqual(result.returncode, 1)
-        self.assertIn("do not show it", harness.read(box.root, "current/release-check/handoff-note.md"))
+        self.assertIn("do not show it", harness.read(box.root, ".workflow/release-check/handoff-note.md"))
 
     def run_check(self, answers):
         box = harness.Sandbox(
             {
                 "run": "release", "node": "Implementation Done", "branch": "milestone-01-y",
-                "files": {"current/release-check/plan.md": self.PLAN}, "claude": answers,
+                "files": {".workflow/release-check/plan.md": self.PLAN}, "claude": answers,
             }
         )  # fmt: skip
         self.addCleanup(box.close)

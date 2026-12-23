@@ -2,16 +2,16 @@
 
 From the Current node on disk it runs, in order:
 
-    Planning Session      the PRD critic loop                    -> gate: the user reads the PRD
-    Kanban                a PRD recheck if one is due, then create-kanban
-    Implement Cards       the agentic loop
+    Planning Session      the spec critic loop                    -> gate: the user reads the spec
+    Task list                a spec recheck if one is due, then create-tasks
+    Implement Tasks       the task loop
     User Review           the implementation critic loop         -> gate: the user reviews
     Verify Documentation  verify-documentation, its critic loop  -> done: ready to close
 
 It derives every step from disk, so it resumes after any stop. The chain moves
 the state itself, by the moves the state rules list for it; no Claude run may.
 
-The last line printed is "CHAIN_RESULT: <gate prd | gate review | gate calls
+The last line printed is "CHAIN_RESULT: <gate spec | gate review | gate calls
 <loop> | done | intervention>". Exit codes: 0 done, 2 a gate, 1 intervention.
 
     python scripts/run_chain.py [--no-watch]
@@ -24,24 +24,24 @@ import sys
 import desktop
 import state
 from files import read_text, write_text
-from kanban import has_card_to_do
+from task_list import has_task_to_do
 from loop_log import say, update_status
-from run_agentic_loop import run_loop
+from run_task_loop import run_loop
 from run_claude import run_claude
 from run_critic_loop import folder_of, open_calls, rounds_done, run_round
 
 CRITIC_NAMES = {
-    "prd": "PRD critic",
-    "implementation": "Post-Implementation critic",
+    "spec": "Spec critic",
+    "implementation": "Implementation critic",
     "documentation": "Documentation critic",
 }
-VERIFIED = "current/critic/documentation/verified"
+VERIFIED = ".workflow/critic/documentation/verified"
 
 NODE_PROMPT = """\
 {instruction}
 
 This run is unattended, started by scripts/run_chain.py, in a fresh context: there is no user to ask. Where the \
-skill would stop to ask the user, stop instead: write what is needed to current/chain-handoff.md and print exactly \
+skill would stop to ask the user, stop instead: write what is needed to .workflow/chain-handoff.md and print exactly \
 one marker on its own line: NEEDS_INTERVENTION
 When the node is done and written to disk, print exactly one marker on its own line: NODE_DONE
 """
@@ -89,28 +89,28 @@ class Chain:
         run = run_claude(self.root, prompt, "opus", label, "chain", "NODE_DONE|NEEDS_INTERVENTION")
         if run.outcome != "Reported" or not run.marker("NODE_DONE"):
             raise intervention(
-                f"The {label} node did not finish ({run.outcome}). What it needs is in current/chain-handoff.md, "
+                f"The {label} node did not finish ({run.outcome}). What it needs is in .workflow/chain-handoff.md, "
                 f"or in its last output: {run.tail(5)}"
             )
         if run.workflow_changes:
             raise intervention(f"Workflow files changed while {label} ran: {', '.join(run.workflow_changes)}.")
         say(f"{label} done")
 
-    def fix_cards(self, loop: str) -> None:
-        """Builds the fix cards a critic round added."""
-        if loop != "prd" and has_card_to_do(self.root) and not run_loop(self.root, fix_cards=True):
+    def fix_tasks(self, loop: str) -> None:
+        """Builds the fix tasks a critic round added."""
+        if loop != "spec" and has_task_to_do(self.root) and not run_loop(self.root, fix_tasks=True):
             raise intervention(
-                f"A fix card from the {loop} critic is Blocked. Next: invoke /implement-cards and give a fix direction."
+                f"A fix task from the {loop} critic is Blocked. Next: invoke /implement-tasks and give a fix direction."
             )
 
     def critics(self, loop: str) -> None:
         """Runs a critic loop's rounds until one is clean or 3 have run.
 
-        Fix cards still To do when it starts are built first, so a resumed
+        Fix tasks still To do when it starts are built first, so a resumed
         round never checks work that is not committed yet.
         """
         if not os.path.isfile(self.done_file(loop)):
-            self.fix_cards(loop)
+            self.fix_tasks(loop)
         while not os.path.isfile(self.done_file(loop)):
             number = rounds_done(self.root, loop) + 1
             say(f"{CRITIC_NAMES[loop]} round {number} started")
@@ -118,49 +118,49 @@ class Chain:
             if result.kind == "failed":
                 raise intervention(f"The {loop} critic loop failed: {result.problem}")
             say(f"{CRITIC_NAMES[loop]} round {number}: {result.kind}")
-            self.fix_cards(loop)
+            self.fix_tasks(loop)
             if result.kind in ("clean", "max-rounds"):
                 write_text(self.done_file(loop), result.kind + "\n")
 
     # --- The nodes ---
 
     def planning_session(self) -> None:
-        """The PRD critic loop, then the user reads the PRD."""
-        if not self.exists("current/prd.md"):
-            raise intervention("No PRD on disk: the Planning Session has not written it. Nothing for the chain to run.")
-        self.critics("prd")
-        result = read_text(self.done_file("prd")).strip()
-        calls = f" Open calls are in {folder_of('prd')}/open-calls.md." if open_calls(self.root, "prd") else ""
+        """The spec critic loop, then the user reads the spec."""
+        if not self.exists(".workflow/spec.md"):
+            raise intervention("No spec on disk: the Planning Session has not written it. Nothing for the chain to run.")
+        self.critics("spec")
+        result = read_text(self.done_file("spec")).strip()
+        calls = f" Open calls are in {folder_of('spec')}/open-calls.md." if open_calls(self.root, "spec") else ""
         raise Stop(
-            "gate prd",
-            f"The PRD critic loop is done ({result}). Read current/prd.md, then approve it or ask for changes in the "
+            "gate spec",
+            f"The spec critic loop is done ({result}). Read .workflow/spec.md, then approve it or ask for changes in the "
             f"Planning Session.{calls}",
         )
 
-    def kanban(self) -> None:
-        """Slices the PRD into cards. A Major update's PRD changes get a critic round first."""
-        if self.exists("current/critic/prd/recheck-base.md") and not os.path.isfile(self.done_file("prd")):
-            self.critics("prd")
-            if open_calls(self.root, "prd"):
+    def tasks(self) -> None:
+        """Slices the spec into tasks. A Major update's spec changes get a critic round first."""
+        if self.exists(".workflow/critic/spec/recheck-base.md") and not os.path.isfile(self.done_file("spec")):
+            self.critics("spec")
+            if open_calls(self.root, "spec"):
                 raise Stop(
-                    "gate calls prd",
-                    "The PRD critic holds findings on the Major update that need a decision: "
-                    f"{folder_of('prd')}/open-calls.md. Answer them in /user-review.",
+                    "gate calls spec",
+                    "The spec critic holds findings on the Major update that need a decision: "
+                    f"{folder_of('spec')}/open-calls.md. Answer them in /user-review.",
                 )
         self.node(
-            "create-kanban",
-            "Read .claude/skills/create-kanban/SKILL.md and follow it for this scope, up to its self-check. "
-            "Do not invoke update-state: the chain moves the state when the kanban is written.",
+            "create-tasks",
+            "Read .claude/skills/create-tasks/SKILL.md and follow it for this feature, up to its self-check. "
+            "Do not invoke update-state: the chain moves the state when the task list is written.",
         )
-        if not self.exists("current/kanban.md"):
-            raise intervention("create-kanban finished but wrote no current/kanban.md.")
-        self.move("Implement Cards")
+        if not self.exists(".workflow/tasks.md"):
+            raise intervention("create-tasks finished but wrote no .workflow/tasks.md.")
+        self.move("Implement Tasks")
 
-    def implement_cards(self) -> None:
-        """Builds the cards."""
+    def implement_tasks(self) -> None:
+        """Builds the tasks."""
         if not run_loop(self.root):
             raise intervention(
-                "A card is Blocked. Next: invoke /implement-cards, read current/handoff-note.md, and give a fix direction."
+                "A task is Blocked. Next: invoke /implement-tasks, read .workflow/handoff-note.md, and give a fix direction."
             )
         self.move("User Review")
 
@@ -172,8 +172,8 @@ class Chain:
             calls = f" The critic holds findings that need a decision in {folder_of('implementation')}/open-calls.md."
         raise Stop(
             "gate review",
-            "All cards are built and the Post-Implementation critic loop is done. Next: playtest and review the "
-            f"scope, then invoke /user-review.{calls}",
+            "All tasks are built and the Implementation critic loop is done. Next: playtest and review the "
+            f"feature, then invoke /user-review.{calls}",
         )
 
     def verify_documentation(self) -> None:
@@ -181,7 +181,7 @@ class Chain:
         if not self.exists(VERIFIED):
             self.node(
                 "verify-documentation",
-                "Read .claude/skills/verify-documentation/SKILL.md and follow it for this scope, up to and including "
+                "Read .claude/skills/verify-documentation/SKILL.md and follow it for this feature, up to and including "
                 "committing the verified Documentation. Do not move the state: the chain runs the Documentation "
                 f"critic loop next. When done, write {VERIFIED}.",
             )
@@ -194,16 +194,16 @@ class Chain:
                 "The Documentation critic holds findings that need a decision: "
                 f"{folder_of('documentation')}/open-calls.md. Answer them in /user-review.",
             )
-        self.fix_cards("documentation")  # from the user's answers to the open calls
-        self.move("Delete PRD + Kanban")
-        raise Stop("done", "The scope is built, reviewed, and documented. Next: invoke /finish-scope to merge it.")
+        self.fix_tasks("documentation")  # from the user's answers to the open calls
+        self.move("Close Feature")
+        raise Stop("done", "The feature is built, reviewed, and documented. Next: invoke /finish-feature to merge it.")
 
     def run(self) -> None:
         """Runs node after node until one raises Stop."""
         steps = {
             "Planning Session": self.planning_session,
-            "Kanban": self.kanban,
-            "Implement Cards": self.implement_cards,
+            "Tasks": self.tasks,
+            "Implement Tasks": self.implement_tasks,
             "User Review": self.user_review,
             "Verify Documentation": self.verify_documentation,
         }
@@ -230,7 +230,7 @@ def main() -> int:
         Chain(options.root).run()
     except Stop as stop:
         print(stop)
-        needs = "Scope ready to close: invoke /finish-scope." if stop.result == "done" else str(stop)
+        needs = "Feature ready to close: invoke /finish-feature." if stop.result == "done" else str(stop)
         waiting = stop.result.startswith("gate")
         update_status(options.root, state="waiting for the user" if waiting else "stopped", needs_user=needs, step="")
         desktop.notify("The chain needs attention", str(stop))

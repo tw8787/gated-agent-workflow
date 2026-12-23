@@ -70,12 +70,12 @@ def command_for(box):
     if run == "critic":
         arguments = ["run_critic_loop.py", "--loop", box.scenario["loop"]]
     else:
-        arguments = [{"loop": "run_agentic_loop.py", "chain": "run_chain.py"}[run]]
+        arguments = [{"loop": "run_task_loop.py", "chain": "run_chain.py"}[run]]
     return [sys.executable, os.path.join(box.root, "scripts", arguments[0]), *arguments[1:]]
 
 
 class Sandbox:
-    """A small project on a scope branch, with fakes for everything outside it."""
+    """A small project on a feature branch, with fakes for everything outside it."""
 
     def __init__(self, scenario):
         self.scenario = scenario
@@ -91,8 +91,8 @@ class Sandbox:
 
     def repository(self):
         root = self.root
-        write(root, ".gitignore", "/current/\n/.state.md\n/.loop-logs/\n/artifacts/\n/tools/\n/.claude/\n/scripts\n")
-        write(root, "docs/scopes/scope-01-x.md", "# Scope\n")
+        write(root, ".gitignore", "/.workflow/\n/artifacts/\n/tools/\n/.claude/\n/scripts\n")
+        write(root, "docs/features/feature-01-x.md", "# Feature\n")
         write(root, "docs/milestones/milestone-01-y.md", "# Milestone\n")
         write(root, "docs/decisions.md", "# Decisions\n")
         write(root, "docs/conventions.md", "# Conventions\n")
@@ -105,20 +105,20 @@ class Sandbox:
         git(root, "add", "-A")
         git(root, "commit", "-q", "-m", "chore(repo): Start")
         git(root, "branch", "milestone-01-y")
-        git(root, "checkout", "-q", "-b", "scope-01-x")
+        git(root, "checkout", "-q", "-b", "feature-01-x")
         self.start = git(root, "rev-parse", "HEAD").strip()
         for name in SKILLS:
             write(root, f".claude/skills/{name}/SKILL.md", "stub\n")
         write(root, ".claude/workflow/state-rules.json", read(KIT, "workflow/state-rules.json"))
         link_folder(os.path.join(KIT, "scripts"), os.path.join(root, "scripts"))
-        node = self.scenario.get("node", "Implement Cards")
+        node = self.scenario.get("node", "Implement Tasks")
         write(
             root,
-            ".state.md",
-            f"# State\n\nCurrent node: {node}\nScope: scope-01-x.md\nMilestone: milestone-01-y.md\n\n"
-            "PRD: exists\nKanban: exists\n\nLast completed: Kanban\n  - done\n",
+            ".workflow/state.md",
+            f"# State\n\nCurrent node: {node}\nFeature: feature-01-x.md\nMilestone: milestone-01-y.md\n\n"
+            "Spec: exists\nTasks: exists\n\nLast completed: Task list\n  - done\n",
         )
-        write(root, "current/prd.md", "# PRD\n")
+        write(root, ".workflow/spec.md", "# Spec\n")
         for path, text in self.scenario["files"].items():
             write(root, path, text)
         if "branch" in self.scenario:
@@ -145,22 +145,22 @@ class Sandbox:
 
     def result(self, process):
         """Everything a person or the next script would look at, without times and paths."""
-        kanban = read(self.root, "current/kanban.md")
+        tasks = read(self.root, ".workflow/tasks.md")
         commits = []
         for sha in git(self.root, "rev-list", "--reverse", f"{self.start}..HEAD").split():
             subject, *files = git(self.root, "show", "--format=%s", "--name-status", sha).strip().split("\n")
             commits.append([subject, sorted(f for f in files if f)])
-        handoff = read(self.root, "current/handoff-note.md")
+        handoff = read(self.root, ".workflow/handoff-note.md")
         reasons = re.findall(r"^## (.+)$", handoff, re.MULTILINE)
         found = re.search(r"own check found: (.+)", handoff)
         used = [name for name in os.listdir(self.base) if ".used-" in name]
         results = re.findall(r"^(?:CHAIN|CRITIC)_RESULT: .*$", process.stdout, re.MULTILINE)
-        outcomes = [row.split(",")[4].strip('"') for row in read(self.root, ".loop-logs/runs.csv").splitlines()[1:]]
+        outcomes = [row.split(",")[4].strip('"') for row in read(self.root, ".workflow/logs/runs.csv").splitlines()[1:]]
         return {
             "exit": process.returncode,
             "result": results,
-            "node": re.search(r"^Current node: (.+)$", read(self.root, ".state.md"), re.MULTILINE).group(1),
-            "cards": dict(re.findall(r"^### (card-\S+):.*?^- Status: ([^\n]+)", kanban, re.MULTILINE | re.DOTALL)),
+            "node": re.search(r"^Current node: (.+)$", read(self.root, ".workflow/state.md"), re.MULTILINE).group(1),
+            "tasks": dict(re.findall(r"^### (task-\S+):.*?^- Status: ([^\n]+)", tasks, re.MULTILINE | re.DOTALL)),
             "commits": commits,
             "uncommitted": git(self.root, "status", "--porcelain").splitlines(),
             "handoff": reasons,
@@ -168,7 +168,7 @@ class Sandbox:
             "claude_runs": len(used),
             "unused_answers": len(self.scenario["claude"]) - len(used),
             "outcomes": sorted(re.sub(r"\d+", "N", o) for o in outcomes),
-            "lock_left": os.path.exists(os.path.join(self.root, "current/loop.lock")),
+            "lock_left": os.path.exists(os.path.join(self.root, ".workflow/loop.lock")),
         }
 
     def close(self):

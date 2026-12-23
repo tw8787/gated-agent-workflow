@@ -98,7 +98,7 @@ class Adapter(BaseAdapter):
             if not path.endswith(".gd") or not path.startswith(tuple(f"{f}/" for f in [*folders, "tests"])):
                 continue
             for number, line in enumerate(text.splitlines(), 1):
-                if re.search(r"(^|[^A-Za-z0-9_.])print\(|TODO\(scope-", line):
+                if re.search(r"(^|[^A-Za-z0-9_.])print\(|TODO\(feature-", line):
                     problems.append(f"debug print or finished TODO: {path}:{number}")
         for path in sorted(tracked):
             if path.startswith("addons/"):

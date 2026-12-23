@@ -1,6 +1,6 @@
 {
-  "cards": {
-    "card-01-thing": "Blocked (failure-blocked) - failed the loop's check - see current/handoff-note.md"
+  "tasks": {
+    "task-01-thing": "Blocked (failure-blocked) - failed the loop's check - see .workflow/handoff-note.md"
   },
   "check": "the run reported done but changed nothing",
   "claude_runs": 1,
@@ -11,7 +11,7 @@
     "Stopped by the loop: failed the loop's check"
   ],
   "lock_left": false,
-  "node": "Implement Cards",
+  "node": "Implement Tasks",
   "outcomes": [
     "Reported"
   ],

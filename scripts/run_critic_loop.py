@@ -1,6 +1,6 @@
 """Runs one round of a critic loop: fresh critics in parallel, then a triage.
 
-A critic checks work it did not produce. There are three loops: prd,
+A critic checks work it did not produce. There are three loops: spec,
 implementation, and documentation, each with its own skill. In one round:
 
   1. Two or three fresh critics check the same work against the skill's
@@ -16,7 +16,7 @@ right one. There are at most 3.
 The last line printed is "CRITIC_RESULT: <result> open_calls=<n>": clean,
 changes <k>, max-rounds, or failed.
 
-    python scripts/run_critic_loop.py --loop prd
+    python scripts/run_critic_loop.py --loop spec
 """
 
 import argparse
@@ -38,8 +38,8 @@ from run_claude import run_claude
 MAX_ROUNDS = 3
 MODEL = "opus"
 SKILLS = {
-    "prd": ".claude/skills/post-prd-critic/SKILL.md",
-    "implementation": ".claude/skills/post-implementation-critic/SKILL.md",
+    "spec": ".claude/skills/spec-critic/SKILL.md",
+    "implementation": ".claude/skills/implementation-critic/SKILL.md",
     "documentation": ".claude/skills/documentation-critic/SKILL.md",
 }
 
@@ -87,7 +87,7 @@ class RoundResult:
 
 def folder_of(loop: str) -> str:
     """The loop's working folder, relative to the root."""
-    return f"current/critic/{loop}"
+    return f".workflow/critic/{loop}"
 
 
 def open_calls(root: str, loop: str) -> list[str]:
@@ -103,8 +103,8 @@ def rounds_done(root: str, loop: str) -> int:
 
 def _work_fingerprint(root: str, loop: str) -> str:
     """What the critics must not change."""
-    if loop == "prd":
-        return hashlib.sha256(read_text(os.path.join(root, "current/prd.md")).encode()).hexdigest()
+    if loop == "spec":
+        return hashlib.sha256(read_text(os.path.join(root, ".workflow/spec.md")).encode()).hexdigest()
     return head(root) + git(root, "status", "--porcelain")
 
 
@@ -115,27 +115,27 @@ def _scope_note(root: str, loop: str, number: int) -> str:
     def saved(name: str) -> str:
         return read_text(os.path.join(root, folder, name)).strip()
 
-    if loop == "prd":
-        write_text(os.path.join(root, folder, f"prd-round-{number}.md"), read_text(os.path.join(root, "current/prd.md")))
+    if loop == "spec":
+        write_text(os.path.join(root, folder, f"spec-round-{number}.md"), read_text(os.path.join(root, ".workflow/spec.md")))
     else:
         write_text(os.path.join(root, folder, f"base-round-{number}.txt"), head(root) + "\n")
     if number > 1:
         before = number - 1
         change = (
-            f"compare current/prd.md with {folder}/prd-round-{before}.md"
-            if loop == "prd"
+            f"compare .workflow/spec.md with {folder}/spec-round-{before}.md"
+            if loop == "spec"
             else f"git diff {saved(f'base-round-{before}.txt')}..HEAD"
         )
         return (
             f"Round {number}: check only what changed since round {before} - {change} - "
             f"plus every item that failed in {folder}/triage-{before}.md."
         )
-    if loop == "prd" and saved("recheck-base.md"):
+    if loop == "spec" and saved("recheck-base.md"):
         return (
-            "Round 1 of a recheck after the user changed the PRD: check only the sections that changed - compare "
-            f"current/prd.md with {folder}/recheck-base.md - and the sections that depend on them."
+            "Round 1 of a recheck after the user changed the spec: check only the sections that changed - compare "
+            f".workflow/spec.md with {folder}/recheck-base.md - and the sections that depend on them."
         )
-    if loop != "prd" and saved("recheck-base.txt"):
+    if loop != "spec" and saved("recheck-base.txt"):
         return (
             "Round 1 of a recheck after the user's feedback: check only what changed since the feedback - "
             f"git diff {saved('recheck-base.txt')}..HEAD - and what depends on it."

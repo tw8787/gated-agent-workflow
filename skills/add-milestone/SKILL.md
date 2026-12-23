@@ -1,7 +1,7 @@
 ---
 name: add-milestone
 model: sonnet
-description: Adds a milestone to the project. Use when the user says add a milestone, create a new milestone, or invokes /add-milestone with a milestone file. Creates the milestone branch off main, commits the milestone file on that branch, sets the version to the milestone's Version plus -dev, and pushes that branch. Not for adding a scope, writing a milestone document, running a Planning Session, or merging a branch.
+description: Adds a milestone to the project. Use when the user says add a milestone, create a new milestone, or invokes /add-milestone with a milestone file. Creates the milestone branch off main, commits the milestone file on that branch, sets the version to the milestone's Version plus -dev, and pushes that branch. Not for adding a feature, writing a milestone document, running a Planning Session, or merging a branch.
 disable-model-invocation: true
 argument-hint: "[milestone-file]"
 allowed-tools:
@@ -35,7 +35,7 @@ Add one milestone to the project: create its branch off main, commit its milesto
 
 Read these files, in this order, before doing any git work:
 
-1. `.state.md` — the current node, scope, milestone, and last completed node.
+1. `.workflow/state.md` — the current node, feature, milestone, and last completed node.
 2. The milestone file itself, in `docs/milestones/` — read it to verify its header and filename, and to read its Version field, the release version this milestone ships as.
 3. the version file — `workflow.json`'s `version.file`, which holds the current version.
 4. `README.md` — the version line.
@@ -61,18 +61,18 @@ A refusal from the script is a stop: report it, never work around it.
 
 ### 1. State guard — run first, before any git work
 
-Read `.state.md`, then verify it against disk:
+Read `.workflow/state.md`, then verify it against disk:
 
 - Run `git status` and `git branch --show-current`.
 - Run `git log --oneline -3`.
 
 Stop, do no work, and report the current state and what to invoke instead, if any of these is true:
 
-- `.state.md` is missing. Offer to recreate it from disk with user approval, or start at the beginning of the graph. Recreate it only with the user's approval.
-- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. This skill runs only at the beginning of a cycle, on `main`, with no scope or milestone picked yet.
+- `.workflow/state.md` is missing. Offer to recreate it from disk with user approval, or start at the beginning of the graph. Recreate it only with the user's approval.
+- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. This skill runs only at the beginning of a cycle, on `main`, with no feature or milestone picked yet.
 - The current git branch is not `main`. The milestone branch is created off `main`, and only `main`.
 - `git status` shows uncommitted changes other than the milestone file itself. Leave the other changes alone — commit only the milestone file.
-- The files on disk contradict `.state.md` — a PRD or kanban exists, or a scope or milestone is already named. Files on disk win.
+- The files on disk contradict `.workflow/state.md` — a spec or task list exists, or a feature or milestone is already named. Files on disk win.
 
 ### 2. Find the milestone file
 
@@ -114,7 +114,7 @@ git add docs/milestones/<milestone-file>
 git status
 ```
 
-Verify `git status` shows only that one file staged, and `.state.md` does not show as a file to commit. Then invoke the `commit` skill to format the message. The message for this commit is:
+Verify `git status` shows only that one file staged, and `.workflow/state.md` does not show as a file to commit. Then invoke the `commit` skill to format the message. The message for this commit is:
 
 ```
 docs(milestone): Add <milestone-file without .md>
@@ -149,7 +149,7 @@ If the push fails for any reason — including a hook blocking a commit in step 
 
 ### 8. Update the state, then stop
 
-Invoke the `update-state` skill with the argument `Scope`. That argument is the destination node — the one piece of information only this skill knows, because it ran the node and knows the outcome.
+Invoke the `update-state` skill with the argument `Feature`. That argument is the destination node — the one piece of information only this skill knows, because it ran the node and knows the outcome.
 
 Then stop. The user starts a fresh session (or runs `/clear`) and invokes the next skill there.
 
@@ -157,8 +157,8 @@ Then stop. The user starts a fresh session (or runs `/clear`) and invokes the ne
 
 - The milestone file is committed on its milestone branch only.
 - One milestone per invocation. If the user names two milestones, stop and ask which one to add first.
-- Leave the milestone content untouched. Header, Goal, Deliverables, Acceptance criteria, Scope, and Design details are the user's document, not this skill's job.
-- `.state.md` stays out of every commit. Verify with `git status` that it still shows as ignored.
+- Leave the milestone content untouched. Header, Goal, Deliverables, Acceptance criteria, Feature, and Design details are the user's document, not this skill's job.
+- `.workflow/state.md` stays out of every commit. Verify with `git status` that it still shows as ignored.
 - The version is set here, when the milestone is added, from the milestone's Version field plus `-dev`. The release never bumps to a next version.
 - This skill is self-contained. It inlines the rules it needs and references only committed files: `docs/milestones/`, the version file, `README.md`, and the `commit` and `update-state` skills.
 - If a step fails, stop and report it, and wait for the user to direct the fix.
@@ -173,7 +173,7 @@ Branch: <milestone-branch>
 Version: <Version>-dev
 Commits: <milestone-file commit hash>, <version commit hash>
 Pushed: yes, git push -u origin <milestone-branch>
-State: Scope, last completed Milestone
+State: Feature, last completed Milestone
 Next: the user starts a fresh session (or runs `/clear`).
 ```
 
@@ -185,7 +185,7 @@ If the skill stopped at the guard or at any step, report instead: what the curre
 
 | Scenario | Action |
 |---|---|
-| `.state.md` missing | Stop, offer to recreate it from disk with approval, or start at the beginning of the graph |
+| `.workflow/state.md` missing | Stop, offer to recreate it from disk with approval, or start at the beginning of the graph |
 | Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
 | Not on `main` | Stop. The milestone branch is created off `main` |
 | No milestone file, or more than one candidate | Stop and ask which file to add |
@@ -195,6 +195,6 @@ If the skill stopped at the guard or at any step, report instead: what the curre
 | `git status` shows other uncommitted changes | Stop, leave them alone |
 | Commit fails, including a hook blocking it | Stop — user intervention, the user directs the fix |
 | Push fails | Stop — user intervention |
-| User asks to add a scope in the same invocation | Stop after the milestone. A scope is added separately, after this branch is pushed |
+| User asks to add a feature in the same invocation | Stop after the milestone. A feature is added separately, after this branch is pushed |
 | Milestone Version field missing or not a valid SemVer version | Stop, tell the user to fix the header |
 | Version already set (the version file and `README.md` already carry `<Version>-dev`) | Skip the version commit, report it, continue to push |

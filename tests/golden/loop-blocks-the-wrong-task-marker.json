@@ -1,6 +1,6 @@
 {
-  "cards": {
-    "card-01-thing": "Blocked (failure-blocked) - reported the wrong card - see current/handoff-note.md"
+  "tasks": {
+    "task-01-thing": "Blocked (failure-blocked) - reported the wrong task - see .workflow/handoff-note.md"
   },
   "check": "",
   "claude_runs": 1,
@@ -8,10 +8,10 @@
   "exit": 1,
   "handoff": [
     "Needed from the user",
-    "Stopped by the loop: reported the wrong card"
+    "Stopped by the loop: reported the wrong task"
   ],
   "lock_left": false,
-  "node": "Implement Cards",
+  "node": "Implement Tasks",
   "outcomes": [
     "Reported"
   ],

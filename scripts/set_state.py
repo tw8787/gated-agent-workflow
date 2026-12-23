@@ -20,13 +20,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--to", required=True, help="the destination node")
     parser.add_argument("--manual", action="store_true", help="a move the user directs")
-    parser.add_argument("--scope", default="")
+    parser.add_argument("--feature", default="")
     parser.add_argument("--milestone", default="")
     parser.add_argument("--last-completed", default="")
     parser.add_argument("--detail", default="")
     parser.add_argument("--root", default=os.getcwd())
     options = parser.parse_args()
-    given = (options.scope, options.milestone, options.last_completed, options.detail)
+    given = (options.feature, options.milestone, options.last_completed, options.detail)
     try:
         before = state.read_state(options.root).node
     except state.Refused:
@@ -36,7 +36,7 @@ def main() -> int:
             moved = state.move_manually(options.root, options.to, *given)
         elif any(given):
             raise state.Refused(
-                "Refused: --scope, --milestone, --last-completed, and --detail are for a --manual move only. "
+                "Refused: --feature, --milestone, --last-completed, and --detail are for a --manual move only. "
                 "A normal move reads them from the rules and the branch."
             )
         else:
@@ -48,7 +48,7 @@ def main() -> int:
     print(f"State updated: {before} -> {moved.node}")
     print(f"Current node: {moved.node}")
     print(f"Last completed: {moved.last_completed} — {moved.detail}")
-    print(f"Scope: {moved.scope}")
+    print(f"Feature: {moved.feature}")
     print(f"Milestone: {moved.milestone}")
     print("STATE_RESULT: moved")
     return 0

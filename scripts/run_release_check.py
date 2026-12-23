@@ -1,6 +1,6 @@
 """Runs the release check's steps, one fresh Claude run each, then its scripted checks.
 
-current/release-check/plan.md lists the looks. For each one a run looks (Opus,
+.workflow/release-check/plan.md lists the looks. For each one a run looks (Opus,
 read-only) and writes its findings; then a run fixes what matters (Sonnet).
 When every look is done, checks that use no Claude run: lint, leftovers, and
 the full suite, in every variant the project's adapter names and in a clean
@@ -33,7 +33,7 @@ from files import current_branch, git, head, read_text, remove, write_text
 from loop_log import say, update_status
 from run_claude import Locked, loop_lock, run_claude
 
-FOLDER = "current/release-check"
+FOLDER = ".workflow/release-check"
 SKILL = ".claude/skills/release-check/SKILL.md"
 MAX_CHECK_ROUNDS = 3
 

@@ -4,17 +4,17 @@ The project settings ask before a direct `git merge` or `git push`. This script
 is allowed instead, because it, not the permission, decides what may happen:
 
     merge <source> [--no-ff] [--message <m>]    into the current branch:
-        scope-*      -> milestone-*   (finish-scope)
+        feature-*      -> milestone-*   (finish-feature)
         milestone-*  -> main          (the release)
-        main         -> milestone-*   milestone-* -> scope-*   (bringing a change down)
-    push <branch> [--set-upstream]      main or a milestone branch; a scope
+        main         -> milestone-*   milestone-* -> feature-*   (bringing a change down)
+    push <branch> [--set-upstream]      main or a milestone branch; a feature
                                         branch only once, with --set-upstream
     push-tag <vX.Y.Z>                   an annotated tag that exists locally
-    delete-remote <branch>              a scope or milestone branch, once merged
+    delete-remote <branch>              a feature or milestone branch, once merged
 
 It never forces, never moves a tag, and never skips a hook.
 
-    python scripts/git_publish.py merge scope-09-interface
+    python scripts/git_publish.py merge feature-09-interface
 """
 
 import argparse
@@ -23,7 +23,7 @@ import subprocess
 import sys
 
 MILESTONE = r"milestone-\d+-[a-z0-9-]+"
-SCOPE = r"scope-\d+-[a-z0-9-]+"
+FEATURE = r"feature-\d+-[a-z0-9-]+"
 
 
 class Refused(Exception):
@@ -31,13 +31,13 @@ class Refused(Exception):
 
 
 def kind(branch: str) -> str:
-    """main, milestone, scope, or ""."""
+    """main, milestone, feature, or ""."""
     if branch == "main":
         return "main"
-    return "milestone" if re.fullmatch(MILESTONE, branch) else "scope" if re.fullmatch(SCOPE, branch) else ""
+    return "milestone" if re.fullmatch(MILESTONE, branch) else "feature" if re.fullmatch(FEATURE, branch) else ""
 
 
-MERGES = {("scope", "milestone"), ("milestone", "main"), ("main", "milestone"), ("milestone", "scope")}
+MERGES = {("feature", "milestone"), ("milestone", "main"), ("main", "milestone"), ("milestone", "feature")}
 
 
 def output(*arguments: str) -> str:
@@ -65,10 +65,10 @@ def plan(options: argparse.Namespace, current: str) -> list[str]:
         message = ["-m", options.message] if options.message else []
         return ["merge", *(["--no-ff"] if options.no_ff else []), *message, name]
     if options.operation == "push":
-        if kind(name) not in ("main", "milestone") and not (kind(name) == "scope" and options.set_upstream):
+        if kind(name) not in ("main", "milestone") and not (kind(name) == "feature" and options.set_upstream):
             raise Refused(
                 f"pushing {name} is not a push the workflow defines "
-                "(a scope branch is pushed only once, at creation, with --set-upstream)."
+                "(a feature branch is pushed only once, at creation, with --set-upstream)."
             )
         return ["push", *(["-u"] if options.set_upstream else []), "origin", name]
     if options.operation == "push-tag":
@@ -77,8 +77,8 @@ def plan(options: argparse.Namespace, current: str) -> list[str]:
         if output("cat-file", "-t", name) != "tag":
             raise Refused(f"{name} is not an annotated tag that exists locally.")
         return ["push", "origin", name]
-    if kind(name) not in ("scope", "milestone"):
-        raise Refused(f"{name} is not a scope or milestone branch.")
+    if kind(name) not in ("feature", "milestone"):
+        raise Refused(f"{name} is not a feature or milestone branch.")
     if not is_merged(name):
         raise Refused(f"{name} is not merged into {current}; it is not deleted.")
     return ["push", "origin", "--delete", name]

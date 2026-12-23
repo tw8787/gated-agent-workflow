@@ -1,4 +1,4 @@
-"""Shows the unattended work live, from .loop-logs/status.json.
+"""Shows the unattended work live, from .workflow/logs/status.json.
 
 The chain and the release check open it in its own window, which closes itself
 when they end. Run by hand, it stays until Ctrl+C.
@@ -34,7 +34,7 @@ def elapsed(since: str) -> str:
 def frame(status: dict, owned: bool) -> str:
     """One screen of the status."""
     if not status:
-        return "No status yet. It appears when a loop starts (.loop-logs/status.json)."
+        return "No status yet. It appears when a loop starts (.workflow/logs/status.json)."
     running = status.get("state") == "running"
     lines = [f"{status.get('node') or 'Unattended work'} - {status.get('state', '')}"]
     total = status.get("progress_total") or 0
@@ -47,7 +47,7 @@ def frame(status: dict, owned: bool) -> str:
             since = (datetime.now() - datetime.fromisoformat(status["eta_from"])).total_seconds()
             left = max(status["eta_seconds"] - since, status["eta_floor_seconds"])
             lines.append(f"Left:  {format_estimate(left)} on a clean run, {status.get('eta_note', '')}")
-    if running and status.get("current"):
+    if running and status.get(".workflow"):
         attempt = status.get("run_attempt", 1)
         again = f"  (attempt {attempt})" if attempt > 1 else ""
         lines += ["", f"Now:   {status['current']}   {elapsed(status.get('run_started', ''))}{again}", f"       {status.get('step', '')}"]

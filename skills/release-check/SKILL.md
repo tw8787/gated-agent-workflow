@@ -1,6 +1,6 @@
 ---
 name: release-check
-description: "Checks a finished milestone before its release, then dispatches release-milestone. Looks for duplication across scopes and documents that contradict each other, hunts for bugs in the riskiest systems and breaks the code on purpose to prove the tests notice, fixes what matters, and runs the scripted checks (lint, the suite at three frame rates, a clean clone, leftovers). Runs unattended in a background loop (scripts/run_release_check.py); the user approves no findings and only confirms the release. Use when the milestone's last scope is closed (Implementation Done) and the user invokes /release-check. Not for adding features, closing a scope, or tidying code."
+description: "Checks a finished milestone before its release, then dispatches release-milestone. Looks for duplication across features and documents that contradict each other, hunts for bugs in the riskiest systems and breaks the code on purpose to prove the tests notice, fixes what matters, and runs the scripted checks (lint, the suite at three frame rates, a clean clone, leftovers). Runs unattended in a background loop (scripts/run_release_check.py); the user approves no findings and only confirms the release. Use when the milestone's last feature is closed (Implementation Done) and the user invokes /release-check. Not for adding features, closing a feature, or tidying code."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -16,7 +16,7 @@ allowed-tools:
   - Bash(git merge-base *)
   - Bash(git ls-remote *)
   - Bash(git pull --ff-only *)
-  - Bash(rm -r current/release-check)
+  - Bash(rm -r .workflow/release-check)
   - Bash(python scripts/run_release_check.py*)
   - Bash(python scripts/check_lock.py*)
   - Bash(python scripts/git_publish.py*)
@@ -26,7 +26,7 @@ allowed-tools:
 
 ## Trigger
 
-The user invokes `/release-check` when a milestone's last scope is closed. Claude never invokes it on its own. Every invocation, first or tenth, does the same thing: read the state from disk and go on from there.
+The user invokes `/release-check` when a milestone's last feature is closed. Claude never invokes it on its own. Every invocation, first or tenth, does the same thing: read the state from disk and go on from there.
 
 ## Objective
 
@@ -49,40 +49,40 @@ Setup ─► looks (each: look, then fix) ─► scripted checks ─► the user
 session  └──────────── the loop, unattended ───────────┘    session, one gate
 ```
 
-Current node stays `Implementation Done` from start to finish; this skill never invokes `update-state`. The work is done on the milestone branch. The step comes from git and `current/release-check/`:
+Current node stays `Implementation Done` from start to finish; this skill never invokes `update-state`. The work is done on the milestone branch. The step comes from git and `.workflow/release-check/`:
 
 | On disk | Step |
 |---|---|
 | The milestone branch (or `main`, once the release merged) has the commit `docs(milestone): Record the release check`, and nothing but the milestone file (and on `main` also the version file and `README.md`) changed after it | Release: dispatch `release-milestone`, a first run or a resume |
-| No `current/release-check/plan.md` | Setup |
+| No `.workflow/release-check/plan.md` | Setup |
 | `plan.md` exists, `checks.md` does not read `Status: Passed` for the current commit | The loop |
 | `checks.md` reads `Status: Passed` for the current commit, and every look is ticked fixed | The user's yes |
 
-A scope merged after the record commit changes other files, so the check runs again by itself.
+A feature merged after the record commit changes other files, so the check runs again by itself.
 
 ## Files
 
-`current/release-check/`, gitignored, deleted at the end:
+`.workflow/release-check/`, gitignored, deleted at the end:
 
 - `plan.md` — the looks, with their ticks. Written at Setup.
 - `<look>.md` — one look's findings.
 - `checks.md` — the scripted checks' result, written by the script.
 - `handoff-note.md` — why the loop stopped and what it needs.
 
-`scripts/run_release_check.py` is the loop; its header documents how it picks each step. It shares `current/loop.lock` with the agentic loop.
+`scripts/run_release_check.py` is the loop; its header documents how it picks each step. It shares `.workflow/loop.lock` with the task loop.
 
 ## Setup
 
 In the session.
 
-1. **Guard.** The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. Stop and report if any is true: the checked-out branch is not the milestone branch; a scope branch exists locally or on the remote; `current/prd.md` or `current/kanban.md` exists; `git status` shows changes or a merge in progress. Then `git pull --ff-only origin <milestone-branch>`; a branch that cannot fast-forward is a stop.
+1. **Guard.** The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. Stop and report if any is true: the checked-out branch is not the milestone branch; a feature branch exists locally or on the remote; `.workflow/spec.md` or `.workflow/tasks.md` exists; `git status` shows changes or a merge in progress. Then `git pull --ff-only origin <milestone-branch>`; a branch that cannot fast-forward is a stop.
 2. **Find what to hunt.** `git diff --stat main...HEAD` shows what the milestone changed. From the System Map, pick the systems where a bug costs the player something they care about (hp, gold, energy, a run, or a saved setting) and that the milestone changed, or that depend on one it changed. Add every system with a defect in `docs/playtest-log.md` since the last release. Group systems that work together (for example damage, shields, and healing) into one hunt, small enough that one run can read all of its code. A system that fits neither rule is not hunted.
 3. **Write `plan.md`** from the template: `duplication`, `docs`, then one `hunt-<name>` per group.
 4. Go on to The loop. Do not ask the user about the plan.
 
 ## The loop
 
-1. **Lock.** If `current/loop.lock` is held by a running loop (`python scripts/check_lock.py` prints `running`), a loop is running: report it and stop. A stale lock is not a stop: the script clears it.
+1. **Lock.** If `.workflow/loop.lock` is held by a running loop (`python scripts/check_lock.py` prints `running`), a loop is running: report it and stop. A stale lock is not a stop: the script clears it.
 2. **A handoff note exists:** explain in plain words what stopped and what the choices are, with a recommendation, then append the user's answer under `## Fix direction from the user`. Set a `blocked` finding it answers back to `open`.
 3. **Launch** with the Bash tool's background option (`run_in_background: true`), from the repo root, never in the foreground:
 
@@ -97,23 +97,23 @@ The invocation is the approval for the loop's pushes of the milestone branch aft
 
 ## A step run
 
-One fresh `claude -p` process per step, started by the script with the step's name. It reads this skill's The bar for a finding, Shared rules, and its own step's section, and nothing about the session's part. It does exactly its one step, then prints one marker on its own line: `RELEASE_STEP_DONE <step-id>`, or `NEEDS_INTERVENTION` after writing `current/release-check/handoff-note.md` from the template. It never asks the user, pushes, merges, or runs the loop. Uncommitted changes it finds are partial work from a cut-off run of the same step: it finishes or redoes them.
+One fresh `claude -p` process per step, started by the script with the step's name. It reads this skill's The bar for a finding, Shared rules, and its own step's section, and nothing about the session's part. It does exactly its one step, then prints one marker on its own line: `RELEASE_STEP_DONE <step-id>`, or `NEEDS_INTERVENTION` after writing `.workflow/release-check/handoff-note.md` from the template. It never asks the user, pushes, merges, or runs the loop. Uncommitted changes it finds are partial work from a cut-off run of the same step: it finishes or redoes them.
 
 ## Shared rules
 
-- **Behavior stays as decided.** The PRD is gone by now; what was decided is in the Documentation, `docs/decisions.md`, and the milestone file. Code that breaks a decided rule is fixed. A case nobody decided is a `gap`: its status is `needs decision`, with the question in the player's terms and a recommendation.
+- **Behavior stays as decided.** The spec is gone by now; what was decided is in the Documentation, `docs/decisions.md`, and the milestone file. Code that breaks a decided rule is fixed. A case nobody decided is a `gap`: its status is `needs decision`, with the question in the player's terms and a recommendation.
 - **Never a feature.** A missing feature or a tuning change goes under `## Out of scope` in the look's file.
 - **Evidence.** Every finding names the file and line, and what was run or read to see it. A bug is reproduced, not argued: a script or a test that shows it.
-- **Conventions** for code and tests are in `.claude/skills/implement-cards/SKILL.md`, sections Coding conventions (inlined) and Testing conventions (inlined); Documentation format is in `.claude/skills/write-documentation/SKILL.md`. Only a fix step needs them. Commands to run tests are in CLAUDE.md.
+- **Conventions** for code and tests are in `.claude/skills/implement-tasks/SKILL.md`, sections Coding conventions (inlined) and Testing conventions (inlined); Documentation format is in `.claude/skills/write-documentation/SKILL.md`. Only a fix step needs them. Commands to run tests are in CLAUDE.md.
 - **Findings are written as they are found,** so a cut-off run loses nothing.
 
 ## A look
 
-Read-only for the repository: it writes only its findings file and its tick, and makes no commit. Create `current/release-check/<look>.md` from the template. Tick the look in `plan.md` only after its last finding is written.
+Read-only for the repository: it writes only its findings file and its tick, and makes no commit. Create `.workflow/release-check/<look>.md` from the template. Tick the look in `plan.md` only after its last finding is written.
 
-**`duplication`.** Scopes are built one at a time, so the same rule can be written twice in two of them. Look at what the milestone added (`git diff main...HEAD`) for a rule, a formula, or a value that lives in two places and must stay equal, and for a second version of something the game already has. Two pieces of code that merely look alike are not a finding: it counts only when changing one and forgetting the other would break something. Name that break.
+**`duplication`.** Features are built one at a time, so the same rule can be written twice in two of them. Look at what the milestone added (`git diff main...HEAD`) for a rule, a formula, or a value that lives in two places and must stay equal, and for a second version of something the game already has. Two pieces of code that merely look alike are not a finding: it counts only when changing one and forgetting the other would break something. Name that break.
 
-**`docs`.** Read `docs/documentation/`, `docs/system-map.md`, and `docs/decisions.md`. Find two documents that say different things about the same behavior, and a document that contradicts a decision. Check the code to see which side is right. `.loop-logs/doc-critic/`, if it exists, says what earlier checks found. Files, Tests, and Constants lists are held by the project's docs-sync test, where it has one: then do not check them.
+**`docs`.** Read `docs/documentation/`, `docs/system-map.md`, and `docs/decisions.md`. Find two documents that say different things about the same behavior, and a document that contradicts a decision. Check the code to see which side is right. `.workflow/logs/doc-critic/`, if it exists, says what earlier checks found. Files, Tests, and Constants lists are held by the project's docs-sync test, where it has one: then do not check them.
 
 **`hunt-<name>`.** Two halves, for the systems on its line in `plan.md`:
 
@@ -133,24 +133,24 @@ The fix step reads its look's findings fresh and treats each `open` one as a cla
 
 Commits go through the `commit` skill, one logical change each, Documentation apart from code; the Documentation is updated when the behavior it describes changes. `python scripts/run_lint.py <files>` is clean before each commit. The touched systems' tests run before each commit, and the full suite once at the end. After 3 failed attempts at one finding: `blocked`, the handoff note, `NEEDS_INTERVENTION`. Every finding ends as `done`, `rejected`, or `needs decision`, and the tree is clean. Then tick the look fixed in `plan.md`.
 
-**`checks-fix`** is the same step for a failed scripted check: the failures are in `current/release-check/checks.md`. A test that fails at another frame rate, or only in the clean clone, has found a real problem in the game or in the test: never make it pass by loosening it.
+**`checks-fix`** is the same step for a failed scripted check: the failures are in `.workflow/release-check/checks.md`. A test that fails at another frame rate, or only in the clean clone, has found a real problem in the game or in the test: never make it pass by loosening it.
 
 ## The user's yes
 
 In the session. The user plays the game and does not read code or findings files. Say it in plain words, in this order:
 
-1. **What changed that they could notice.** One line each, in the player's terms ("the Laser now stops at walls"), from the `done` findings of type `bug`. Ask them to try just those. Nothing noticeable: say so, and ask for no playtest; the last scope's playtest covers the milestone.
+1. **What changed that they could notice.** One line each, in the player's terms ("the Laser now stops at walls"), from the `done` findings of type `bug`. Ask them to try just those. Nothing noticeable: say so, and ask for no playtest; the last feature's playtest covers the milestone.
 2. **What needs their pick.** Every `needs decision` finding as a question a player would understand, with a recommendation, and every item in the previous milestone file's Open items that says to ask at each release. A pick that changes the game: set the finding back to `open` with the pick written in it, untick its look's fix in `plan.md`, and launch the loop again. A pick that changes nothing: `rejected — the user keeps it`.
 3. **What was proved,** in one line: how many rules were broken on purpose, and how many the tests noticed before and after the fixes.
 4. **The release question,** once nothing above is left: "Release Milestone [nn] as vX.Y.Z: merge it into `main`, tag, push, and delete the milestone branch?" The yes is the approval for every merge and push to the end of the release. Without it, stop.
 
-If the user finds something wrong when trying a fix, type and log it as `user-review` does (`docs/playtest-log.md`, committed on the milestone branch), add it as an `open` finding to the look's file, untick the fix, and launch the loop again. If something is missing, the user picks: carry it forward as an open item, or add a scope (`/add-scope`); after that scope closes, this check runs again from Setup, so delete `current/release-check/` first.
+If the user finds something wrong when trying a fix, type and log it as `user-review` does (`docs/playtest-log.md`, committed on the milestone branch), add it as an `open` finding to the look's file, untick the fix, and launch the loop again. If something is missing, the user picks: carry it forward as an open item, or add a feature (`/add-feature`); after that feature closes, this check runs again from Setup, so delete `.workflow/release-check/` first.
 
 After the yes:
 
 1. **Record.** In the milestone file, set Last modified to today and, under `## Open items and risks`, add each Out of scope item, each gap left undecided, and each item to ask again at the next release. Commit it as `docs(milestone): Record the release check`, with the checks' test count and the breaks' count in the body. If the file does not change, make the commit empty (`git commit --allow-empty`): the release looks for it.
 2. **Push** the milestone branch (`scripts/git_publish.py push <milestone-branch>`).
-3. **Delete** `current/release-check/`.
+3. **Delete** `.workflow/release-check/`.
 4. **Release.** Dispatch `release-milestone`. If it stops partway, report why; invoking `/release-check` again finds the record commit and resumes it.
 
 ## Rules

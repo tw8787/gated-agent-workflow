@@ -1,7 +1,7 @@
 ---
 name: release-milestone
 model: sonnet
-description: "Release a finished milestone: merge the milestone branch into main, bump the version to the release version, and tag the release. Use when release-check dispatches it, after the release check is recorded on the milestone branch and the user confirmed the release. Never invoked directly by the user. Not for closing a scope, starting a new milestone, or bumping the version outside a release."
+description: "Release a finished milestone: merge the milestone branch into main, bump the version to the release version, and tag the release. Use when release-check dispatches it, after the release check is recorded on the milestone branch and the user confirmed the release. Never invoked directly by the user. Not for closing a feature, starting a new milestone, or bumping the version outside a release."
 user-invocable: false
 allowed-tools: Read, Glob, Grep, Write, Bash(git status *), Bash(git branch *), Bash(git log *), Bash(git checkout *), Bash(git merge *), Bash(git merge-base *), Bash(git rev-parse *), Bash(git ls-remote *), Bash(git push *), Bash(git tag *)
   - Bash(python scripts/git_publish.py*)
@@ -11,7 +11,7 @@ allowed-tools: Read, Glob, Grep, Write, Bash(git status *), Bash(git branch *), 
 
 ## Trigger
 
-`release-check` dispatches this skill as its last step: the milestone's last scope is closed, the release check is recorded on the milestone branch, and the user answered yes to the release confirmation. The milestone branch merges into `main`, the version bumps to the release version, and the release is tagged. The user never invokes it directly (`user-invocable: false`), so no release skips the check. To resume a release that stopped, the user invokes `/release-check` again, which finds the record commit in git and dispatches this skill again.
+`release-check` dispatches this skill as its last step: the milestone's last feature is closed, the release check is recorded on the milestone branch, and the user answered yes to the release confirmation. The milestone branch merges into `main`, the version bumps to the release version, and the release is tagged. The user never invokes it directly (`user-invocable: false`), so no release skips the check. To resume a release that stopped, the user invokes `/release-check` again, which finds the record commit in git and dispatches this skill again.
 
 The release confirmation the user gave in `release-check` is the approval for every merge and push this skill makes.
 
@@ -23,7 +23,7 @@ Release the milestone: mark it complete, merge its branch into `main`, bump the 
 
 Read these, in order:
 
-1. `.state.md` — the milestone (the Milestone field names it), and the Current node (Implementation Done).
+1. `.workflow/state.md` — the milestone (the Milestone field names it), and the Current node (Implementation Done).
 2. The milestone file in `docs/milestones/` — the milestone's title, its Version field (the release version, for example `0.1.0`), and its Status.
 3. the version file — `workflow.json`'s `version.file`, which holds the current version (it carries the `-dev` version, for example `0.1.0-dev`).
 4. `README.md` — the version line, to update it with the release version.
@@ -51,7 +51,7 @@ A refusal from the script is a stop: report it, never work around it.
    - The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it.
    - The current branch is neither the milestone branch (the branch named after the milestone file) nor `main`. The milestone branch is where a release starts; `main` is where a release that stopped after its merge resumes.
    - The milestone file does not exist in `docs/milestones/`.
-   - A scope branch still exists. Every scope is closed and its branch deleted before the release. Stop and report the scope branches.
+   - A feature branch still exists. Every feature is closed and its branch deleted before the release. Stop and report the feature branches.
    - A merge is in progress (`git status` reports unmerged paths, or that a merge is still being concluded). The user finishes resolving the conflict and commits the merge on `main`, then re-invokes this skill.
    - `git status` shows uncommitted changes, other than the files of one release step whose commit failed on a previous run: the milestone file (step 3), or the version file and `README.md` (step 6). Those are a pending commit, finished in step 1b. Any other uncommitted change is a stop: the milestone's work must be committed before the release.
    - The milestone file has no Version field, or the Version is not a valid SemVer version.
@@ -76,7 +76,7 @@ A refusal from the script is a stop: report it, never work around it.
 2. **Run the full test suite.** Dispatch `run-tests` to run the full suite on the milestone branch, before any release commit or merge. The suite must be green with a test count above zero. If it is red, or zero tests ran, stop and report it: commit nothing, merge nothing. The user directs the fix. On a resume after the merge, this run happens on `main` instead (step 1b).
 3. **Mark the milestone complete.** Edit the milestone file in place, in the milestone document format (header fields Title, Last modified, Status, Version only — add no new header field):
    - Status: `Completed — shipped as vX.Y.Z on YYYY-MM-DD`, one line.
-   - The `## Release` section (the last section; it reads `Not released.` until now): the scopes the milestone shipped (from the `Add scope-` commits on the milestone branch; a scope usually merges as a fast-forward, with no merge commit), the final test count (from step 2), what the release check fixed in one line (from its commits, and the body of `docs(milestone): Record the release check`), and which Documentation was updated. Add the section if the file predates it. The milestone document is the record of the release; the decisions log does not record releases.
+   - The `## Release` section (the last section; it reads `Not released.` until now): the features the milestone shipped (from the `Add feature-` commits on the milestone branch; a feature usually merges as a fast-forward, with no merge commit), the final test count (from step 2), what the release check fixed in one line (from its commits, and the body of `docs(milestone): Record the release check`), and which Documentation was updated. Add the section if the file predates it. The milestone document is the record of the release; the decisions log does not record releases.
    - Last modified: today.
    - Do not touch the Open items and risks section: the release check already carried its open items there.
 
@@ -91,11 +91,11 @@ A refusal from the script is a stop: report it, never work around it.
 
 ## Rules
 
-- This skill releases a milestone — it does not close a scope and does not start a new milestone.
+- This skill releases a milestone — it does not close a feature and does not start a new milestone.
 - The milestone branch merges into `main` only, never into another branch.
 - The full suite is green on the milestone branch before any release commit or merge. Red or zero tests is a stop. If the merge into `main` is not a fast-forward, the suite runs again on `main` before the release commit, the tag, or any push.
 - The milestone branch is deleted last, locally and on the remote, only after `main` and the tag are pushed.
-- The version bump and tag happen only at milestone completion, never per scope or per card.
+- The version bump and tag happen only at milestone completion, never per feature or per task.
 - The tag points at the release commit. After the release, `main` stays at the release version. The next `-dev` version is set when the next milestone is added, by `add-milestone`, from that milestone's Version field.
 - Tags do not auto-push. Push the tag explicitly. Never move a pushed tag.
 - A merge conflict is a stop, never resolved on the user's behalf.
@@ -103,7 +103,7 @@ A refusal from the script is a stop: report it, never work around it.
 - The release is resumable. Re-invoking after any stop picks up at the first step not yet done, judged from git (step 1b). Use the commit subjects exactly as written in steps 3, 4, and 6 — step 1b finds the done steps by them.
 - Every step is safe to re-check: a step found done is skipped, never redone. No commit is made twice, and a tag is never recreated or moved.
 - Reached only through `release-check`, after its record commit and the user's release confirmation. That confirmation is the approval for every merge and push here.
-- Self-contained: it inlines the rules it needs and references only committed files plus `.state.md`, and the `run-tests`, `commit`, and `update-state` skills.
+- Self-contained: it inlines the rules it needs and references only committed files plus `.workflow/state.md`, and the `run-tests`, `commit`, and `update-state` skills.
 
 ## Output
 
@@ -129,7 +129,7 @@ From Milestone, the user picks the next milestone.
 | On neither the milestone branch nor `main` | Stop. Report the current branch |
 | On `main`, but steps 3–4 are not all done | Stop. The release has not merged yet; it continues on the milestone branch |
 | Milestone file does not exist | Stop. Report it |
-| A scope branch still exists | Stop. Report the scope branches. The scope is not closed |
+| A feature branch still exists | Stop. Report the feature branches. The feature is not closed |
 | A merge is in progress | Stop. The user finishes the merge commit on `main`, then re-invokes |
 | Uncommitted changes | Stop. Report them. Commit the work first |
 | Milestone has no Version field, or the Version is not valid SemVer | Stop. Report it |

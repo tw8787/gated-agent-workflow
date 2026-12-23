@@ -25,35 +25,35 @@ VERSION = {"file": "version.txt", "pattern": "^version=(.+)$"}
 
 NODES = [
     "Milestone",
-    "Scope",
+    "Feature",
     "Planning Session",
-    "Kanban",
-    "Implement Cards",
+    "Tasks",
+    "Implement Tasks",
     "User Review",
     "Verify Documentation",
-    "Delete PRD + Kanban",
+    "Close Feature",
     "Implementation Done",
 ]
 ALL = set(NODES)
-CARDS = {"Implement Cards", "User Review", "Verify Documentation"}
+CARDS = {"Implement Tasks", "User Review", "Verify Documentation"}
 
-# Where each skill may run when no condition holds (an empty current/).
+# Where each skill may run when no condition holds (no spec, tasks, or critic files).
 EXPECTED_INVOKE = {
     "add-milestone": {"Milestone"},
-    "add-scope": {"Scope", "Implementation Done"},
+    "add-feature": {"Feature", "Implementation Done"},
     "planning-session": {"Planning Session"},
-    "write-prd": {"Planning Session", "User Review"},
+    "write-spec": {"Planning Session", "User Review"},
     "update-decisions": {"Planning Session", "User Review"},
-    "post-prd-critic": set(),
-    "create-kanban": {"Kanban"},
-    "implement-cards": {"Implement Cards"},
-    "post-implementation-critic": set(),
+    "spec-critic": set(),
+    "create-tasks": {"Tasks"},
+    "implement-tasks": {"Implement Tasks"},
+    "implementation-critic": set(),
     "user-review": {"User Review"},
     "verify-documentation": set(),
     "documentation-critic": set(),
     "write-documentation": set(),
-    "run-tests": {"Delete PRD + Kanban", "Implementation Done"},
-    "finish-scope": {"Delete PRD + Kanban"},
+    "run-tests": {"Close Feature", "Implementation Done"},
+    "finish-feature": {"Close Feature"},
     "release-check": {"Implementation Done"},
     "release-milestone": {"Implementation Done"},
     "commit": ALL,
@@ -61,20 +61,20 @@ EXPECTED_INVOKE = {
 }
 EXPECTED_UNATTENDED = {
     "add-milestone": set(),
-    "add-scope": set(),
+    "add-feature": set(),
     "planning-session": set(),
-    "write-prd": set(),
+    "write-spec": set(),
     "update-decisions": set(),
-    "post-prd-critic": {"Planning Session"},
-    "create-kanban": {"Kanban"},
-    "implement-cards": CARDS | {"Implementation Done"},
-    "post-implementation-critic": {"User Review"},
+    "spec-critic": {"Planning Session"},
+    "create-tasks": {"Tasks"},
+    "implement-tasks": CARDS | {"Implementation Done"},
+    "implementation-critic": {"User Review"},
     "user-review": set(),
     "verify-documentation": {"Verify Documentation"},
     "documentation-critic": {"Verify Documentation"},
     "write-documentation": CARDS | {"Implementation Done"},
     "run-tests": CARDS,
-    "finish-scope": set(),
+    "finish-feature": set(),
     "release-check": {"Implementation Done"},
     "release-milestone": set(),
     "commit": {"Verify Documentation", "Implementation Done"},
@@ -109,11 +109,11 @@ class Project:
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
 
-    def state(self, node, last="Kanban"):
+    def state(self, node, last="Tasks"):
         self.write(
-            ".state.md",
-            "# State\n\nCurrent node: %s\nScope: scope-01-x.md\nMilestone: milestone-01-y.md\n\n"
-            "PRD: not yet written\nKanban: not yet created\n\nLast completed: %s\n  - done\n"
+            ".workflow/state.md",
+            "# State\n\nCurrent node: %s\nFeature: feature-01-x.md\nMilestone: milestone-01-y.md\n\n"
+            "Spec: not yet written\nTasks: not yet created\n\nLast completed: %s\n  - done\n"
             % (node, last),
         )
 
@@ -168,9 +168,9 @@ class RulesFileTest(unittest.TestCase):
             chain,
             sorted(
                 [
-                    ("Kanban", "Implement Cards"),
-                    ("Implement Cards", "User Review"),
-                    ("Verify Documentation", "Delete PRD + Kanban"),
+                    ("Tasks", "Implement Tasks"),
+                    ("Implement Tasks", "User Review"),
+                    ("Verify Documentation", "Close Feature"),
                 ]
             ),
         )
@@ -182,9 +182,9 @@ class RulesFileTest(unittest.TestCase):
                 nodes |= set(rule["nodes"])
             return nodes
 
-        self.assertEqual(self.rules["loops"]["agentic"], ["Implement Cards"])
+        self.assertEqual(self.rules["loops"]["task-loop"], ["Implement Tasks"])
         self.assertTrue(
-            set(self.rules["loops"]["agentic-fix-cards"]) <= unattended_nodes("implement-cards")
+            set(self.rules["loops"]["task-loop-fixes"]) <= unattended_nodes("implement-tasks")
         )
         self.assertTrue(
             set(self.rules["loops"]["release-check"]) <= unattended_nodes("release-check")
@@ -223,41 +223,41 @@ class ConditionTest(unittest.TestCase):
     def tearDown(self):
         self.project.cleanup()
 
-    def allowed(self, skill, node, mode="invoke", last="Kanban"):
+    def allowed(self, skill, node, mode="invoke", last="Tasks"):
         self.project.state(node, last)
         return HOOK.check_skill(self.project.root, skill, mode) is None
 
-    def test_implement_cards_resumes_a_blocked_fix_card(self):
-        self.project.write("current/kanban.md", "### card-01-a: A\n- Status: Blocked (x)\n")
-        self.assertTrue(self.allowed("implement-cards", "User Review"))
-        self.assertTrue(self.allowed("implement-cards", "Verify Documentation"))
-        self.assertFalse(self.allowed("implement-cards", "Kanban"))
+    def test_implement_tasks_resumes_a_blocked_fix_task(self):
+        self.project.write(".workflow/tasks.md", "### task-01-a: A\n- Status: Blocked (x)\n")
+        self.assertTrue(self.allowed("implement-tasks", "User Review"))
+        self.assertTrue(self.allowed("implement-tasks", "Verify Documentation"))
+        self.assertFalse(self.allowed("implement-tasks", "Tasks"))
 
-    def test_implement_cards_refused_after_implement_cards_without_a_blocked_card(self):
-        self.project.write("current/kanban.md", "### card-01-a: A\n- Status: To do\n")
-        self.assertFalse(self.allowed("implement-cards", "User Review"))
-        self.assertFalse(self.allowed("implement-cards", "Verify Documentation"))
+    def test_implement_tasks_refused_after_implement_tasks_without_a_blocked_task(self):
+        self.project.write(".workflow/tasks.md", "### task-01-a: A\n- Status: To do\n")
+        self.assertFalse(self.allowed("implement-tasks", "User Review"))
+        self.assertFalse(self.allowed("implement-tasks", "Verify Documentation"))
 
     def test_user_review_answers_a_loops_open_calls_at_its_node(self):
-        self.project.write("current/critic/prd/open-calls.md", "# Open calls\n\n- F1: x\n")
-        self.assertTrue(self.allowed("user-review", "Kanban"))
+        self.project.write(".workflow/critic/spec/open-calls.md", "# Open calls\n\n- F1: x\n")
+        self.assertTrue(self.allowed("user-review", "Tasks"))
         self.assertFalse(self.allowed("user-review", "Verify Documentation"))
-        self.project.write("current/critic/documentation/open-calls.md", "# Open calls\n- F2\n")
+        self.project.write(".workflow/critic/documentation/open-calls.md", "# Open calls\n- F2\n")
         self.assertTrue(self.allowed("user-review", "Verify Documentation"))
 
     def test_open_calls_heading_alone_is_not_a_call(self):
-        self.project.write("current/critic/prd/open-calls.md", "# Open calls - prd\n")
-        self.assertFalse(self.allowed("user-review", "Kanban"))
+        self.project.write(".workflow/critic/spec/open-calls.md", "# Open calls - spec\n")
+        self.assertFalse(self.allowed("user-review", "Tasks"))
 
-    def test_post_prd_critic_reads_at_kanban_only_during_a_recheck(self):
-        self.project.write("current/critic/prd/recheck-base.md", "base")
-        self.assertTrue(self.allowed("post-prd-critic", "Kanban", "unattended"))
-        self.project.write("current/critic/prd/done", "clean")
-        self.assertFalse(self.allowed("post-prd-critic", "Kanban", "unattended"))
+    def test_post_spec_critic_reads_at_tasks_only_during_a_recheck(self):
+        self.project.write(".workflow/critic/spec/recheck-base.md", "base")
+        self.assertTrue(self.allowed("spec-critic", "Tasks", "unattended"))
+        self.project.write(".workflow/critic/spec/done", "clean")
+        self.assertFalse(self.allowed("spec-critic", "Tasks", "unattended"))
 
-    def test_create_kanban_stop_report_after_user_review_only(self):
-        self.assertTrue(self.allowed("create-kanban", "Implement Cards", last="User Review"))
-        self.assertFalse(self.allowed("create-kanban", "Implement Cards", last="Kanban"))
+    def test_create_tasks_stop_report_after_user_review_only(self):
+        self.assertTrue(self.allowed("create-tasks", "Implement Tasks", last="User Review"))
+        self.assertFalse(self.allowed("create-tasks", "Implement Tasks", last="Tasks"))
 
 
 class FailClosedTest(unittest.TestCase):
@@ -278,7 +278,7 @@ class FailClosedTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0)
         result = self.project.run_hook(
-            {"hook_event_name": "PreToolUse", "tool_name": "Skill", "tool_input": {"skill": "x:finish-scope"}}
+            {"hook_event_name": "PreToolUse", "tool_name": "Skill", "tool_input": {"skill": "x:finish-feature"}}
         )
         self.assertEqual(result.returncode, 0)
 
@@ -289,12 +289,12 @@ class FailClosedTest(unittest.TestCase):
     def test_unknown_condition_is_refused(self):
         with open(RULES_FILE, encoding="utf-8") as handle:
             rules = json.load(handle)
-        rules["skills"]["finish-scope"]["invoke"] = [{"nodes": ["*"], "when": "made-up"}]
+        rules["skills"]["finish-feature"]["invoke"] = [{"nodes": ["*"], "when": "made-up"}]
         self.project.write(".claude/workflow/state-rules.json", json.dumps(rules))
-        self.assertIsNotNone(HOOK.check_skill(self.project.root, "finish-scope", "invoke"))
+        self.assertIsNotNone(HOOK.check_skill(self.project.root, "finish-feature", "invoke"))
 
     def test_missing_state_allows_only_update_state(self):
-        self.project.remove(".state.md")
+        self.project.remove(".workflow/state.md")
         self.assertIsNone(HOOK.check_skill(self.project.root, "update-state", "invoke"))
         self.assertIsNotNone(HOOK.check_skill(self.project.root, "commit", "invoke"))
 
@@ -318,16 +318,16 @@ class HookEventTest(unittest.TestCase):
         )
 
     def test_skill_tool_at_the_wrong_node_is_denied(self):
-        result = self.tool("Skill", {"skill": "finish-scope"})
+        result = self.tool("Skill", {"skill": "finish-feature"})
         self.assertEqual(result.returncode, 2)
-        self.assertIn("finish-scope cannot run at 'Implementation Done'", result.stderr)
+        self.assertIn("finish-feature cannot run at 'Implementation Done'", result.stderr)
 
     def test_skill_tool_at_the_right_node_passes(self):
         self.assertEqual(self.tool("Skill", {"skill": "release-check"}).returncode, 0)
 
     def test_typed_command_at_the_wrong_node_is_blocked(self):
         result = self.project.run_hook(
-            {"hook_event_name": "UserPromptExpansion", "command_name": "implement-cards"}
+            {"hook_event_name": "UserPromptExpansion", "command_name": "implement-tasks"}
         )
         self.assertEqual(result.returncode, 0)
         self.assertEqual(json.loads(result.stdout)["decision"], "block")
@@ -351,22 +351,22 @@ class HookEventTest(unittest.TestCase):
         self.assertEqual(self.tool("Read", {"file_path": path}).returncode, 0)
 
     def test_direct_state_edit_is_denied_in_every_session(self):
-        path = os.path.join(self.project.root, ".state.md")
+        path = os.path.join(self.project.root, ".workflow/state.md")
         self.assertEqual(self.tool("Write", {"file_path": path}).returncode, 2)
         self.assertEqual(self.tool("Edit", {"file_path": path}, unattended=True).returncode, 2)
 
     def test_shell_write_to_state_is_denied(self):
         for command in (
-            "echo x > .state.md",
-            "python -c \"open('.state.md','w').write('x')\"",
-            "Set-Content .state.md x",
-            "sed -i s/a/b/ .state.md",
+            "echo x > .workflow/state.md",
+            "python -c \"open('.workflow/state.md','w').write('x')\"",
+            "Set-Content .workflow/state.md x",
+            "sed -i s/a/b/ .workflow/state.md",
         ):
             with self.subTest(command=command):
                 self.assertEqual(self.tool("Bash", {"command": command}).returncode, 2)
 
     def test_shell_read_of_state_passes(self):
-        self.assertEqual(self.tool("Bash", {"command": "head -5 .state.md"}).returncode, 0)
+        self.assertEqual(self.tool("Bash", {"command": "head -5 .workflow/state.md"}).returncode, 0)
 
     def test_set_state_script_is_denied_to_unattended_runs_only(self):
         command = "python scripts/set_state.py --to Milestone"
@@ -396,42 +396,42 @@ class SetStateScriptTest(unittest.TestCase):
         return state["node"] if state else None
 
     def test_a_listed_skill_move_with_its_checks_moves_the_state(self):
-        self.project.state("User Review", "Implement Cards")
-        self.project.write("current/kanban.md", "### card-01-a-b: A\n- Status: To do\n")
-        result = self.set_state("--to", "Implement Cards")
+        self.project.state("User Review", "Implement Tasks")
+        self.project.write(".workflow/tasks.md", "### task-01-a-b: A\n- Status: To do\n")
+        result = self.set_state("--to", "Implement Tasks")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(self.node(), "Implement Cards")
+        self.assertEqual(self.node(), "Implement Tasks")
         self.assertEqual(HOOK.read_state(self.project.root)["last_completed"], "User Review")
 
     def test_a_move_whose_check_fails_writes_nothing(self):
-        self.project.state("User Review", "Implement Cards")
-        self.project.write("current/kanban.md", "### card-01-a-b: A\n- Status: To do\n")
+        self.project.state("User Review", "Implement Tasks")
+        self.project.write(".workflow/tasks.md", "### task-01-a-b: A\n- Status: To do\n")
         result = self.set_state("--to", "Verify Documentation")
         self.assertEqual(result.returncode, 1)
-        self.assertIn("all-cards-done", result.stdout)
+        self.assertIn("all-tasks-done", result.stdout)
         self.assertEqual(self.node(), "User Review")
 
     def test_an_unlisted_move_is_refused(self):
         self.project.state("Implementation Done")
-        result = self.set_state("--to", "Implement Cards")
+        result = self.set_state("--to", "Implement Tasks")
         self.assertEqual(result.returncode, 1)
-        self.assertIn("no move from 'Implementation Done' to 'Implement Cards'", result.stdout)
+        self.assertIn("no move from 'Implementation Done' to 'Implement Tasks'", result.stdout)
         self.assertEqual(self.node(), "Implementation Done")
 
     def test_a_chain_move_is_refused_to_a_skill(self):
-        self.project.state("Kanban")
-        self.project.write("current/prd.md", "prd")
-        self.project.write("current/kanban.md", "### card-01-a-b: A\n- Status: To do\n")
-        result = self.set_state("--to", "Implement Cards")
+        self.project.state("Tasks")
+        self.project.write(".workflow/spec.md", "spec")
+        self.project.write(".workflow/tasks.md", "### task-01-a-b: A\n- Status: To do\n")
+        result = self.set_state("--to", "Implement Tasks")
         self.assertEqual(result.returncode, 1)
         self.assertIn("made by chain", result.stdout)
-        self.assertEqual(self.node(), "Kanban")
+        self.assertEqual(self.node(), "Tasks")
 
-    def test_the_chain_makes_its_own_move_and_lists_the_cards(self):
-        self.project.state("Kanban", "Planning Session")
-        self.project.write("current/prd.md", "prd")
-        self.project.write("current/kanban.md", "### card-01-a-b: A\n- Status: To do\n")
-        code = "import sys, state; state.move(sys.argv[1], 'Implement Cards', by='chain')"
+    def test_the_chain_makes_its_own_move_and_lists_the_tasks(self):
+        self.project.state("Tasks", "Planning Session")
+        self.project.write(".workflow/spec.md", "spec")
+        self.project.write(".workflow/tasks.md", "### task-01-a-b: A\n- Status: To do\n")
+        code = "import sys, state; state.move(sys.argv[1], 'Implement Tasks', by='chain')"
         result = subprocess.run(
             [sys.executable, "-c", code, self.project.root],
             cwd=os.path.join(REPO_ROOT, "scripts"),
@@ -440,14 +440,14 @@ class SetStateScriptTest(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.node(), "Implement Cards")
-        with open(os.path.join(self.project.root, ".state.md"), encoding="utf-8") as handle:
-            self.assertIn("  - card-01-a-b: To do", handle.read())
+        self.assertEqual(self.node(), "Implement Tasks")
+        with open(os.path.join(self.project.root, ".workflow/state.md"), encoding="utf-8") as handle:
+            self.assertIn("  - task-01-a-b: To do", handle.read())
 
     def test_the_script_uses_the_folder_it_runs_in(self):
         self.project.state("Implementation Done")
         result = subprocess.run(
-            [sys.executable, SET_STATE, "--to", "Implement Cards"],
+            [sys.executable, SET_STATE, "--to", "Implement Tasks"],
             cwd=self.project.root,
             capture_output=True,
             text=True,
@@ -482,16 +482,16 @@ class SetStateScriptTest(unittest.TestCase):
         self.git("branch", "milestone-01-y")
         if tag:
             self.git("tag", "-a", "v%s" % version, "-m", "v%s" % version)
-        self.project.state("Implementation Done", "Delete PRD + Kanban")
+        self.project.state("Implementation Done", "Close Feature")
 
     def test_the_release_move_checks_the_released_milestone_then_resets(self):
         self.released_repo("0.1.0", tag=True)
         result = self.set_state("--to", "Milestone")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.node(), "Milestone")
-        with open(os.path.join(self.project.root, ".state.md"), encoding="utf-8") as handle:
+        with open(os.path.join(self.project.root, ".workflow/state.md"), encoding="utf-8") as handle:
             text = handle.read()
-        self.assertIn("Scope: not yet picked", text)
+        self.assertIn("Feature: not yet picked", text)
         self.assertIn("Milestone: not yet picked", text)
 
     def test_the_release_move_is_refused_without_its_tag(self):
@@ -502,11 +502,11 @@ class SetStateScriptTest(unittest.TestCase):
         self.assertEqual(self.node(), "Implementation Done")
 
     def test_a_manual_move_keeps_last_completed(self):
-        self.project.state("Implementation Done", "Delete PRD + Kanban")
-        result = self.set_state("--to", "Scope", "--manual")
+        self.project.state("Implementation Done", "Close Feature")
+        result = self.set_state("--to", "Feature", "--manual")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(self.node(), "Scope")
-        self.assertEqual(HOOK.read_state(self.project.root)["last_completed"], "Delete PRD + Kanban")
+        self.assertEqual(self.node(), "Feature")
+        self.assertEqual(HOOK.read_state(self.project.root)["last_completed"], "Close Feature")
 
     def test_a_manual_move_to_an_unlisted_node_is_refused(self):
         self.project.state("Implementation Done")
