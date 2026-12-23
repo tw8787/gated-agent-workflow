@@ -2,7 +2,7 @@
 
 A development workflow for Claude Code in which agents work unattended **between** human gates, and scripts, not agents, decide whether the work is done.
 
-I built it while making a Godot game, and it still builds that game. This repository is the workflow on its own, with its history.
+I built it while making a Godot game, inside that game's repository. This is the workflow on its own, with its history.
 
 ## The idea
 
@@ -91,7 +91,8 @@ The skills run only as a set. They rely on the hooks, the state rules, and the s
 ## Limits
 
 - **One person, one real project.** The Godot adapter runs that project. The generic adapter has tests but has not yet built a real feature.
-- **Developed on Windows.** The code is written for macOS and Linux too, and CI runs the tests there. The live notifications and the watch window are used daily only on Windows.
+- **Developed on Windows.** The code is written for macOS and Linux too, and CI is set up to test it there, but no one has built a feature on them. Notifications and the watch window have been checked only on Windows.
+- **Newly moved.** The scripts were ported to Python in December 2026. Since then the path from an approved spec to the review gate has run for real. The planning, review, documentation, close, and release steps have run only in their earlier form, or against a fake Claude.
 - **Claude Code only.** One module starts Claude, but the hooks, permissions, and skills are Claude Code's.
 - **The hooks are guardrails, not a sandbox.** They match text and stop accidents. An agent set on getting around them could.
 - **It is heavy.** A small feature passes through several Opus runs. For a quick fix, just use Claude Code.
