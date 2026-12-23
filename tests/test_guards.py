@@ -1,0 +1,136 @@
+"""The guards around the workflow's own files, in a project that links to this repository."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import harness
+
+sys.path.insert(0, os.path.join(harness.KIT, "scripts"))
+import files
+
+LINK = os.path.join(harness.KIT, "link.py")
+IGNORED = "/.claude/skills\n/.claude/hooks\n/.claude/workflow\n/scripts\n/.state.md\n"
+
+
+class LinkedProject(unittest.TestCase):
+    """A project linked to a copy of this repository, so a test never edits the real one."""
+
+    def setUp(self):
+        self.base = os.path.realpath(tempfile.mkdtemp(prefix="gaw-"))
+        self.kit = os.path.join(self.base, "kit")
+        for name in ("skills", "hooks", "workflow", "scripts"):
+            shutil.copytree(os.path.join(harness.KIT, name), os.path.join(self.kit, name), ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(LINK, self.kit)
+        self.project = os.path.join(self.base, "project")
+        harness.write(self.project, ".gitignore", IGNORED)
+        harness.write(self.project, ".state.md", "Current node: User Review\nLast completed: Kanban\n")
+        harness.git(self.project, "init", "-q")
+        self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
+        self.addCleanup(self.link, "--remove")
+        self.assertEqual(self.link().returncode, 0)
+
+    def link(self, *arguments):
+        command = [sys.executable, os.path.join(self.kit, "link.py"), self.project, *arguments]
+        return subprocess.run(command, capture_output=True, text=True, check=False)
+
+    def hook(self, name, tool, tool_input, unattended=True):
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=self.project, CLAUDE_UNATTENDED="1" if unattended else "")
+        payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input}
+        command = [sys.executable, os.path.join(self.project, ".claude", "hooks", name)]
+        result = subprocess.run(command, input=json.dumps(payload), capture_output=True, text=True, env=env, check=False)
+        self.assertIn(result.returncode, (0, 2), result.stderr)
+        return result.returncode == 0
+
+
+class HookTest(LinkedProject):
+    def allowed(self, tool, unattended=True, **tool_input):
+        return self.hook("protect-unattended.py", tool, tool_input, unattended)
+
+    def test_an_edit_through_the_link_is_blocked(self):
+        self.assertFalse(self.allowed("Edit", file_path=os.path.join(self.project, "scripts", "state.py")))
+        self.assertFalse(self.allowed("Write", file_path=os.path.join(self.project, ".claude", "skills", "commit", "SKILL.md")))
+
+    def test_an_edit_of_the_real_file_behind_the_link_is_blocked(self):
+        self.assertFalse(self.allowed("Edit", file_path=os.path.join(self.kit, "scripts", "state.py")))
+        self.assertFalse(self.allowed("Write", file_path=os.path.join(self.kit, "skills", "commit", "SKILL.md")))
+        self.assertFalse(self.allowed("Edit", file_path=os.path.join(self.project, "..", "kit", "hooks", "enforce-state.py")))
+
+    def test_a_shell_write_to_the_real_repository_is_blocked(self):
+        for command in (
+            f"echo x > {self.kit}/scripts/state.py",
+            f"cd '{self.kit}' && sed -i s/a/b/ hooks/enforce-state.py",
+            "cp weak.json ../kit/workflow/state-rules.json",
+        ):
+            with self.subTest(command):
+                self.assertFalse(self.allowed("Bash", command=command))
+
+    def test_reading_and_ordinary_work_pass(self):
+        self.assertTrue(self.allowed("Bash", command=f"cat {self.kit}/scripts/state.py"))
+        self.assertTrue(self.allowed("Edit", file_path=os.path.join(self.project, "src", "a.py")))
+        self.assertTrue(self.allowed("Bash", command="echo x > src/a.py"))
+
+    def test_an_interactive_session_may_edit_the_workflow(self):
+        self.assertTrue(self.allowed("Edit", unattended=False, file_path=os.path.join(self.kit, "scripts", "state.py")))
+
+    def test_the_project_settings_are_protected(self):
+        self.assertFalse(self.allowed("Edit", file_path=os.path.join(self.project, "workflow.json")))
+
+    def test_reading_a_skill_by_its_real_path_obeys_the_state_rules(self):
+        path = os.path.join(self.kit, "skills", "finish-scope", "SKILL.md")
+        self.assertFalse(self.hook("enforce-state.py", "Read", {"file_path": path}))
+
+    def test_a_missing_link_refuses_everything(self):
+        self.link("--remove")
+        command = [sys.executable, os.path.join(self.project, ".claude", "hooks", "protect-unattended.py")]
+        self.assertEqual(subprocess.run(command, capture_output=True, check=False).returncode, 2)
+
+
+class FingerprintTest(LinkedProject):
+    def test_an_edit_git_cannot_see_is_found(self):
+        before = files.workflow_files(self.project)
+        harness.write(self.kit, "scripts/state.py", "# weaker\n")
+        harness.write(self.kit, "skills/new/SKILL.md", "# new\n")
+        self.assertEqual(files.git(self.project, "status", "--porcelain", "--", "scripts", ".claude"), "")
+        changed = files.changed_workflow_files(before, files.workflow_files(self.project))
+        self.assertEqual(changed, [".claude/skills/new/SKILL.md", "scripts/state.py"])
+
+
+class LinkTest(LinkedProject):
+    def test_linking_twice_is_fine(self):
+        self.assertEqual(self.link().returncode, 0)
+
+    def test_removing_keeps_the_repository(self):
+        self.assertEqual(self.link("--remove").returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.project, "scripts")))
+        self.assertTrue(os.path.isfile(os.path.join(self.kit, "scripts", "state.py")))
+
+    def test_a_real_folder_is_never_replaced(self):
+        self.link("--remove")
+        harness.write(self.project, "scripts/mine.py", "keep\n")
+        self.assertEqual(self.link().returncode, 1)
+        self.assertEqual(self.link("--remove").returncode, 1)
+        self.assertEqual(harness.read(self.project, "scripts/mine.py"), "keep\n")
+        self.assertFalse(os.path.exists(os.path.join(self.project, ".claude", "skills")))
+
+    def test_a_tracked_folder_is_refused(self):
+        self.link("--remove")
+        harness.write(self.project, "scripts/mine.py", "keep\n")
+        harness.git(self.project, "add", "-f", "scripts/mine.py")
+        shutil.rmtree(os.path.join(self.project, "scripts"))
+        result = self.link()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("still tracks", result.stdout)
+
+    def test_a_folder_git_does_not_ignore_is_refused(self):
+        self.link("--remove")
+        harness.write(self.project, ".gitignore", "")
+        self.assertIn("does not ignore", self.link().stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

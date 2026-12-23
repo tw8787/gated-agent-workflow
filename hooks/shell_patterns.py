@@ -26,12 +26,56 @@ FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
 
 
+# The folders a project links to the workflow repository.
+LINKED_FOLDERS = (".claude/skills", ".claude/hooks", ".claude/workflow", "scripts")
+
+
+def _slashes(path: str) -> str:
+    return path.replace("\\", "/").rstrip("/")
+
+
+def linked_targets(project: str) -> dict:
+    """Maps each linked folder to the real folder behind it, where that is outside the project."""
+    root = os.path.realpath(project)
+    targets = {}
+    for folder in LINKED_FOLDERS:
+        path = os.path.join(project, folder)
+        real = os.path.realpath(path)
+        if os.path.isdir(path) and not _slashes(real).lower().startswith(_slashes(root).lower() + "/"):
+            targets[folder] = _slashes(real)
+    return targets
+
+
 def relative_to_project(path: str) -> str:
-    """Returns the path relative to the project root, with forward slashes."""
+    """Returns the path relative to the project root, with forward slashes.
+
+    A path into the workflow repository comes back as the project's own path to
+    the same file, so a rule about .claude/ holds whichever way a run gets there.
+    """
     project = os.environ.get("CLAUDE_PROJECT_DIR", "")
-    normalized = path.replace("\\", "/")
-    if project:
-        root = project.replace("\\", "/").rstrip("/") + "/"
-        if normalized.lower().startswith(root.lower()):
-            return normalized[len(root):]
+    if not project:
+        return _slashes(path)
+    absolute = path if os.path.isabs(path) else os.path.join(project, path)
+    normalized = _slashes(os.path.normpath(absolute))
+    root = _slashes(os.path.normpath(project))
+    if normalized.lower().startswith(root.lower() + "/"):
+        return normalized[len(root) + 1 :]
+    real = _slashes(os.path.realpath(absolute))
+    for folder, target in linked_targets(project).items():
+        if (real + "/").lower().startswith(target.lower() + "/"):
+            return folder + real[len(target) :]
     return normalized
+
+
+def names_workflow_repository(command: str) -> bool:
+    """True when a shell command names a real folder behind one of the project's links."""
+    project = os.environ.get("CLAUDE_PROJECT_DIR", "")
+    text = command.replace("\\", "/").replace("//", "/").lower()
+    for target in linked_targets(project).values() if project else ():
+        # The repository, not only the linked folder: `cd <repository> && ...` reaches it too.
+        repository = os.path.dirname(target).lower()
+        drive = re.sub(r"^([a-z]):/", r"/\1/", repository)  # as Git Bash writes it
+        name = "/" + os.path.basename(repository)  # as ../<name> reaches it
+        if repository in text or drive in text or ".." + name in text:
+            return True
+    return False

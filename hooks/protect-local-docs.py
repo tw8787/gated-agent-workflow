@@ -16,20 +16,13 @@ too). Any other command passes untouched.
 """
 
 import json
+import os
 import re
 import sys
 
-WRITE_PATTERNS = [
-    r">(?!&|\s*/dev/null|\s*\$null)",  # redirect into a file (not 2>&1, not /dev/null)
-    r"\b(sed|perl)\b[^|;&\n]*\s-[A-Za-z]*i",  # in-place edit
-    r"\b(rm|rmdir|unlink|shred|mv|cp|tee|touch|truncate|chmod|attrib|ln|dd|install)\b",
-    r"\b(Set-Content|Add-Content|Out-File|Clear-Content|Remove-Item|Move-Item|"
-    r"Copy-Item|Rename-Item|New-Item|Set-ItemProperty)\b",
-    r"\b(del|erase|move|copy|ren|rename|xcopy|robocopy)\b",  # cmd.exe
-    r"File\]::(Write|Append|Delete|Move|Copy|Create|Replace|Open)",  # .NET
-    r"\bgit\b[^|;&\n]*\b(rm|mv|checkout|restore|clean|stash|reset)\b",
-]
-WRITE_RE = re.compile("|".join(WRITE_PATTERNS), re.IGNORECASE)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shell_patterns import WRITE_RE  # noqa: E402 - the hook folder is not a package
+
 GIT_CLEAN_IGNORED_RE = re.compile(
     r"\bgit\b[^|;&\n]*\bclean\b[^|;&\n]*\s-[A-Za-z]*[xX]", re.IGNORECASE
 )

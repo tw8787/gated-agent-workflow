@@ -1,7 +1,7 @@
 """PreToolUse hook: keep an unattended run away from the rules it follows.
 
 An unattended run - a card run, a critic, a chain node, a release check step - is
-started by scripts/run-claude.ps1, which sets CLAUDE_UNATTENDED=1 in its
+started by scripts/run_claude.py, which sets CLAUDE_UNATTENDED=1 in its
 environment. For such a run, this hook blocks (exit 2, reason on stderr):
 
 - an Edit, Write, MultiEdit, or NotebookEdit of a protected path;
@@ -10,8 +10,9 @@ environment. For such a run, this hook blocks (exit 2, reason on stderr):
 - a git command that skips the hooks (--no-verify).
 
 Protected paths are the files that define how the work is done, which a run
-follows but never changes: .local-docs/, .state.md, scripts/, .claude/, and
-CLAUDE.md. The loops, not the runs, write .state.md.
+follows but never changes: .local-docs/, .state.md, scripts/, .claude/,
+CLAUDE.md, and workflow.json. The loops, not the runs, write .state.md. The
+workflow repository behind the project's links counts as those same paths.
 
 An interactive session (no CLAUDE_UNATTENDED) passes untouched: the user is
 there to approve its changes. Reading a protected path is never blocked. The
@@ -29,11 +30,12 @@ from shell_patterns import (  # noqa: E402 - the hook folder is not a package
     NO_VERIFY_RE,
     SHELL_TOOLS,
     WRITE_RE,
+    names_workflow_repository,
     relative_to_project,
 )
 
 PROTECTED_PATH_RE = re.compile(
-    r"(^|[\s\"'=/\\])(\.local-docs[/\\]|\.state\.md\b|scripts[/\\]|\.claude[/\\]|CLAUDE\.md\b)",
+    r"(^|[\s\"'=/\\])(\.local-docs[/\\]|\.state\.md\b|scripts[/\\]|\.claude[/\\]|CLAUDE\.md\b|workflow\.json\b)",
     re.IGNORECASE,
 )
 
@@ -59,7 +61,7 @@ def main() -> None:
         if isinstance(path, str) and PROTECTED_PATH_RE.search("/" + relative_to_project(path)):
             block(
                 f"{path} is protected. An unattended run never changes .local-docs/, "
-                ".state.md, scripts/, .claude/, or CLAUDE.md. If the work needs that change, "
+                ".state.md, scripts/, .claude/, CLAUDE.md, or workflow.json. If the work needs that change, "
                 "stop and report it in the handoff note."
             )
         return
@@ -70,10 +72,11 @@ def main() -> None:
             return
         if NO_VERIFY_RE.search(command):
             block("--no-verify skips the hooks. Hooks are never bypassed.")
-        if PROTECTED_PATH_RE.search(command) and WRITE_RE.search(command):
+        protected = PROTECTED_PATH_RE.search(command) or names_workflow_repository(command)
+        if protected and WRITE_RE.search(command):
             block(
                 "the command names a protected path and would change it. An unattended run "
-                "never changes .local-docs/, .state.md, scripts/, .claude/, or CLAUDE.md."
+                "never changes .local-docs/, .state.md, scripts/, .claude/, CLAUDE.md, or workflow.json."
             )
 
 
