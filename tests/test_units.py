@@ -202,5 +202,35 @@ class ReleaseCheckTest(unittest.TestCase):
         self.assertFalse(run_release_check.ReleaseCheck("/x/y").clone.startswith("/x"))
 
 
+class RunTestsScriptTest(unittest.TestCase):
+    """The command the skills use, on the Godot adapter with a fake engine."""
+
+    def setUp(self):
+        self.box = harness.Sandbox({"files": {}, "claude": []})
+        self.addCleanup(self.box.close)
+
+    def script(self, name, *arguments):
+        command_line = [sys.executable, os.path.join(self.box.root, "scripts", name), *arguments]
+        result = subprocess.run(command_line, cwd=self.box.root, env=self.box.environment(), capture_output=True, text=True, check=False)
+        return result.returncode, result.stdout.splitlines()[-1]
+
+    def test_the_whole_suite_some_files_and_one_test_run(self):
+        for arguments in ((), ("tests/test_a.gd",), ("--name", "test_old"), ("tests/test_a.gd", "--name", "test_old")):
+            with self.subTest(arguments):
+                self.assertEqual(self.script("run_tests.py", *arguments), (0, "TESTS_RESULT: green tests=5"))
+
+    def test_red_and_a_missing_file_are_told_apart(self):
+        self.assertEqual(self.script("run_tests.py", "tests/none.gd"), (2, "TESTS_RESULT: setup-failure tests=0"))
+        harness.write(self.box.root, "src/b.gd", "# SUITEBAD LINTBAD\n")
+        self.assertEqual(self.script("run_tests.py"), (1, "TESTS_RESULT: red tests=5"))
+        self.assertEqual(self.script("run_lint.py", "src/b.gd"), (1, "LINT_RESULT: problems"))
+        self.assertEqual(self.script("run_lint.py", "src/a.gd"), (0, "LINT_RESULT: clean"))
+
+    def test_the_lock_is_told_apart(self):
+        self.assertEqual(self.script("check_lock.py")[1], "")
+        harness.write(self.box.root, ".workflow/loop.lock", "pid=999999\n")
+        self.assertEqual(self.script("check_lock.py")[1], "pid=999999")
+
+
 if __name__ == "__main__":
     unittest.main()

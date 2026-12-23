@@ -59,7 +59,7 @@ For a Major update, update the acceptance criteria for every behavior that chang
 
 Write the header first, then the sections in order. Header is Title, Date, and Purpose only, in that order:
 
-- Title, as a `#` heading, in the form `spec: Feature [nn] — [Feature title]`, for example `# Spec: Feature 01 — Collision and Switching Prototype`.
+- Title, as a `#` heading, in the form `Spec: Feature [nn] — [Feature title]`, for example `# Spec: Feature 01 — Collision and Switching Prototype`.
 - Date: the date the spec was created, in `YYYY-MM-DD` form, not the date of the last edit. Git carries the change history.
 - Purpose: one sentence, naming the feature and the player outcome, carried from the feature's Player outcome.
 

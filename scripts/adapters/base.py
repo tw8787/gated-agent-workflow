@@ -105,11 +105,11 @@ class BaseAdapter:
 
     # --- Shared ---
 
-    def run_suite(self, path: str, name: str, **options) -> SuiteResult:
-        """Runs the full suite of the project at path. Its report and log go to artifacts/."""
+    def run_suite(self, path: str, report: str, **options) -> SuiteResult:
+        """Runs the suite of the project at path. Its report and log are artifacts/<report>.xml and .log."""
         os.makedirs(self.artifacts, exist_ok=True)
-        junit = os.path.join(self.artifacts, f"{name}.xml")
-        log = os.path.join(self.artifacts, f"{name}.log")
+        junit = os.path.join(self.artifacts, f"{report}.xml")
+        log = os.path.join(self.artifacts, f"{report}.log")
         remove(junit)
         with open(log, "wb") as handle:
             try:
@@ -124,7 +124,7 @@ class BaseAdapter:
                 )
             except subprocess.TimeoutExpired:
                 return SuiteResult(0, f"The full suite did not finish in {SUITE_TIMEOUT_SECONDS} s; it was stopped.")
-        return read_junit(junit, f"artifacts/{name}.log")
+        return read_junit(junit, f"artifacts/{report}.log")
 
     def tool(self, command: list[str]) -> str:
         """Runs a checking tool in the root. Returns its output when it fails, else ""."""
