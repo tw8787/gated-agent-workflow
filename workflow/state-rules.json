@@ -137,7 +137,7 @@
     {
       "from": "Planning Session", "to": "Tasks", "by": ["skill"],
       "sub_line": "Spec written, spec critic loop done, user approved the spec, decisions committed in docs/decisions.md",
-      "checks": ["spec-exists", "spec-loop-done", "decisions-committed"]
+      "checks": ["spec-exists", "spec-loop-done", "docs-committed"]
     },
     {
       "from": "Tasks", "to": "Implement Tasks", "by": ["chain"],

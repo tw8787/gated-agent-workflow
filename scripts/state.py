@@ -119,9 +119,9 @@ def check(root: str, name: str, feature: str, milestone: str) -> str:
         if exists(".workflow/spec.md") or exists(".workflow/tasks.md"):
             return ".workflow/spec.md or .workflow/tasks.md still exists"
         return ""
-    if name == "decisions-committed":
-        changes = git(root, "status", "--porcelain", "--", "docs/decisions.md").strip()
-        return "docs/decisions.md has uncommitted changes" if changes else ""
+    if name == "docs-committed":  # a change left in docs/ would block the first task, which did not make it
+        changed = [line[3:] for line in git(root, "status", "--porcelain", "--", "docs").splitlines()]
+        return f"docs/ has uncommitted changes: {', '.join(changed)}" if changed else ""
     if name == "all-tasks-done":
         statuses = re.findall(r"^- Status: (.+?)[ \t]*$", tasks, re.MULTILINE)
         if not statuses:

@@ -17,6 +17,8 @@ from run_claude import lock_file, orphaned_runs
 
 def main() -> None:
     root = sys.argv[1] if len(sys.argv) > 1 else os.getcwd()
+    if not os.path.isfile(os.path.join(root, "workflow.json")):
+        sys.exit(f"{root} is not a project folder: it has no workflow.json. Run this from the repo root.")
     text = read_text(lock_file(root))
     found = re.search(r"^pid=(\d+)", text, re.MULTILINE)
     if found and "py" in desktop.process_name(int(found.group(1))):

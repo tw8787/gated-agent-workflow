@@ -418,6 +418,16 @@ class SetStateScriptTest(unittest.TestCase):
                 self.assertEqual(self.set_state("--to", destination).returncode, 0)
                 self.assertEqual(self.node(), destination)
 
+    def test_planning_ends_only_when_every_changed_document_is_committed(self):
+        self.project.state("Planning Session", "Feature")
+        self.project.write(".workflow/spec.md", "spec")
+        self.project.write(".workflow/critic/spec/done", "clean\n")
+        self.project.write("docs/documentation/stats.md", "a link update-decisions repointed\n")
+        result = self.set_state("--to", "Tasks")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("docs/ has uncommitted changes", result.stdout)
+        self.assertEqual(self.node(), "Planning Session")
+
     def test_an_unlisted_move_is_refused(self):
         self.project.state("Implementation Done")
         result = self.set_state("--to", "Implement Tasks")

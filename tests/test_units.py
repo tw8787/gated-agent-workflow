@@ -308,6 +308,13 @@ class RunTestsScriptTest(unittest.TestCase):
         harness.write(self.box.root, ".workflow/loop.lock", "pid=999999\n")
         self.assertEqual(self.script("check_lock.py")[1], "pid=999999")
 
+    def test_the_lock_check_refuses_a_folder_that_is_not_a_project(self):
+        script = os.path.join(self.box.root, "scripts", "check_lock.py")
+        folder = os.path.join(self.box.root, ".workflow")
+        result = subprocess.run([sys.executable, script, folder], capture_output=True, text=True, check=False)
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn("not a project folder", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
