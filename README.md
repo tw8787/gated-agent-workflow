@@ -58,7 +58,7 @@ It is one feature by one person, so it is a gauge and not a proof. The decision 
 
 - **It is heavy.** A small feature goes through a dozen agent runs. For a quick fix, just use Claude Code.
 - **One person, one real project.** The generic adapter has built [one small feature](examples/split-a-bill/).
-- **Redesigned in December 2026.** The design is proven on a real game, and the code around it is new. The release check has run in this form only against a stand-in for Claude.
+- **Redesigned in December 2026.** The design is proven on a real game. The code around it is new, and has gone once from an empty milestone to a release, on a small project.
 - **Used on Windows.** It is written for macOS and Linux too, and tested there only by its own tests.
 - **Claude Code only.** One module starts the agent, but the guards need Claude Code's hooks.
 - **The guards stop accidents, not intent.** They read the text of a command. Keep a copy of what you cannot lose where Claude cannot reach it.

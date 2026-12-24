@@ -20,6 +20,8 @@ It was the trial of this version of the workflow. The person's part was played b
 
 About ten minutes of work. The [code](code/bill.py) and its [tests](code/test_bill.py) are what came out.
 
+The milestone was then released. `/release-check` took three minutes: it broke about 25 rules of the code on purpose, in a copy. The tests missed two breaks that mattered, and got a test for each. It also asked what should happen with an absurd number of people, which nobody had decided.
+
 ## The history it made
 
 ```
