@@ -3,6 +3,7 @@
 The fake Claude acts without the hooks, so these hold the pipeline's own checks.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from workflow.core import desktop, schema
 from workflow.pipeline import release_check
 
 WEAKER = s.TESTS.replace("assert_eq(_make(), 1)", "pass")
+RESULTS = ("result-step", "result-task", "result-review", "result-triage")
 COMMIT = {"git": ["commit", "-qam", "chore(x): Tidy"]}
 
 
@@ -227,8 +229,19 @@ class SchemaTest(unittest.TestCase):
         for part in ("'great'", "unknown 'extra'", "no 'needs'", "found is not array"):
             self.assertIn(part, found)
 
+    def test_the_agent_gets_the_whole_schema(self):
+        def required(value, where=""):
+            if isinstance(value, dict):
+                known = value.get("properties", {})
+                yield from (f"{where}.{name}" for name in value.get("required", []) if name not in known)
+                for name, one in value.items():
+                    yield from required(one, f"{where}.{name}")
+
+        for name in RESULTS:
+            self.assertEqual(list(required(json.loads(schema.for_agent(name)))), [], name)
+
     def test_the_schema_survives_a_command_line(self):
-        for name in ("result-step", "result-task", "result-review", "result-triage"):
+        for name in RESULTS:
             self.assertNotRegex(schema.for_agent(name), r"[&|<>^%\n]")
 
 

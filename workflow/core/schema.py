@@ -35,8 +35,9 @@ def for_agent(name: str) -> str:
     """The schema on one line, without what only a person reads."""
 
     def plain(value):
-        if isinstance(value, dict):
-            return {key: plain(one) for key, one in value.items() if key not in ("$schema", "$id", "title")}
+        if isinstance(value, dict):  # a property may be called title too: only the note, a text, goes
+            notes = {key for key in ("$schema", "title") if isinstance(value.get(key), str)}
+            return {key: plain(one) for key, one in value.items() if key not in notes}
         return [plain(one) for one in value] if isinstance(value, list) else value
 
     return json.dumps(plain(load(name)), separators=(",", ":"))
