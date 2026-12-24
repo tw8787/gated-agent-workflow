@@ -186,7 +186,7 @@ class Loop:
             "loop_started": self.started,
         }  # fmt: skip
         if task:
-            fields[".workflow"] = f"{task.id} - {task.goal}"
+            fields["current"] = f"{task.id} - {task.goal}"
         if result:
             fields["last_result"] = result
         update_status(self.root, **fields)

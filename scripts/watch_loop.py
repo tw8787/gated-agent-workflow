@@ -47,7 +47,7 @@ def frame(status: dict, owned: bool) -> str:
             since = (datetime.now() - datetime.fromisoformat(status["eta_from"])).total_seconds()
             left = max(status["eta_seconds"] - since, status["eta_floor_seconds"])
             lines.append(f"Left:  {format_estimate(left)} on a clean run, {status.get('eta_note', '')}")
-    if running and status.get(".workflow"):
+    if running and status.get("current"):
         attempt = status.get("run_attempt", 1)
         again = f"  (attempt {attempt})" if attempt > 1 else ""
         lines += [

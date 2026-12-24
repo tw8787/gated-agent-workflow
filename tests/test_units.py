@@ -13,6 +13,7 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
 
 import harness
+import scenarios
 
 sys.path.insert(0, os.path.join(harness.KIT, "scripts"))
 import desktop
@@ -20,7 +21,9 @@ import git_publish
 import loop_log
 import run_claude
 import run_release_check
+import run_task_loop
 import task_check
+import watch_loop
 from adapters import base, command
 from task_list import Task
 
@@ -275,6 +278,17 @@ class PythonProjectTest(unittest.TestCase):
         result = self.loop(self.TESTS + "\n\ndef test_new():\n    assert False\n")
         self.assertIn("py :: test_new", result["check"])
         self.assertEqual(result["commits"], [])
+
+
+class WatchWindowTest(unittest.TestCase):
+    def test_it_shows_the_task_and_the_step_the_loop_reports(self):
+        box = harness.Sandbox({"run": "loop", "files": scenarios.ONE, "claude": []})
+        self.addCleanup(box.close)
+        loop = run_task_loop.Loop(box.root, False)
+        loop.progress(run_task_loop.read_tasks(box.root)[0])
+        with open(os.path.join(box.root, ".workflow/logs/status.json"), encoding="utf-8") as handle:
+            shown = watch_loop.frame(json.load(handle), owned=False)
+        self.assertIn("Now:   task-01-thing", shown)
 
 
 class RunTestsScriptTest(unittest.TestCase):
