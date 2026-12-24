@@ -167,6 +167,18 @@ class CommandAdapterTest(Folder):
         split = {"test_function": r"def\s+(\w+)\s*\("}
         self.assertEqual(self.changes(self.BEFORE + "\n\ndef test_b():\n    pass\n", "test_b", split), [])
 
+    def test_a_stub_class_is_not_part_of_the_function_above_it(self):
+        split = {"test_function": r"def\s+(\w+)\s*\("}
+        stub = "\n\nclass Stub:\n    def hit(self):\n        return 1\n"
+        unused = "def test_a():\n    assert helper()\n\n\ndef helper():\n    return 1\n" + stub
+        used = unused.replace("assert helper()", "assert helper() and Stub().hit()")
+        for before, expected in ((unused, []), (used, ["tests/test_x.py: helper Stub, used by unlisted test_a"])):
+            with self.subTest(expected=expected):
+                self.BEFORE = before
+                changed = before.replace("def hit(self)", "def hit(self, crit=False)")
+                shutil.rmtree(os.path.join(self.root, ".git"), ignore_errors=True)
+                self.assertEqual(self.changes(changed, "test_b", split), expected)
+
     def test_a_file_that_cannot_be_split_is_protected_whole(self):
         self.assertEqual(len(self.changes(self.BEFORE + "#\n", "test_b", {})), 1)
 

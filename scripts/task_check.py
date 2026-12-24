@@ -28,8 +28,8 @@ class PlanError(Exception):
 def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed: list[str]) -> list[str]:
     """The existing tests a task changed that its Tests line does not list.
 
-    Compares each function with its version at HEAD. A changed helper counts
-    when a test the task does not list calls it.
+    Compares each function and class with its version at HEAD. A changed helper
+    or stub class counts when a test the task does not list uses it.
     """
     listed = set(re.findall(r"\btest_\w+|\w*[Tt]est\w*", task.tests))
     problems = []
@@ -50,13 +50,14 @@ def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed:
         for name, body in before.items():
             if after.get(name) == body:
                 continue
-            if name.startswith("test"):
+            if name.lower().startswith("test"):
                 if name not in listed:
                     problems.append(f"{path}: {name} (not on the task)")
                 continue
+            use = rf"\b{name}\b" if body.startswith("class") else rf"\b{name}\("
             callers = [
                 test for test, text in before.items()
-                if test.startswith("test") and test not in listed and re.search(rf"\b{name}\(", text)
+                if test.lower().startswith("test") and test not in listed and re.search(use, text)
             ]  # fmt: skip
             if callers:
                 problems.append(f"{path}: helper {name}, used by unlisted {', '.join(callers)}")

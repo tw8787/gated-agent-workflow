@@ -147,14 +147,15 @@ class BaseAdapter:
 
 
 def split_functions(text: str, pattern: str) -> dict[str, str]:
-    """Splits indented code into its top-level functions.
+    """Splits indented code into its top-level functions and classes.
 
-    pattern matches a function's first line, its name in group 1. A body ends
+    pattern matches a function's first line, its name in group 1. A class is one
+    part, so a stub class is never taken for the end of the function above it. A body ends
     at its last indented line: what follows (a comment, the next declaration)
     belongs to the next function, so adding one never counts as a change here.
     """
     lines = text.replace("\r", "").split("\n")
-    starts = [(index, re.match(pattern, line)) for index, line in enumerate(lines)]
+    starts = [(index, re.match(pattern, line) or re.match(r"class\s+(\w+)", line)) for index, line in enumerate(lines)]
     starts = [(index, found.group(1)) for index, found in starts if found]
     bodies = {}
     for position, (start, name) in enumerate(starts):
