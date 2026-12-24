@@ -77,7 +77,7 @@ In the session.
 
 1. **Guard.** The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. Stop and report if any is true: the checked-out branch is not the milestone branch; a feature branch exists locally or on the remote; `.workflow/spec.md` or `.workflow/tasks.md` exists; `git status` shows changes or a merge in progress. Then `git pull --ff-only origin <milestone-branch>`; a branch that cannot fast-forward is a stop.
 2. **Find what to hunt.** `git diff --stat main...HEAD` shows what the milestone changed. From the System Map, pick the systems where a bug costs the player something they care about (hp, gold, energy, a run, or a saved setting) and that the milestone changed, or that depend on one it changed. Add every system with a defect the user found since the last release: `git log main..HEAD --grep="Found by playing"`. Group systems that work together (for example damage, shields, and healing) into one hunt, small enough that one run can read all of its code. A system that fits neither rule is not hunted.
-3. **Write `plan.md`** from the template: `duplication`, `docs`, then one `hunt-<name>` per group.
+3. **Write `plan.md`** from the template: `duplication`, `docs`, `decisions`, then one `hunt-<name>` per group.
 4. Go on to The loop. Do not ask the user about the plan.
 
 ## The loop
@@ -115,6 +115,14 @@ Read-only for the repository: it writes only its findings file and its tick, and
 
 **`docs`.** Read `docs/documentation/`, `docs/system-map.md`, and `docs/decisions.md`. Find two documents that say different things about the same behavior, and a document that contradicts a decision. Check the code to see which side is right. `.workflow/logs/doc-critic/`, if it exists, says what earlier checks found. Files, Tests, and Constants lists are held by the project's docs-sync test, where it has one: then do not check them.
 
+**`decisions`.** Read all of `docs/decisions.md`, the one step that does, and give each entry one verdict:
+
+- **keep** — someone who reads the Documentation and the code, and nothing else, would undo it by mistake; or it is not built yet.
+- **move** — it says how the game works, and nothing more. The Documentation must say it before the entry goes.
+- **delete** — it no longer applies, a later entry covers it, or it is a value that only `Tuning` or its like holds.
+
+Every `move` and `delete` is a finding of type `decision`. The harm is that each session reads or searches the log, and an entry nobody needs hides one somebody does. Two entries that contradict each other are a `docs` finding. When unsure, keep. The user is not asked: git keeps what is removed.
+
 **`hunt-<name>`.** Two halves, for the systems on its line in `plan.md`:
 
 1. **Hunt.** Read the code against its Documentation and try to make it fail in ways a player can reach: at the limits of a value, pressed against a wall, two things in the same frame, switching or dying or extracting in the middle of it, opening the menu during it, a setting changed during it. Reproduce each suspicion with a throwaway test or script in the copy the prompt names. What cannot be reached by playing is not a finding.
@@ -130,6 +138,7 @@ The fix step reads its look's findings fresh and treats each `open` one as a cla
 - `test`: add or strengthen the test. Prove it: make the finding's exact break, see red, take it out, see green, and check with `git diff` that nothing of the break is left. Say so in the commit body.
 - `duplication`: one home for the rule, every user pointed at it. If no test covers what changes, pin the behavior with a test first. `refactor(<system>)`.
 - `docs`: the document that is wrong changes. `docs(<system>)`.
+- `decision`: for a `move`, check that the Documentation says the rule, and add it where it does not. Then delete the entry and its index row, and repoint or remove every link to it. One commit, `docs(decisions): Prune the decisions log`, with the removed titles in its body.
 
 Commits go through the `commit` skill, one logical change each, Documentation apart from code; the Documentation is updated when the behavior it describes changes. `python scripts/run_lint.py <files>` is clean before each commit. The touched systems' tests run before each commit, and the full suite once at the end. After 3 failed attempts at one finding: `blocked`, the handoff note, `NEEDS_INTERVENTION`. Every finding ends as `done`, `rejected`, or `needs decision`, and the tree is clean. Then tick the look fixed in `plan.md`.
 
@@ -195,6 +204,7 @@ The loop reads the look lines; keep their shape exactly.
 
 - [ ] duplication looked — [ ] fixed
 - [ ] docs looked — [ ] fixed
+- [ ] decisions looked — [ ] fixed
 - [ ] hunt-[name] looked — [ ] fixed — [System], [System]
 ```
 
@@ -205,7 +215,7 @@ The status is the last `Status:` in a finding.
 ```markdown
 # [look]
 
-- F1 [bug | test | duplication | docs | gap] `<file>:<line>` — <what is wrong> — harm: <who is hurt, and how> — seen by: <what was run or read>. Status: open
+- F1 [bug | test | duplication | docs | decision | gap] `<file>:<line>` — <what is wrong> — harm: <who is hurt, and how> — seen by: <what was run or read>. Status: open
 
 ## Breaks   (hunts only)
 

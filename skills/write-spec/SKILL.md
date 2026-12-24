@@ -29,10 +29,10 @@ The input is the session context: the picks and the confirmed summary (from plan
 
 1. `.workflow/state.md` — the current node, feature, and milestone. This skill runs while Current node is `Planning Session` (dispatched by planning-session) or `User Review` (dispatched by user-review for a Major update).
 2. The feature file, in `docs/features/` — the frozen feature this spec implements. Link to it.
-3. `docs/decisions.md` — the Planning Session picks, recorded as decisions. Link to the entries.
+3. `docs/decisions.md` — the index, then the entries the feature touches. Link to them. The session's own decisions are not there yet: they are picks in the spec, recorded once the user approves it.
 4. The milestone file, in `docs/milestones/` — the milestone this feature belongs to. Link to it.
 5. `docs/system-map.md` — the systems already built, so the plan fits the whole game.
-6. `.workflow/spec.md` — only if it exists. A spec on disk means this is an update (a re-plan, a critic-fail fix, or a Major update from User Review feedback), not a fresh write. Edit it in place.
+6. `.workflow/spec.md` — the picks, in its `## Picks` section. With `Status: draft` it holds nothing else: this is a fresh write. Without that line this is an update (a re-plan, a critic-fail fix, or a Major update from User Review feedback). Edit it in place.
 
 ## Process
 
@@ -47,9 +47,9 @@ Verify the context, then stop and report if any of these is true:
 - A question that would change what is in or out is still open. Open questions go back to the Planning Session. If a question is still open, stop.
 - An input is missing, or a link to one is broken. Stop and tell the user.
 
-### 2. Save the picks
+### 2. Keep the picks
 
-From a Planning Session, write `.workflow/picks.md` before the spec: every pick, the small ones included, one bullet each, as the question in a few words and the user's answer. The critics and the triage run in fresh contexts and cannot see the conversation; a pick that is not on disk comes back to the user as a question. When the user answers an open call or changes a pick, update its bullet.
+The spec's `## Picks` section holds every answer the user gave, the small ones included. The critics and the triage run in fresh contexts and cannot see the conversation: a pick that is not there comes back to the user as a question. Add any that are missing. When the user answers an open call or changes a pick, edit its bullet. The rest of the spec never says something a pick does not allow.
 
 ### 3. Find what the change touches
 
@@ -63,7 +63,7 @@ Put what the search finds in the subsection that causes it:
 
 ### 4. Write the spec
 
-If `.workflow/spec.md` does not exist, write a fresh spec from the template below. If it exists, edit it in place with targeted edits — a re-plan updates the changed subsections, a critic-fail fix updates only the failed questions, a Major update from User Review updates the changed subsections per the feedback.
+If `.workflow/spec.md` does not exist or says `Status: draft`, write the spec from the template below around the picks it holds, and leave the `Status: draft` line out. Otherwise edit it in place with targeted edits — a re-plan updates the changed subsections, a critic-fail fix updates only the failed questions, a Major update from User Review updates the changed subsections per the feedback.
 
 Size each Design details subsection so it slices into 1 to 3 tasks. If a subsection would need more than 3 tasks, it is two subsections. Acceptance criteria become tests: every acceptance criterion in a subsection becomes one behavior, one test. There is no separate question of which subsections get tests — all of them do.
 
@@ -79,14 +79,15 @@ Write the header first, then the sections in order. Header is Title, Date, and P
 
 Write only these sections, in this order. Do not add process sections. Process rules belong in `CLAUDE.md` or a workflow document, not in a spec.
 
-1. **Inputs** — the feature (linked), the feature's Done criteria (what done means for this cycle), the decisions used (linked to their `docs/decisions.md` entries by title), the milestone (linked). If a Planning Session pick changed something from the feature, name the decision and what changed. Do not copy the feature, the decisions, or the brainstorm into the spec. Link to them.
+1. **Inputs** — the feature (linked), the feature's Done criteria (what done means for this cycle), the decisions used (linked to their `docs/decisions.md` entries by title), the milestone (linked). A pick that changed something from the feature says so in Picks. Do not copy the feature, the decisions, or the brainstorm into the spec. Link to them.
 2. **Scope in** — mirrors the feature's Scope in, plus Planning Session refinements. Bulleted list, one thing per bullet, MUST for required things, numbers with units every time. If a thing is a placeholder to tune in playtest, say so in the same bullet and name it in Constants.
 3. **Scope out** — mirrors the feature's Scope out, plus anything the Planning Session explicitly deferred. Bulleted list, MUST NOT for things explicitly out. Be explicit about tempting things that are out. If it is not listed as in, and not listed as out, it is ambiguous. List it in one of the two.
-4. **Design details** — one subsection per system or behavior, as `###` headings. Each subsection states how that part behaves (what happens, in what order, with what numbers), its edge cases and error states (empty states, failure states, boundary conditions — what happens when the input is missing, the target is dead, the backpack is full, or a value hits its limit), and its acceptance criteria. Acceptance states what is observably true when that part is done. Where a criterion has a condition, write it in Given/When/Then form. Acceptance must not restate the behavior in different words. Behavior, not code. Name the systems, signals, and files the behavior touches. When a behavior depends on an Input Map action, name the action in snake_case, for example `switch_1`. Numbers with units, every time. A number that appears here appears in Constants with its value. Placeholders are marked as placeholders in the same sentence. Link to the coding conventions. A rejected option appears only as the picked decision, with a link to its decisions.md entry.
+4. **Design details** — one subsection per system or behavior, as `###` headings. Each subsection states how that part behaves (what happens, in what order, with what numbers), its edge cases and error states (empty states, failure states, boundary conditions — what happens when the input is missing, the target is dead, the backpack is full, or a value hits its limit), and its acceptance criteria. Acceptance states what is observably true when that part is done. Where a criterion has a condition, write it in Given/When/Then form. Acceptance must not restate the behavior in different words. Behavior, not code. Name the systems, signals, and files the behavior touches. When a behavior depends on an Input Map action, name the action in snake_case, for example `switch_1`. Numbers with units, every time. A number that appears here appears in Constants with its value. Placeholders are marked as placeholders in the same sentence. Link to the coding conventions. A rejected option appears only in Picks.
 5. **Constants** — the tunable values for this feature, in a table: constant name, value, unit, and whether it is a placeholder. Each value names the constants file it lives in. Mark each constant this feature adds with `(new)` after its name: the state checks that a task builds each one. Every number in Design details appears here with its value and unit. If a number has no value yet, it is a placeholder, and the table says what would decide it.
 6. **Build order** — the order the design subsections are built in, and the dependencies between them. Numbered list, in build order, foundations first. If two subsections are independent, say so. A dependency is a fact about the build, not a wish.
 7. **Assumptions and placeholders** — assumptions the spec makes that the Planning Session did not lock, and placeholder values to tune in playtest. Bulleted list. Each one states the belief, what would decide it, and what changes if it is wrong.
 8. **Playtest checklist** — the manual checklist for this feature, separate from the Design details acceptance criteria. The acceptance criteria are what the code tests prove; the playtest checklist is what a person judges by playing. A checklist of observable feel items, each pass/fail by playing. Do not duplicate a code test. If an item can be proven by an automated test (a number, a state, a count), it belongs in the Design details acceptance criteria, not here.
+9. **Picks** — last. One bullet per answer, as the Planning Session wrote it (its step 3 has the form).
 
 Language: active voice, present tense. Plain English. Sentence case for headings. Short sentences, one idea per sentence, one decision per bullet. One word per concept, used consistently. Numbers with units, every time. MUST for absolute requirements, MUST NOT for absolute prohibitions, MAY for truly optional. Avoid SHOULD. Lead with the most important thing in each section. Lists and tables over long paragraphs. No personal information, no secrets, no marketing hype, no AI slop, no filler phrases.
 
@@ -207,4 +208,9 @@ Purpose: [One sentence: what this spec is for — which feature, which cycle]
 ## Playtest checklist
 - [ ] [Feel item, observable by playing — for example, "movement feels responsive"]
 - [ ] [Feel item]
+
+## Picks
+- [Question in a few words]: [answer]
+- [Question]: [answer]. Replaces the feature document: [rule]
+- [Question]: [answer]. Decision — why: [reason, and what was given up]; rejected: [option]: [why it lost]
 ```

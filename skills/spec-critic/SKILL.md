@@ -34,9 +34,9 @@ Read these, in this order, before checking. Load only what the check needs.
 
 1. `.workflow/state.md` — the current node, feature, and milestone.
 2. `.workflow/spec.md` — the spec under check.
-3. The feature file, in `docs/features/` — the frozen feature: Scope in, Scope out, locked decisions, Done criteria.
-4. `docs/decisions.md` — the locked decisions and the Planning Session picks. Read the working tree version: the picks of the current Planning Session are recorded but not committed until the critic passes, so uncommitted changes to this file are expected.
-5. `.workflow/picks.md`, if it exists — every answer the user gave in the Planning Session. A question it answers is settled.
+3. The feature file, in `docs/features/` — what was planned before the Planning Session: Scope in, Scope out, locked decisions, Done criteria. A pick in the spec wins over it.
+4. `docs/decisions.md` — the index, then every entry the spec touches. Search the file for the name of each system, constant, and rule the spec changes: a title does not name everything its entry rules. This session's decisions are not there yet; they are in Picks.
+5. The spec's `## Picks` section — every answer the user gave in the Planning Session. A question it answers is settled.
 6. The milestone file, in `docs/milestones/` — where the feature sits in the sequence.
 7. `docs/system-map.md` — the systems already built and their relationships.
 8. The Documentation files in `docs/documentation/` for the systems the spec touches — only those. Find them through the System Map and the systems, signals, and files the spec names.
@@ -63,7 +63,7 @@ Run `git status`, `git branch --show-current`, and `git log --oneline -3`. Stop,
 
 ### 2. Build the trace
 
-Before judging, map the spec to its sources. For each Scope in bullet, each Scope out bullet, each Design details subsection, and each constant, record its source: a feature bullet, a decisions.md entry (by title), an existing Documentation file, or none. Keep the trace in context; it is the evidence base for questions 1 and 2. Do not write it to disk.
+Before judging, map the spec to its sources. For each Scope in bullet, each Scope out bullet, each Design details subsection, and each constant, record its source: a feature bullet, a pick, a decisions.md entry (by title), an existing Documentation file, or none. Keep the trace in context; it is the evidence base for questions 1 and 2. Do not write it to disk.
 
 Then run the regression sweep. List every existing thing the spec changes or removes: a class's base type, a method signature, a signal, a constant (renamed, removed, or with a new value), a scene's node structure, a table's ids or `create` signature, and any behavior a Documentation file records as built. For each, Grep for its readers in the game code and in `tests/`, and record:
 
@@ -87,11 +87,11 @@ A lens failure is reported under the question it belongs to: a mismatch with bui
 
 ### 4. Question 1 — Contradictions with locked decisions
 
-A locked decision is a decision in `docs/decisions.md` that is not superseded, a decision the feature marks as locked, or behavior already built and recorded in Documentation or the code. A regression is a contradiction with built behavior, so it is checked here. Fail the question for each of these, with evidence:
+A locked decision is a decision in `docs/decisions.md` that is not superseded, a decision the feature marks as locked and no pick replaces, or behavior already built and recorded in Documentation or the code. A regression is a contradiction with built behavior, so it is checked here. Fail the question for each of these, with evidence:
 
-- The spec states a behavior, number, or rule that conflicts with a locked decision, and names no decision that supersedes it.
+- The spec states a behavior, number, or rule that conflicts with a locked decision, and no pick says it replaces it.
 - The spec re-litigates a locked decision: it reopens, re-weighs, or rewrites a choice the decisions log or feature already made.
-- The spec changes behavior that Documentation records as built (a constant value, a signal, a rule) without a decision behind the change.
+- The spec changes behavior that Documentation records as built (a constant value, a signal, a rule) without a pick or a decision behind the change.
 - The spec names a system, signal, file, or constant that exists in the code with a different meaning, name, or shape than the spec assumes — for example a signal with different arguments, or a constant name already used for another value.
 - A superseded decision is linked as if it were current.
 - A decisions.md link in Inputs points to no entry with that title.
@@ -105,15 +105,16 @@ Check the code to confirm or refute a specific claim the spec makes about existi
 
 Fail the question for each of these, with evidence:
 
-- A Scope in bullet, Design details subsection, or constant traces to no feature bullet and no decision — the trace in step 2 shows `none`.
+- A Scope in bullet, Design details subsection, or constant traces to no feature bullet, no pick, and no decision — the trace in step 2 shows `none`.
 - The spec builds something the feature lists as Scope out.
 - The spec invents, without a Planning Session pick: a character name, dungeon name, boss name, story, lore, art, hub, gacha, gear, set, or a new system.
-- A Planning Session pick changed something from the feature, and Inputs does not name the decision and what changed.
+- A pick changed something from the feature or from a decision, and does not say what it replaces.
+- Scope in or Design details say something a pick does not allow.
 - A thing appears in neither Scope in nor Scope out but the Design details build it — it is ambiguous, and ambiguity is where expansion hides.
 
 - A subsection would produce a task whose work reaches into a system the feature does not touch, beyond what a decision allows — the task would creep feature even if the spec bullet looks small.
 
-Do not fail the question for refinements the Planning Session recorded as decisions — they are the spec's job.
+Do not fail the question for refinements in Picks — they are the spec's job. The feature document is never a finding: it is not edited after `add-feature`.
 
 ### 6. Question 3 — Testability
 
@@ -201,7 +202,7 @@ After the critics, `scripts/run_critic_loop.py` starts one triage run in a fresh
 2. Check each merged finding against the work directly. Give it one verdict, with the evidence for it:
    - **accept** — it is right, and it is in this loop's remit;
    - **reject** — it is wrong, out of scope, already handled, or a duplicate of a rejected finding with no new evidence. Rejecting is expected when a finding is wrong: push back on the merits, never accept by default to make the list shorter;
-   - **needs the user's call** — it needs a design decision, or a change to a locked decision or the feature. First look in `.workflow/picks.md`: when the user already answered it there, it is an accept, and the edit writes that answer into the spec.
+   - **needs the user's call** — it needs a design decision, or a change to a locked decision or the feature. First look in the spec's Picks: when the user already answered it there, it is an accept, and the edit writes that answer into the spec.
 3. Apply every accepted finding: edit `.workflow/spec.md` for each, the smallest change that resolves it, without re-litigating a locked decision. When an edit names, changes, or redefines something existing, Grep its readers and tests first, and name the tests that must change: a fix that breaks a test the spec does not list costs another round. A finding that needs a pick the Planning Session did not make is a needs-call, not an accept.
 4. Append each rejected finding to the rejected log (`- <title> — rejected: <reason>`), and each needs-call finding to the open-calls file (`- <title> — <the question for the user>`). Never delete a line from either.
 5. Write the triage file: one line per merged finding — its title, its severity, its verdict, and the reason. End with `Accepted blocking: <k>`.
@@ -244,7 +245,6 @@ If the skill stopped at the guard, report instead: what the current state is, wh
 | `.workflow/tasks.md` exists | Stop. The spec is past the critic |
 | Feature file or milestone file missing | Stop, tell the user to add the feature (or milestone) first |
 | This context ran the Planning Session or wrote the spec | Stop. Tell the user to start a fresh session and invoke this skill there |
-| `docs/decisions.md` has uncommitted changes | Expected. Read the working tree version; the picks are committed after the critic passes |
 | A spec claim about existing code cannot be confirmed from the named files | Put it in Notes as `Check:`, not a failure |
 | A fix needs a new pick | Name the question and say it goes back to the Planning Session; do not propose the pick |
 | The spec is over 10 pages | Fail question 4. The finding is to split the feature |

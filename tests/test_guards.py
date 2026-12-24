@@ -142,6 +142,23 @@ class ProtectedPathTest(LinkedProject):
                 harness.write(self.project, "workflow.json", text)
                 self.assertFalse(self.allowed("Bash", command="echo x > src/a.py"))
 
+    def test_the_list_itself_changes_only_through_the_edit_tool(self):
+        # The Edit tool asks the user: templates/settings.json, "ask".
+        for command in (
+            "sed -i s/my-notes// workflow.json",
+            "echo {} > workflow.json",
+            "rm workflow.json",
+            "python -c \"open('workflow.json','w')\"",
+            "echo {} > .claude/settings.json",
+        ):
+            with self.subTest(command):
+                self.assertFalse(self.allowed("Bash", command=command))
+        self.assertTrue(self.allowed("Bash", command="cat workflow.json"))
+        self.assertTrue(self.allowed("Edit", file_path=os.path.join(self.project, "workflow.json")))
+        with open(os.path.join(harness.KIT, "templates", "settings.json"), encoding="utf-8") as handle:
+            asked = json.load(handle)["permissions"]["ask"]
+        self.assertTrue({"Edit(/workflow.json)", "Edit(/.claude/**)"} <= set(asked))
+
     def test_a_renamed_link_is_still_covered(self):
         files_link = os.path.join(self.project, "tools-link")
         harness.link_folder(os.path.join(self.kit, "skills"), files_link)

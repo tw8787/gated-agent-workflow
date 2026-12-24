@@ -7,6 +7,9 @@ blocks (exit 2, reason on stderr):
 - an edit or a write of a protected path;
 - a shell command that names one and contains a write operation (a redirect,
   sed -i, rm, mv, cp, tee, PowerShell write cmdlets, git rm/mv/checkout/...);
+- a shell command that would change workflow.json or .claude/settings*.json, which
+  hold these rules. The Edit tool may change them, and the settings make it ask
+  the user each time;
 - a recursive delete of the project, its git folder, a linked folder, or a
   protected path. Any other folder may be deleted;
 - `git clean` with -x or -X, which deletes everything git ignores.
@@ -31,6 +34,7 @@ from shell_patterns import (  # noqa: E402 - the hook folder is not a package
     relative_to_project,
 )
 
+RULES_RE = re.compile(r"(^|[\s\"'=/\\])(workflow\.json|\.claude[/\\]+settings(\.local)?\.json)(?![\w-])", re.IGNORECASE)
 GIT_CLEAN_IGNORED_RE = re.compile(r"\bgit\b[^|;&\n]*\bclean\b[^|;&\n]*\s-[A-Za-z]*[xX]", re.IGNORECASE)
 
 
@@ -62,6 +66,8 @@ def main() -> None:
         return
     if GIT_CLEAN_IGNORED_RE.search(command):
         block("`git clean -x` deletes every file git ignores. Ask the user to run it if it is really needed.")
+    if RULES_RE.search(command) and WRITE_RE.search(command):
+        block("the command names the file that holds the rules. Change it with the Edit tool, so the user is asked.")
     target = deletes_a_protected_folder(command)
     if target:
         block(

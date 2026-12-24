@@ -89,7 +89,7 @@ Every script, in this order: `@tool`, `@icon`, `@static_unload`; `class_name`; `
 ### Comments and documentation
 
 - A `##` doc comment for every class (summary line, then a blank `##` line, then what it is for, how it works, how other code uses it, and where it fits: which system it belongs to, what it depends on, what depends on it) and for every public function (one summary line, then parameters and return value if either needs explaining). A private function gets a doc comment when its purpose is not obvious from its name. Do not write a doc comment that restates the function name.
-- `#` comments explain the why, not the what. Reference the locked decision or the feature where a constraint comes from.
+- `#` comments explain the why, not the what. Where a rule comes from a decision, end it with `(decided)`: `docs/decisions.md` holds the reason, and a search there for the subject finds it. Never name a decision by a number.
 - `TODO` comments: `# TODO(feature-nn):` when the work belongs to a feature, otherwise `# TODO:`, with a specific date or event for future-dated items.
 - `PLACEHOLDER` marks a provisional number, shape, or colour, with what would decide the final value. It carries no feature number.
 - Delete commented-out code. Do not write a comment that contradicts the code. Do not put placeholder text in a comment that describes behavior the code does not have.

@@ -1,7 +1,7 @@
 ---
 name: planning-session
 model: opus
-description: "Runs a Planning Session: grills the user with questions about a feature, records the picks as decisions, confirms shared understanding, writes the spec, launches the chain, which runs the spec critic loop, presents the spec with the critic's open calls and rejected findings for the user's reading and approval, then hands over to the chain. Use when the user says plan a feature, start a Planning Session, or invokes /planning-session. Not for writing a spec on its own, running a critic, updating a spec from User Review feedback, or implementing a task."
+description: "Runs a Planning Session: grills the user with questions about a feature, records the picks in the spec, confirms shared understanding, writes the spec, launches the chain, which runs the spec critic loop, presents the spec with the critic's open calls and rejected findings for the user's reading and approval, then hands over to the chain. Use when the user says plan a feature, start a Planning Session, or invokes /planning-session. Not for writing a spec on its own, running a critic, updating a spec from User Review feedback, or implementing a task."
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -24,7 +24,7 @@ The user invokes `/planning-session`. Only the user invokes this skill.
 
 ## Objective
 
-Plan one feature: grill the user with questions, record the picks as decisions, confirm shared understanding, write the spec, launch the chain for the spec critic loop, present the spec for the user's approval, commit the decisions, and hand over to the chain. Nothing else. This skill never runs a critic itself.
+Plan one feature: grill the user with questions, record the picks in the spec, confirm shared understanding, write the spec, launch the chain for the spec critic loop, present the spec for the user's approval, record the decisions, and hand over to the chain. Nothing else. This skill never runs a critic itself.
 
 ## Context
 
@@ -32,8 +32,8 @@ Read these files, in this order, before asking the first question:
 
 1. `.workflow/state.md` — the current node, feature, milestone, and last completed node.
 2. The feature file, in `docs/features/` — the feature being planned.
-3. `docs/decisions.md` — the decisions already recorded.
-4. The spec, in `.workflow/spec.md` — only if it exists (a critic-loop continuation).
+3. `docs/decisions.md` — the index at the top, then only the entries the feature touches. Search the file for the names of the systems the feature changes: a title does not name everything its entry rules.
+4. The spec, in `.workflow/spec.md` — only if it exists (a grill or a critic loop to continue).
 5. `docs/system-map.md` — the systems already built, so the plan fits the whole game.
 
 This skill reads only the files above.
@@ -57,20 +57,26 @@ Stop, do no work, and report the current state and what to invoke instead, if an
 - The feature file or the milestone file is missing. Files on disk win.
 - The files on disk contradict `.workflow/state.md` — a task list already exists. The spec is already written and task list created, so the work is past Planning Session. Files on disk win.
 
-A spec on disk is not a contradiction. It marks a critic-loop continuation. Read that after the guard passes, in step 2.
+A spec on disk is not a contradiction. It marks a session to continue. Read that after the guard passes, in step 2.
 
 ### 2. Read Last completed and pick the behavior
 
 Read Last completed AFTER the guard passes. The guard does not check it. It tells the skill where the call came from:
 
 - `Feature`, and no spec on disk — a fresh session. No spec exists yet. Start the grill from the feature file.
-- A spec exists on disk, and Last completed is `Feature` or `Planning Session` — a critic-loop continuation. The session ended mid-loop. First play back the settled picks and decisions from the spec and the decisions log and confirm them with the user, so a resumed session does not re-grill decided questions. Then go to step 6: if `.workflow/critic/spec/done` exists, the critic loop finished and the spec waits for the user's reading; otherwise relaunch the chain, which resumes the critic loop at the right round.
+- The spec on disk says `Status: draft` — the grill was cut off. Play back the picks in its `## Picks` section, confirm them, and go on with the questions still open (step 3).
+- A finished spec exists on disk, and Last completed is `Feature` or `Planning Session` — a critic-loop continuation. The session ended mid-loop. First play back the settled picks and decisions from the spec and confirm them with the user, so a resumed session does not re-grill decided questions. Then go to step 6: if `.workflow/critic/spec/done` exists, the critic loop finished and the spec waits for the user's reading; otherwise relaunch the chain, which resumes the critic loop at the right round.
 
 ### 3. Grill the user
 
 Ask the questions the feature needs, one at a time. Do not ask a question whose answer depends on an unanswered question. Ask only when the answer would change what gets built. Never ask the user for anything answerable from the files on disk or the codebase — look it up instead.
 
-Cover the systems, the mechanics, the numbers, the edge cases, the error states, the testability, the out-of-feature, the tradeoffs, and what modules and systems the feature touches — everything the spec needs. Record each answer as a pick.
+Cover the systems, the mechanics, the numbers, the edge cases, the error states, the testability, the out-of-feature, the tradeoffs, and what modules and systems the feature touches — everything the spec needs. Record each answer as a pick, in the spec, as it is given.
+
+On the first answer, create `.workflow/spec.md` with its title, the line `Status: draft`, and a `## Picks` section. Each pick is one bullet: the question in a few words, then the answer. The section holds the answers as they stand, not their history: when the user changes their mind, edit the bullet. Two things are said on the bullet itself:
+
+- **It replaces something.** `Replaces the feature document: <the rule>`, or `Replaces the decision: <its title>`. The spec wins over the feature document, which is never edited after `add-feature`.
+- **It is a decision.** `Decision — why: <the reason, and what was given up>; rejected: <the option someone would propose again, and why it lost>`. Mark a pick this way only when someone who reads the Documentation and the code, and nothing else, would undo it by mistake. "Set bonuses are modifiers, not wired into each character" passes: the code does not say why. "The card shows the items the character wears" fails: that is how the game works, and the Documentation says it. Most sessions have one to three. A workflow rule is never a decision.
 
 Spend the user's attention where it changes the game. A question with a clear default, whose other answers the user would hardly notice in play, is not asked on its own: collect these, and near the end present them once as a list, "I will assume these unless you object", one line each.
 
@@ -80,8 +86,6 @@ Give every question a recommended answer, with reasoning. For a short-answer que
 
 When a question is really a choice between approaches, present 2–3 options with their tradeoffs, recommend one, and ask the user to pick.
 
-A pick becomes a decision only if it is a game decision, hard to reverse, and a future session would need it to avoid a mistake. A pick that drops or contradicts a MUST or MUST NOT line of the feature or the milestone is always a decision: without one, the critics can only report it as a contradiction and ask the user again. A workflow rule is never a decision. Most picks go into the spec only; a few per session become decisions. Record each decision by invoking the `update-decisions` skill, as it is decided. The decision is in context: its title, the decision itself, why (including what was given up), and only the rejected options a future session could plausibly re-propose. If it changes a decision already in the log, name the decision it replaces: the old entry is deleted and its links repointed.
-
 Stop when every coverage category is answered or the user says done. Then output a short coverage summary: which categories were covered and which questions remain open, if any.
 
 ### 4. Confirm shared understanding
@@ -90,7 +94,7 @@ After the grill, play back a short written summary of the picks and get the user
 
 ### 5. Write the spec
 
-After the user confirms, dispatch the `write-spec` skill to write the spec in `.workflow/spec.md` from the picks and the confirmed summary. `write-spec` also saves every pick to `.workflow/picks.md`, which the triage reads.
+After the user confirms, dispatch the `write-spec` skill to write the spec in `.workflow/spec.md` from the picks and the confirmed summary. `write-spec` fills in the draft, keeps its `## Picks`, and takes out the `Status: draft` line. The chain refuses a draft.
 
 ### 6. The spec critic loop, then the user's reading
 
@@ -116,9 +120,9 @@ Then wait for the user:
 
 The state file does not change while the critic loop runs or while the spec waits for the user.
 
-### 7. Commit the decisions, update the state, then hand over to the chain
+### 7. Record the decisions, update the state, then hand over to the chain
 
-After the user approves the spec, commit the decisions recorded in this session. Run `git status`. If `docs/decisions.md` has changes, invoke the `commit` skill with that file and every other file under `docs/` whose links `update-decisions` repointed, and nothing else, on the feature branch, as `docs(decisions): Record Feature [nn] Planning Session decisions`. If it has no changes (no pick passed the decision threshold), skip the commit. The spec is never committed. If the commit fails, stop and report it — do not update the state. The move to Tasks is refused while `docs/` has uncommitted changes.
+After the user approves the spec, and not before, record each pick marked as a decision, as it now stands, by invoking the `update-decisions` skill once per pick. Name the entry it replaces, if any. Then run `git status`. If `docs/decisions.md` has changes, invoke the `commit` skill with that file and every other file under `docs/` whose links `update-decisions` repointed, and nothing else, on the feature branch, as `docs(decisions): Record Feature [nn] Planning Session decisions`. If it has no changes (no pick is marked as a decision), skip the commit. The spec is never committed. If the commit fails, stop and report it — do not update the state. The move to Tasks is refused while `docs/` has uncommitted changes.
 
 Then invoke the `update-state` skill with the argument `Tasks`. That argument is the destination node — the one piece of information only this skill knows, because it ran the node and knows the outcome.
 
@@ -127,9 +131,9 @@ Then launch the chain again in the background (as in step 6). From Tasks it runs
 ## Rules
 
 - This skill runs the grill, writes the spec, and launches the chain, which runs the spec critic loop. It never runs a critic itself.
-- Decisions are committed once, after the spec is approved: `docs/decisions.md` and the files whose links were repointed, on the feature branch, via the `commit` skill. `update-decisions` records; this skill commits.
+- Picks change as often as the user does, in the spec. Decisions are recorded and committed once, after the spec is approved: `docs/decisions.md` and the files whose links were repointed, on the feature branch, via the `commit` skill. `update-decisions` records; this skill commits.
 - The state file does not change during the critic loop or while the spec waits for the user.
-- A pick becomes a decision only if it is hard to reverse and someone will need to understand it later.
+- The feature document is never edited, and never corrected: it is what was planned before this session.
 - The spec is approved by the user, after the critic loop has run. A change the user asks for gets one more critic round, on the changed sections only, before the approval.
 - The session has opinions: it recommends an option for every question, and pushes back on a critic finding or a requested change on the merits, never by default.
 - `.workflow/state.md` stays out of every commit. Verify with `git status` that it still shows as ignored.
@@ -164,5 +168,5 @@ If the skill stopped at the guard or at any step, report instead: what the curre
 | The critic loop ends at max-rounds | Present what is still open; the user decides whether to approve, change, or answer the open calls |
 | The user changes the spec at the gate | Opinion first, then recheck: archive `.workflow/critic/spec/`, seed `recheck-base.md`, write-spec, relaunch the chain |
 | A critic finding is wrong | The triage rejects it with a reason; the user sees it at the gate and may overrule it |
-| User ends the session mid-loop | The state file still reads Current Planning Session, Last completed Feature (or Planning Session). Re-invoke this skill to continue — a spec on disk marks it as a continuation |
-| User approves the spec | Commit the decisions, update-state to Tasks, relaunch the chain: it creates the task list and runs the tasks on its own |
+| User ends the session mid-loop | The state file still reads Current Planning Session, Last completed Feature (or Planning Session). Re-invoke this skill to continue — a spec on disk marks it as a continuation, and `Status: draft` in it a grill that is not finished |
+| User approves the spec | Record and commit the decisions, update-state to Tasks, relaunch the chain: it creates the task list and runs the tasks on its own |

@@ -36,7 +36,7 @@ The feedback is in the session context — the user just gave it. It can be one 
 1. `.workflow/state.md` — the current node, feature, and milestone.
 2. `.workflow/spec.md` — the feature's plan, to check what the feedback changes.
 3. `.workflow/tasks.md` — the tasks, to find the task each item belongs to.
-4. `docs/decisions.md` — the locked decisions, to check if an item changes one.
+4. `docs/decisions.md` — the index, then what a search for each item's subject finds, to check if an item changes a decision.
 5. `.workflow/critic/<loop>/open-calls.md` and `.workflow/critic/<loop>/rejected.md` for the loop the chain stopped on — the findings the critic holds for the user's call, and the findings its triage rejected, with reasons.
 6. The code the feedback is about — only for code review feedback, to understand what the code does.
 
@@ -108,7 +108,7 @@ For each Minor item, one at a time — each item gets its own focused edit, not 
 
 - Find the task the item belongs to. If no task covers it, the item is a Major update (it needs a new task) — re-triage it.
 - Edit the task in place: the value, the Acceptance, or the Tests — whatever the item changes. A defect always adds its test to the Tests line, unless no test can see it. The task's Acceptance must match the spec's updated acceptance criteria, so the later re-derive reads them as unchanged.
-- If the item changes a behavior or a value, edit the spec in place too: the Design details value and the Constants table. Do not regenerate the spec.
+- If the item changes a behavior or a value, edit the spec in place too: the Design details value and the Constants table. Do not regenerate the spec. When it changes an answer in the spec's `## Picks`, or replaces a line of the feature document, edit or add that pick. The feature document itself is never edited.
 - Return the task to To do, so the loop re-implements it. A Done task is reopened by a Minor edit. A To do task stays To do.
 - Do not edit code. For a tuning value, the constants file is updated when the task is re-implemented — the code must still hold the old value when the test is written, or the TDD red step cannot happen. The spec, the constants file, and the task list task are one logical change, delivered in two parts: this skill edits the plan (spec + task list), and the re-implementation edits the code.
 - Record the item on the task, as a Feedback note: the item in one line, and the iteration count. For a defect, add `Got through: <why no check caught it>`: the task run puts both in the body of its fix commit, after the words `Found by playing:`, which is the only record of them that lasts. For a code-quality item that does not change behavior, start the note with `refactor (no behavior change)`. If every item on the task this round is such a refactor, the task run proves the suite green before and after the change instead of writing a failing test first, because a behavior-preserving change cannot make a test fail. If the task also gets a behavior change, the whole task follows normal TDD. Each time the same item comes back, increment the count. The count is information only, so the user can see an item that keeps returning; it never stops anything. There is no iteration cap: take the item as many times as the user brings it. The user alone decides when an item is done — accept it, park it, or escalate it to a design change.

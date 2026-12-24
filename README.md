@@ -106,7 +106,7 @@ The skills run only as a set. They rely on the hooks, the state rules, and the s
 python tests/run_all.py
 ```
 
-41 scenarios run the real scripts in throwaway repositories. The expected results were recorded from the PowerShell scripts these replaced, so the port could be held to what the old ones really did.
+42 scenarios run the real scripts in throwaway repositories. The expected results were recorded from the PowerShell scripts these replaced, so the port could be held to what the old ones really did.
 
 ## Who wrote it
 

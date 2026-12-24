@@ -34,7 +34,7 @@ Read these, in this order, before verifying:
 4. `docs/documentation/*.md` — all Documentation files.
 5. `docs/system-map.md` — the System Map, to rebuild.
 6. The code files named in each Documentation file's Files list — verify the Files lists point to files that exist.
-7. The milestone file and the feature file — only for the link check (step 3b).
+7. The milestone file — only for the link check (step 3b).
 
 ## Process
 
@@ -77,7 +77,7 @@ Exception — stale limitations. Earlier tasks write limitations that later task
 
 ### 3b. Check the links
 
-Check every relative Markdown link in the Documentation files, `docs/system-map.md`, and the current milestone and feature files. Each link must point to a file that exists on the current branch (the feature branch, where the milestone and feature files live), and a link with an anchor (`file.md#heading`) must match a heading in that file. Do not check external `http` links.
+Check every relative Markdown link in the Documentation files, `docs/system-map.md`, and the current milestone file. The feature documents are left out: they are never edited after `add-feature`. Each link must point to a file that exists on the current branch (the feature branch), and a link with an anchor (`file.md#heading`) must match a heading in that file. Do not check external `http` links.
 
 Record each broken link as a failure, with the file, the link, and why it is broken (no such file, or no such heading). Links in the System Map are fixed in step 4, because this skill rebuilds it. Links in other files are not fixed here: write them to `.workflow/critic/documentation/verify-findings.md` (step 5).
 
@@ -140,7 +140,7 @@ Next: the Documentation critic loop (the chain runs it)
 | A task names a Documentation file that does not exist | Record it as a coverage gap |
 | A system was built but has no Documentation file | Record it as a coverage gap |
 | A Depends on link names a file that does not exist | Record it as a failure — the missing system needs a file, or the link needs removing |
-| A link in the milestone, feature, or a Documentation file is broken | Record it as a failure and report it. Do not fix it here (the System Map's own links are fixed in its rebuild) |
+| A link in the milestone or a Documentation file is broken | Record it as a failure and report it. Do not fix it here (the System Map's own links are fixed in its rebuild) |
 | A limitation is stale (the code or a later task now does it) | Confirm in the code, remove or reword it, and list it in the report |
 | Stale limitations fixed | One `docs(documentation)` commit for all changed Documentation files, then the `docs(system-map)` commit |
 | Verification done | Write `.workflow/critic/documentation/verified`; never move the state (the chain does) |

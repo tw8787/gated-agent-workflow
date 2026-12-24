@@ -336,6 +336,12 @@ SCENARIOS = {
         "files": {},
         "claude": clean_round("spec"),
     },
+    "chain-refuses-a-draft-spec": {
+        "run": "chain",
+        "node": "Planning Session",
+        "files": {".workflow/spec.md": "# Spec\n\nStatus: draft\n\n## Picks\n- a: b\n"},
+        "claude": [],
+    },
     "chain-runs-from-the-tasks-to-user-review": {
         "run": "chain",
         "node": "Tasks",

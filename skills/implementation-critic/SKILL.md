@@ -42,8 +42,8 @@ Always read the task list, the spec, and the code. Read these, in this order, be
 1. `.workflow/state.md` — the current node, feature, and milestone.
 2. `.workflow/tasks.md` — every task: Acceptance, Tests, Code files, Status, `- Feedback:` notes, and `- Found:` lines.
 3. `.workflow/spec.md` — the plan the code must match. Include the rules that apply to every subsection (time source, boundaries, parents, coordinates), the Constants table, the Existing tests table, and Inputs, including any User Review refinements.
-4. The feature file, in `docs/features/` — the frozen feature: Scope in, Scope out, Locked decisions, Done criteria.
-5. `docs/decisions.md` — the decisions the spec links, and any decision that supersedes them.
+4. The feature file, in `docs/features/` — what was planned before the Planning Session: Scope in, Scope out, Locked decisions, Done criteria. A pick in the spec wins over it, and it is never edited: a stale line there is not a finding.
+5. `docs/decisions.md` — the index, then every entry the diff touches: the ones the spec links, and what a search for the name of each changed system, constant, and behavior finds. A rule an old entry sets for all projectiles binds a new one.
 6. The conventions file `workflow.json` names under `conventions` — how the code is written, and its review checklist.
 7. The feature diff: `git diff --stat <base>..HEAD` and `git log --oneline <base>..HEAD`. `<base>` is the milestone branch, named after the milestone file. Then read the code: every new or changed game file in full, and every changed test file. This is not optional. A green suite proves only that the tests pass, not that they test the spec.
 8. `docs/system-map.md` and the Documentation files in `docs/documentation/` that the task list's "Documentation to update" lines name, plus any Documentation file that mentions a symbol the scope changed or removed.
@@ -114,7 +114,7 @@ The code does what the spec and the locked decisions say, on every path. A locke
 What was built traces to the feature, the decisions, and the spec. The plan documents agree with each other. Fail the question for each of these, with evidence:
 
 - The code builds something that no spec subsection or task asks for, or something the feature lists as Scope out.
-- The spec (often its User Review refinements) contradicts a lock in the frozen feature, a Locked decision, or Scope out, and `docs/decisions.md` has no entry that records the change. A change from User Review that alters a feature lock needs a decision, not only a spec line. Quote the feature lock and the spec line.
+- The spec (often its User Review refinements) contradicts a lock in the feature document, a decision, or Scope out, and no pick in the spec says it replaces it. Quote the lock and the spec line.
 - The code invents something without a Planning Session pick: a character name, dungeon name, boss name, story, lore, art, hub, gacha, gear, set, or a new system.
 - A Done task's Acceptance contradicts the current spec, or contradicts a later task that superseded it. Example: a later task rewrote the counts and the earlier task still states the old ones.
 - A `- Feedback:` note's change is missing from the code, the spec, or the task's Acceptance.
@@ -269,7 +269,7 @@ If the skill stopped at the guard, report instead: the current state, which chec
 | An `ERROR:` comes from a test that provokes it on purpose | Expected. Not a finding |
 | A rule holds on the main path but a sibling path bypasses it | Question 2 finding. Name the sibling path's file and line |
 | A risk needs conditions that do not exist today | Note, as `Check:` |
-| A User Review change contradicts a feature lock with no decision recorded | Question 3 finding. It goes back through `user-review` as a decision |
+| A User Review change contradicts a feature lock, and no pick says so | Question 3 finding. It goes back through `user-review` as a pick |
 | A Done task's Acceptance was superseded by a later task | Question 3 finding: the task and the later task disagree |
 | A Documentation file is stale | Question 5 finding. Grep for the stale value across all of `docs/` and report every location once |
 | A fix needs a new pick | Name the question and say it goes back through `user-review` to the Planning Session or a decision. Do not propose the pick |

@@ -19,6 +19,7 @@ The last line printed is "CHAIN_RESULT: <gate spec | gate review | gate calls
 
 import argparse
 import os
+import re
 import sys
 
 import desktop
@@ -129,6 +130,10 @@ class Chain:
         if not self.exists(".workflow/spec.md"):
             raise intervention(
                 "No spec on disk: the Planning Session has not written it. Nothing for the chain to run."
+            )
+        if re.search(r"^Status: draft[ \t]*$", read_text(os.path.join(self.root, ".workflow/spec.md")), re.MULTILINE):
+            raise intervention(
+                "The spec is a draft: the Planning Session has not finished it. Invoke /planning-session."
             )
         self.critics("spec")
         result = read_text(self.done_file("spec")).strip()

@@ -70,7 +70,8 @@ planning-session, user-review, and implement-tasks launch the chain in the backg
 - The user starts the work that needs a person; the chain runs the rest. Claude never proceeds past a user gate on its own.
 - Load only what the job needs. Never load all features, specs, or Documentation at once.
 - Never invent a system, or anything the Planning Session did not pick.
-- The decisions log holds decisions in force only; a changed decision replaces the old entry. Workflow rules are never recorded there.
+- The decisions log holds only what someone would undo by mistake: the why behind a rule, in force, known by its title. Picks live in the spec; the marked ones are recorded once, when the user approves it. The release check prunes the log. Read its index, then search it by name, never the whole file. Workflow rules are never recorded there.
+- A feature document is what was planned. It is never edited after `add-feature`; the spec wins over it, and then the Documentation.
 - Permanent documents link only up or across, never into `.workflow/`. Code and tests never name a task or the spec.
 - Respect local hooks. Never `--no-verify`, never `--dangerously-skip-permissions`.
 
