@@ -79,7 +79,7 @@ If a subsection needs more than 3 tasks, stop — the subsection must be split i
 Write each task with all fields, in this order: Acceptance, spec section, Tests, Documentation to update, Status, Depends on, Code files.
 
 - Acceptance: the acceptance criteria for this task, carried from its spec section. If the subsection was sliced into more than one task, each task gets the criteria that belong to it. Acceptance is the one piece of spec content copied into the task list, because it is the task's definition of done, and it is short. Copy each criterion word for word, including any `(no-change)` marker — the task run relies on it. Write one criterion as text on the same line (`- Acceptance: Given …`). Write more than one as indented sub-bullets under `- Acceptance:`, one criterion per sub-bullet. The loop script reads both forms.
-- Spec section: a link to the Design details subsection this task implements, for example [Switching](spec.md#switching). The design detail lives in the spec, not in the task.
+- Spec section: a link to the Design details subsection this task implements, for example [Switching](spec.md#switching). The design detail lives in the spec, not in the task. After the link, name every constant from the spec's Constants table this task adds or reads: `[Switching](spec.md#switching); constants: SWITCH_COOLDOWN (new)`. The task run reads only its own section, so a constant no task names gets another name or is never made. The state refuses to leave Tasks while a constant marked `(new)` is in no task.
 - Tests: the automated tests to write, named in `test_<behavior>_<condition>` form, one per acceptance criterion (or per testable behavior). Also list every existing test the task must change, with what changes, for example `test_x (replaces test_y)` or `test_z (asserts the icon, not the dot)`. When the task removes or renames a property, method, constant, signal, or node, search the tests for each name (`git grep -n <name> -- tests/`) and list every test that reads it. When the task adds files to a folder, search the tests for that folder's path (`git grep -n "res://<folder>" -- tests/`) and list every test that scans it, since a test that allows only known files fails on a new one. When a listed test's change needs a helper in its file changed, list every other test that calls that helper too. The loop blocks a task that changes a test its Tests line does not list, or a helper an unlisted test calls.
 - Documentation to update: the Documentation file(s) to update after the task is built, for example `docs/documentation/switching.md`. If the system has no Documentation file yet, write `new file: docs/documentation/[system].md`.
 - Status: To do. At creation, every task is To do.
@@ -126,6 +126,7 @@ Check the task list against the review checklist, and fix anything that fails be
 
 - Every Design details subsection in the spec has 1 to 3 tasks. No subsection is missing. No task is for a Scope out item.
 - Each task has all fields: ID, Goal, Acceptance, spec section, Tests, Documentation to update, Status, Depends on, Code files.
+- Every constant the spec marks `(new)` is named on the Spec section line of the task that adds it.
 - Each task's Acceptance is carried from its spec section, the criteria for this task only, word for word with any `(no-change)` marker; more than one criterion as indented sub-bullets.
 - Each task's Tests are named automated tests, one per acceptance criterion (or per testable behavior), plus every existing test that reads a name the task removes or renames, scans a folder the task adds files to, or shares a helper a listed test's change touches.
 - The tasks are ordered by the spec's Build order, and a task comes after the tasks it depends on.
@@ -206,7 +207,7 @@ Feature: [feature-[nn]-[slug]](../docs/features/feature-[nn]-[slug].md)
 - Acceptance:
   - [Acceptance criterion from the spec section, word for word]
   - [Next criterion; a criterion that ends with (no-change) keeps the marker]
-- Spec section: [Section name](spec.md#section-anchor)
+- Spec section: [Section name](spec.md#section-anchor); constants: [NAME (new), NAME, or none]
 - Tests: [test_<behavior>_<condition>, ...]
 - Documentation to update: [docs/documentation/[system].md, or new file]
 - Status: To do
@@ -216,7 +217,7 @@ Feature: [feature-[nn]-[slug]](../docs/features/feature-[nn]-[slug].md)
 ### task-02-[slug]: [Goal]
 
 - Acceptance: [a single acceptance criterion may stay on this line, word for word]
-- Spec section: [Section name](spec.md#section-anchor)
+- Spec section: [Section name](spec.md#section-anchor); constants: [NAME (new), NAME, or none]
 - Tests: [test_<behavior>_<condition>, ...]
 - Documentation to update: [docs/documentation/[system].md, or new file]
 - Status: To do

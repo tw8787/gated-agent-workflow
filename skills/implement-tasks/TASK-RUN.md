@@ -28,7 +28,7 @@ If the task has `- Feedback` lines in the task list (added by user-review), this
 
 ### 2. Read only the task's spec section and the conventions
 
-Read the Design details subsection the task names. Read only that section. Do not read the whole spec. The Acceptance criteria in the task are the definition of done for this task. If the section has no acceptance criteria, stop and print NEEDS_INTERVENTION — the spec needs more detail, not a workaround.
+Read the Design details subsection the task names. Read only that section, and the spec's Constants rows for the constants the task names (search for each name). Use those names and values exactly. When a value has a row there, never add a second constant for it. Do not read the whole spec. The Acceptance criteria in the task are the definition of done for this task. If the section has no acceptance criteria, stop and print NEEDS_INTERVENTION — the spec needs more detail, not a workaround.
 
 ### 3. TDD — failing test first
 

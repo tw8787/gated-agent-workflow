@@ -91,6 +91,14 @@ def _merged_or_gone(root: str, branch: str, target: str) -> bool:
     return git_ok(root, "merge-base", "--is-ancestor", branch, target)
 
 
+def _new_constants(root: str) -> list[str]:
+    """The names the spec's Constants table marks (new), in its order."""
+    spec = read_text(os.path.join(root, ".workflow", "spec.md"))
+    table = re.search(r"^## Constants[ \t]*$(.*?)(?=^## |\Z)", spec, re.MULTILINE | re.DOTALL)
+    rows = re.findall(r"^\|([^|]*\(new\)[^|]*)\|", table.group(1), re.MULTILINE) if table else []
+    return [name for row in rows for name in re.findall(r"`(\w+)`", row)]
+
+
 def check(root: str, name: str, feature: str, milestone: str) -> str:
     """Returns "" when a move's check holds on disk, or why not. An unknown check fails."""
     current = os.path.join(root, ".workflow")
@@ -115,6 +123,9 @@ def check(root: str, name: str, feature: str, milestone: str) -> str:
         return "" if exists(".workflow/spec.md") else ".workflow/spec.md does not exist"
     if name == "tasks-exist":
         return "" if exists(".workflow/tasks.md") else ".workflow/tasks.md does not exist"
+    if name == "constants-in-tasks":  # a task run reads its own section, not the spec's Constants table
+        missing = [constant for constant in _new_constants(root) if not re.search(rf"\b{constant}\b", tasks)]
+        return f"no task names the spec's new constants {', '.join(missing)}" if missing else ""
     if name == "spec-and-tasks-deleted":
         if exists(".workflow/spec.md") or exists(".workflow/tasks.md"):
             return ".workflow/spec.md or .workflow/tasks.md still exists"

@@ -444,6 +444,26 @@ class SetStateScriptTest(unittest.TestCase):
         self.assertIn("made by chain", result.stdout)
         self.assertEqual(self.node(), "Tasks")
 
+    def test_the_build_starts_only_when_a_task_names_every_new_constant(self):
+        self.project.state("Tasks", "Planning Session")
+        self.project.write(
+            ".workflow/spec.md",
+            "## Design details\n| `Helper` (new) | a class |\n\n## Constants\n| Constant | Value |\n|---|---|\n"
+            "| `OLD_SPEED` | 1 |\n| `RETURN_SPEED` (new) | 420 |\n\n## Build order\n",
+        )
+        task = "### task-01-a-b: A\n- Spec section: [A](spec.md#a)%s\n- Status: To do\n"
+        self.project.write(".workflow/tasks.md", task % "; constants: BOW_RETURN_SPEED")
+        code = "import sys, state; print(state.check(sys.argv[1], 'constants-in-tasks', '', ''))"
+
+        def reason():
+            command = [sys.executable, "-c", code, self.project.root]
+            scripts = os.path.join(REPO_ROOT, "scripts")
+            return subprocess.run(command, check=False, cwd=scripts, capture_output=True, text=True).stdout.strip()
+
+        self.assertEqual(reason(), "no task names the spec's new constants RETURN_SPEED")
+        self.project.write(".workflow/tasks.md", task % "; constants: RETURN_SPEED (new)")
+        self.assertEqual(reason(), "")
+
     def test_the_chain_makes_its_own_move_and_lists_the_tasks(self):
         self.project.state("Tasks", "Planning Session")
         self.project.write(".workflow/spec.md", "spec")

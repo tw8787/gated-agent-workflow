@@ -142,7 +142,7 @@
     {
       "from": "Tasks", "to": "Implement Tasks", "by": ["chain"],
       "sub_line": "task list created",
-      "checks": ["spec-exists", "tasks-exist"]
+      "checks": ["spec-exists", "tasks-exist", "constants-in-tasks"]
     },
     {
       "from": "Implement Tasks", "to": "User Review", "by": ["chain", "skill"],
