@@ -35,7 +35,7 @@ SKILL = skill("release-check")
 MAX_CHECK_ROUNDS = 3
 
 PROMPT = """\
-Release check step run: read {skill} and do exactly one step, as its section 'A step run' describes.
+Read {skill} and do exactly one step of the release check. No one is here to answer: never ask.
 
 Step: {id}
 {instruction}
