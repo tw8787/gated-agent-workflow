@@ -1,0 +1,212 @@
+"""The parts that stand alone: adapters, commits, publishing, settings."""
+
+import argparse
+import os
+import unittest
+
+from support import ProjectTest
+
+from workflow.adapters import base, command
+from workflow.core import commit, publish, settings
+from workflow.core.tasks import Task
+from workflow.pipeline import task_check
+
+SPLIT = {"test_function": r"def\s+(\w+)\s*\("}
+
+
+class PublishTest(ProjectTest):
+    def plan(self, line, current, main="main"):
+        parser = argparse.ArgumentParser()
+        publish.add_arguments(parser)
+        try:
+            return publish.plan(self.root, parser.parse_args(line.split()), current, main)
+        except publish.Refused:
+            return None
+
+    def test_the_workflows_merges(self):
+        for name, current in (
+            ("feature-01-x", "milestone-01-y"), ("milestone-01-y", "main"),
+            ("main", "milestone-01-y"), ("milestone-01-y", "feature-01-x"),
+        ):  # fmt: skip
+            self.assertEqual(self.plan(f"merge {name}", current), ["merge", name])
+
+    def test_every_other_merge(self):
+        for name, current in (
+            ("feature-01-x", "main"),
+            ("main", "feature-01-x"),
+            ("feature-01-x", "feature-02-z"),
+            ("topic", "main"),
+            ("milestone-01-y", ""),
+        ):
+            self.assertIsNone(self.plan(f"merge {name}", current), (name, current))
+
+    def test_a_feature_branch_is_pushed_once(self):
+        self.assertIsNone(self.plan("push feature-01-x", "feature-01-x"))
+        pushed = ["push", "-u", "origin", "feature-01-x"]
+        self.assertEqual(self.plan("push feature-01-x --set-upstream", "feature-01-x"), pushed)
+
+    def test_the_main_branch_has_the_name_the_settings_give_it(self):
+        self.assertEqual(self.plan("push main", "main"), ["push", "origin", "main"])
+        self.assertIsNone(self.plan("push main", "main", main="trunk"))
+        self.assertEqual(self.plan("merge milestone-01-y", "trunk", main="trunk"), ["merge", "milestone-01-y"])
+
+    def test_what_is_not_a_feature_or_a_milestone_is_never_deleted(self):
+        self.assertIsNone(self.plan("delete-remote main", "main"))
+        self.assertIsNone(self.plan("push-tag latest", "main"))
+
+
+class CommitTest(ProjectTest):
+    def setUp(self):
+        super().setUp()
+        self.git_project()
+
+    def commit(self, message, *files):
+        return commit.commit(self.root, message, list(files))
+
+    def assert_refused(self, reason, message, *files):
+        before = self.git("rev-parse", "HEAD")
+        with self.assertRaises(commit.Refused) as caught:
+            self.commit(message, *files)
+        self.assertIn(reason, str(caught.exception))
+        self.assertEqual(self.git("rev-parse", "HEAD"), before)
+
+    def test_only_the_named_files_are_committed(self):
+        self.write("docs/a.md", "a")
+        self.write("docs/b.md", "b")
+        self.commit("docs(a): Add a\n\nBecause.", "docs/a.md")
+        self.assertEqual(
+            self.git("show", "--format=%B", "--name-only", "HEAD").split(),
+            ["docs(a):", "Add", "a", "Because.", "docs/a.md"],
+        )
+        self.assertIn("docs/b.md", self.git("status", "--porcelain"))
+
+    def test_what_is_refused(self):
+        self.write("docs/a.md", "a")
+        self.write("src/a.py", "a")
+        self.assert_refused("is not <type>(<system>)", "added a", "docs/a.md")
+        self.assert_refused("temporary", "docs(task-01): Add a", "docs/a.md")
+        self.assert_refused("not documentation", "docs(a): Add a", "src/a.py")
+        self.assert_refused("its own commit", "feat(a): Add a", "docs/a.md")
+        self.assert_refused("main branch", "feat(a): Add a", "src/a.py")
+        self.assert_refused("Nothing changed", "docs(a): Add a", "docs/none.md")
+        self.git("add", "src/a.py")
+        self.assert_refused("Something else is staged", "docs(a): Add a", "docs/a.md")
+
+
+class SettingsTest(ProjectTest):
+    def load(self, project=None, personal=None):
+        self.write("workflow.json", {"settings": project or {}})
+        self.write(".workflow/settings.json", personal or {})
+        return settings.load(self.root)
+
+    def test_each_layer_goes_over_the_one_before(self):
+        chosen = self.load({"preset": "light", "models": {"build": "opus"}}, {"reviews": {"spec": {"reviewers": 2}}})
+        self.assertEqual(chosen.get("models.build"), "opus")
+        self.assertEqual(chosen.get("reviews.spec.reviewers"), 2)
+        self.assertEqual(chosen.get("reviews.spec.max_rounds"), 1)
+        self.assertEqual(chosen.get("models.review"), "opus")
+        names = ("models.build", "reviews.spec.reviewers", "reviews.spec.max_rounds", "models.review")
+        sources = ["workflow.json", ".workflow/settings.json", "preset light", "default"]
+        self.assertEqual([chosen.sources[name] for name in names], sources)
+
+    def test_a_person_may_choose_another_preset(self):
+        self.assertEqual(self.load({"preset": "light"}, {"preset": "thorough"}).get("reviews.build.reviewers"), 3)
+
+    def test_a_mistake_names_the_setting_and_the_file(self):
+        for project, parts in (
+            ({"reviews": {"spec": {"reviewer": 2}}}, ("workflow.json", "reviews.spec.reviewer", "Did you mean")),
+            ({"keep_awake": "yes"}, ("keep_awake", "true or false")),
+            ({"usage_limit": {"action": "pay"}}, ("wait, stop",)),
+            ({"reviews": {"spec": {"reviewers": 0}}}, ("1 or more",)),
+            ({"reviews": 3}, ("no setting 'reviews'",)),
+            ({"preset": "heavy"}, ("light, standard, thorough",)),
+        ):
+            with self.subTest(project), self.assertRaises(settings.SettingsError) as caught:
+                self.load(project)
+            for part in parts:
+                self.assertIn(part, str(caught.exception))
+
+    def test_every_preset_is_made_of_known_settings(self):
+        for preset in settings.PRESETS:
+            self.assertEqual(self.load({"preset": preset}).preset, preset)
+
+    def test_no_setting_turns_a_safety_rule_off(self):
+        words = ("commit", "approve", "protect", "unattended", "hook", "gate")
+        self.assertFalse([name for name in settings.KNOWN if any(word in name for word in words)])
+
+
+class JunitTest(ProjectTest):
+    def result(self, xml):
+        self.write("r.xml", xml)
+        return base.read_junit(os.path.join(self.root, "r.xml"), "log")
+
+    def test_nested_suites_are_counted_once(self):
+        inner = '<testsuite name="a" tests="2"><testcase name="x"/><testcase name="y"/></testsuite>'
+        xml = f'<testsuites tests="2"><testsuite tests="2">{inner}</testsuite></testsuites>'
+        self.assertEqual(self.result(xml), base.SuiteResult(2, ""))
+
+    def test_an_error_is_a_failure(self):
+        xml = '<testsuite name="a" tests="1"><testcase name="x"><error/></testcase></testsuite>'
+        self.assertIn("a :: x", self.result(xml).problem)
+
+    def test_no_tests_and_no_report_are_failures(self):
+        self.assertIn("Zero tests", self.result('<testsuites><testsuite tests="0"/></testsuites>').problem)
+        self.assertIn("wrote no JUnit", base.read_junit(os.path.join(self.root, "none.xml"), "log").problem)
+
+
+class ProtectedTestsTest(ProjectTest):
+    BEFORE = "def helper():\n    return 1\n\n\ndef test_a():\n    assert helper()\n"
+
+    def changes(self, after, tests, config, before=None):
+        self.git_project()
+        self.write("tests/test_x.py", before or self.BEFORE)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "test(x): Start")
+        self.write("tests/test_x.py", after)
+        task = Task("task-01-a", "g", "", "", "", tests, "", "", "To do")
+        adapter = command.Adapter(self.root, {"test": ["pytest"], **config})
+        return task_check.protected_test_changes(self.root, adapter, task, ["tests/test_x.py"])
+
+    def test_an_unlisted_test(self):
+        self.assertEqual(len(self.changes(self.BEFORE.replace("assert helper()", "pass"), "test_b", SPLIT)), 1)
+
+    def test_a_new_test_beside_it_is_fine(self):
+        self.assertEqual(self.changes(self.BEFORE + "\n\ndef test_b():\n    pass\n", "test_b", SPLIT), [])
+
+    STUB = "def test_a():\n    assert {}\n\n\ndef helper():\n    return 1\n\n\nclass Stub:\n    def hit(self):\n        return 1\n"
+
+    def test_a_stub_class_is_not_part_of_the_function_above_it(self):
+        before = self.STUB.format("helper()")
+        self.assertEqual(self.changes(before.replace("hit(self)", "hit(self, x=1)"), "test_b", SPLIT, before), [])
+
+    def test_a_stub_class_an_unlisted_test_uses(self):
+        before = self.STUB.format("Stub().hit()")
+        found = self.changes(before.replace("hit(self)", "hit(self, x=1)"), "test_b", SPLIT, before)
+        self.assertEqual(found, ["tests/test_x.py: helper Stub, used by unlisted test_a"])
+
+    def test_a_file_that_cannot_be_split_is_protected_whole(self):
+        self.assertEqual(len(self.changes(self.BEFORE + "#\n", "test_b", {})), 1)
+
+    def test_a_task_may_name_the_file(self):
+        self.assertEqual(self.changes(self.BEFORE + "#\n", "tests/test_x.py", {}), [])
+
+
+class CommandTest(ProjectTest):
+    def test_green_red_and_no_test_are_told_apart(self):
+        self.git_project()
+        self.assertEqual(self.workflow("test").returncode, 2)
+        self.write("tests/test_a.py", "def test_a():\n    assert True\n")
+        self.assertEqual((self.workflow("test").returncode, self.workflow("test", "tests/no.py").returncode), (0, 2))
+        self.write("tests/test_a.py", "def test_a():\n    assert False\n")
+        red = self.workflow("test")
+        self.assertEqual(red.returncode, 1)
+        self.assertIn("test_a", red.stdout)
+
+    def test_a_folder_that_is_no_project(self):
+        result = self.workflow("test")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("workflow.json is missing", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

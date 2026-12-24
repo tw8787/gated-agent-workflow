@@ -1,0 +1,236 @@
+"""Runs and reviews that break the rules are caught, and only one pipeline works at a time.
+
+The fake Claude acts without the hooks, so these hold the pipeline's own checks.
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import datetime
+
+import harness
+import scenarios as s
+
+from workflow.agents.runner import limit_wait_seconds
+from workflow.core import desktop, schema
+from workflow.pipeline import release_check
+
+WEAKER = s.TESTS.replace("assert_eq(_make(), 1)", "pass")
+COMMIT = {"git": ["commit", "-qam", "chore(x): Tidy"]}
+
+
+class Case(unittest.TestCase):
+    def run_scenario(self, scenario, prepare=None):
+        box = harness.Sandbox(scenario)
+        self.addCleanup(box.close)
+        if prepare:
+            prepare(box)
+        process = subprocess.run(
+            harness.command_for(box), cwd=box.root, env=box.environment(), capture_output=True,
+            encoding="utf-8", check=False,
+        )  # fmt: skip
+        return box.result(process), process.stdout + process.stderr
+
+
+class TaskTest(Case):
+    def test_a_run_that_commits_a_weakened_test_is_blocked(self):
+        files = [s.write("tests/test_a.gd", WEAKER), COMMIT, s.write("src/new_1.gd", s.GAME)]
+        result, _ = self.run_scenario({"run": "build", "files": s.ONE, "claude": [s.build(1, files=files)]})
+        self.assertIn("changed the commit history itself", result["check"])
+
+    def test_a_feedback_pass_that_commits_is_blocked(self):
+        tasks = s.task_file(s.task(1, extra="- Feedback (1): make it blue\n"))
+        do = [s.write("tests/test_a.gd", WEAKER), COMMIT]
+        answer = {"match": "make it blue", "do": do, "result": s.built(already_done=True)}
+        result, _ = self.run_scenario({"run": "build", "files": {".workflow/tasks.md": tasks}, "claude": [answer]})
+        self.assertIn("changed the commit history itself", result["check"])
+
+    def test_a_result_that_does_not_fit_is_run_again(self):
+        broken = {"match": "task-01", "result": {"outcome": "succeeded"}}
+        result, printed = self.run_scenario({"run": "build", "files": s.ONE, "claude": [broken, s.build(1)]})
+        self.assertEqual(result["outcomes"], ["failed (interrupted)", "succeeded"], printed)
+        self.assertEqual(result["tasks"], {"task-01-thing": "Done"})
+
+    def test_a_usage_limit_can_stop_the_work(self):
+        limited = {"match": "task-01", "raw": "You've hit your limit, resets 5pm"}
+        scenario = {
+            "run": "build",
+            "files": s.ONE,
+            "claude": [limited],
+            "settings": {"usage_limit": {"action": "stop"}},
+        }
+        result, _ = self.run_scenario(scenario)
+        self.assertEqual(result["tasks"], {"task-01-thing": "Blocked - usage limit, retry as is"})
+
+
+class LockTest(Case):
+    def test_nothing_starts_beside_running_work(self):
+        for scenario in (
+            {"run": "pipeline", "stage": "Planning"},
+            {"run": "review", "review": "spec", "stage": "Planning"},
+            {"run": "build"},
+        ):
+            with self.subTest(scenario):
+                files = dict(s.ONE, **{".workflow/pipeline.lock": f"{os.getpid()}\n"})
+                result, printed = self.run_scenario({**scenario, "files": files, "claude": []})
+                self.assertIn("already running here", printed)
+                self.assertTrue(result["lock_left"], "the running work keeps its lock")
+                self.assertEqual(result["request"], "", "and its request")
+
+
+class ReviewTest(Case):
+    def round(self, kind, do, files=None, triage_do=None):
+        claude = [s.reviewer(kind, 1, 1, do), s.reviewer(kind, 2, 1), s.triage(kind, 1, do=triage_do)]
+        stage = "Planning" if kind == "spec" else "User Review"
+        scenario = {"run": "review", "review": kind, "stage": stage, "files": files or {}, "claude": claude}
+        return self.run_scenario(scenario)
+
+    def test_a_reviewer_that_changes_anything_fails_the_round(self):
+        edit = s.write("src/a.gd", "# changed\n")
+        done = s.write(".workflow/tasks.md", s.task_file(s.task(1, status="Done")))
+        for kind, do, files in (
+            ("spec", [edit], None),
+            ("spec", [edit, COMMIT], None),
+            ("build", [done], s.ONE),
+            ("build", [s.write(".workflow/spec.md", "# Easier\n")], s.ONE),
+            ("build", [s.write("src/a.gd", "# more\n")], {"src/a.gd": "# half done\n"}),
+            ("documentation", [edit], s.ONE),
+        ):
+            with self.subTest(kind=kind, do=do):
+                result, printed = self.round(kind, do, files)
+                self.assertEqual(result["exit"], 1)
+                self.assertIn("changed the work", printed)
+
+    def test_a_triage_may_change_the_plan_and_never_the_code(self):
+        added = s.write(".workflow/tasks.md", s.task_file(s.task(1), s.task(2)))
+        self.assertEqual(self.round("build", [], s.ONE, [added])[0]["reviews"], {"build": "clean"})
+        self.assertEqual(self.round("build", [], s.ONE, [s.write("src/a.gd", "# x\n")])[0]["exit"], 1)
+
+
+class ReleaseCheckTest(Case):
+    """The release check from start to end, with a fake engine."""
+
+    PLAN = "- [ ] duplication looked - [ ] fixed\n"
+
+    def check(self, *answers):
+        scenario = {
+            "run": "release", "stage": "Feature Closed", "branch": "milestone-01-y",
+            "files": {".workflow/release-check/plan.md": self.PLAN}, "claude": list(answers),
+        }  # fmt: skip
+        box = harness.Sandbox(scenario)
+        self.addCleanup(box.close)
+        command = [sys.executable, harness.WORKFLOW, "release-check"]
+        result = subprocess.run(
+            command, cwd=box.root, env=box.environment(), capture_output=True, encoding="utf-8", check=False
+        )
+        return box, box.result(result), result.stdout + result.stderr
+
+    def test_it_looks_checks_and_asks_for_the_release(self):
+        looked = {
+            "match": "Step: duplication-look",
+            "do": [
+                s.write(".workflow/release-check/plan.md", "- [x] duplication looked - [ ] fixed\n"),
+                s.write(".workflow/release-check/duplication.md", "- F1 minor. Status: rejected\n"),
+            ],
+            "result": s.said(),
+        }
+        box, result, printed = self.check(looked)
+        self.assertEqual((result["exit"], result["request"]), (0, "approve_release"), printed)
+        checks = harness.read(box.root, ".workflow/release-check/checks.md")
+        self.assertIn("Status: Passed", checks)
+        self.assertIn("a clean clone", checks)
+
+    def test_a_claim_the_files_do_not_show_stops_it(self):
+        box, result, _ = self.check({"match": "Step: duplication-look", "result": s.said()})
+        self.assertEqual((result["exit"], result["request"]), (1, "unblock_release"))
+        self.assertIn("do not show it", harness.read(box.root, ".workflow/release-check/handoff-note.md"))
+
+    def test_the_clone_is_never_in_the_project(self):
+        clone = release_check.ReleaseCheck("/x/y").clone
+        self.assertTrue(clone.startswith(tempfile.gettempdir()))
+
+
+class PythonProjectTest(Case):
+    """The build on a project that is not Godot: nothing in it is about one engine."""
+
+    TESTS = "def test_kept():\n    assert True\n"
+    CONFIG = {
+        "name": "Python", "adapter": "command", "conventions": "docs/conventions.md",
+        "version": {"file": "pyproject.toml", "pattern": '^version = "([^"]+)"'},
+        "command": {
+            "test": [sys.executable, os.path.join(harness.FAKES, "fake_pytest.py"), "--junitxml={junit}"],
+            "lint": [[sys.executable, os.path.join(harness.FAKES, "fake_lint.py"), "{files}"]],
+            "lint_files": r"\.py$", "test_files": r"^tests/.+\.py$", "test_function": r"def\s+(\w+)\s*\(",
+        },
+    }  # fmt: skip
+
+    def build(self, tests_after):
+        def prepare(box):
+            harness.write(box.root, "tests/test_app.py", self.TESTS)
+            harness.git(box.root, "add", "-A")
+            harness.git(box.root, "commit", "-q", "-m", "test(app): Start")
+            box.start = harness.git(box.root, "rev-parse", "HEAD").strip()
+
+        files = [s.write("app.py", "X = 1\n"), s.write("tests/test_app.py", tests_after)]
+        commits = [("feat(app): Add the app", ["app.py"]), ("test(app): Pin the app", ["tests/test_app.py"])]
+        scenario = {"run": "build", "files": s.ONE, "claude": [s.build(1, commits, files)], "config": self.CONFIG}
+        return self.run_scenario(scenario, prepare)[0]
+
+    def test_a_good_task_is_committed(self):
+        result = self.build(self.TESTS + "\n\ndef test_new():\n    assert True\n")
+        self.assertEqual(result["tasks"], {"task-01-thing": "Done"}, result)
+        self.assertEqual([one[0] for one in result["commits"]], ["feat(app): Add the app", "test(app): Pin the app"])
+
+    def test_a_weakened_test_is_blocked(self):
+        result = self.build("def test_kept():\n    pass\n")
+        self.assertIn("test_kept (not on the task)", result["check"])
+        self.assertEqual(result["commits"], [])
+
+    def test_a_red_suite_is_blocked(self):
+        result = self.build(self.TESTS + "\n\ndef test_new():\n    assert False\n")
+        self.assertIn("py :: test_new", result["check"])
+
+
+class WaitTest(unittest.TestCase):
+    def test_the_wait_ends_two_minutes_after_the_reset(self):
+        self.assertEqual(limit_wait_seconds("limit - resets 5:50pm", datetime(2026, 1, 1, 16, 0)), 110 * 60 + 120)
+        self.assertEqual(limit_wait_seconds("resets 1am", datetime(2026, 1, 1, 23, 0)), 2 * 3600 + 120)
+
+    def test_an_unclear_or_far_reset_waits_half_an_hour(self):
+        for text in ("limit reached", "resets 3pm"):
+            self.assertEqual(limit_wait_seconds(text, datetime(2026, 1, 1, 16, 0)), 1800)
+
+    def test_only_a_running_process_has_a_name(self):
+        self.assertIn("py", desktop.process_name(os.getpid()))
+        ended = subprocess.Popen([sys.executable, "-c", ""])
+        ended.wait()
+        self.assertEqual(desktop.process_name(ended.pid), "")
+
+
+class SchemaTest(unittest.TestCase):
+    def test_what_the_scenarios_report_fits_the_schemas(self):
+        for name, result in (
+            ("result-step", s.said()),
+            ("result-task", s.built(("feat(x): Y", ["a"]))),
+            ("result-review", s.reviewer("spec", 1, 1)["result"]),
+            ("result-triage", s.triage("spec", 1, [s.verdict("A")])["result"]),
+        ):
+            self.assertEqual(schema.problems(result, schema.load(name)), [], name)
+
+    def test_every_way_to_be_wrong_is_named(self):
+        broken = s.built(("feat(x): Y", ["a"]))
+        broken.update(outcome="great", extra=1, found="none")
+        del broken["needs"]
+        found = " ".join(schema.problems(broken, schema.load("result-task")))
+        for part in ("'great'", "unknown 'extra'", "no 'needs'", "found is not array"):
+            self.assertIn(part, found)
+
+    def test_the_schema_survives_a_command_line(self):
+        for name in ("result-step", "result-task", "result-review", "result-triage"):
+            self.assertNotRegex(schema.for_agent(name), r"[&|<>^%\n]")
+
+
+if __name__ == "__main__":
+    unittest.main()

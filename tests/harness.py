@@ -138,7 +138,13 @@ class Sandbox:
         plan = os.path.join(self.base, "plan.json")
         with open(plan, "w", encoding="utf-8") as handle:
             json.dump(self.scenario["claude"], handle)
-        env = dict(os.environ, FAKE_CLAUDE_PLAN=plan, WORKFLOW_QUIET="1", PYTHONDONTWRITEBYTECODE="1")
+        env = dict(
+            os.environ,
+            FAKE_CLAUDE_PLAN=plan,
+            WORKFLOW_QUIET="1",
+            WORKFLOW_RETRY_SECONDS="0",
+            PYTHONDONTWRITEBYTECODE="1",
+        )
         env["PATH"] = self.bin + os.pathsep + env["PATH"]
         env.pop("CLAUDE_UNATTENDED", None)
         return env

@@ -21,7 +21,7 @@ from workflow.core.paths import PERSONAL_SETTINGS, PROJECT_FILE
 REVIEW = {"enabled": True, "reviewers": 2, "recheck_reviewers": 1, "max_rounds": 3}
 DEFAULTS = {
     "models": {"build": "sonnet", "review": "opus", "plan": "opus"},
-    "reviews": {"spec": REVIEW, "build": REVIEW, "documentation": REVIEW},
+    "reviews": {"spec": dict(REVIEW), "build": dict(REVIEW), "documentation": dict(REVIEW)},
     "release_check": {"enabled": True},
     "usage_limit": {"action": "wait", "max_waits": 6},
     "budget": {"tokens_per_feature": 0},
