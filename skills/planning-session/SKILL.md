@@ -72,11 +72,15 @@ Ask the questions the feature needs, one at a time. Do not ask a question whose 
 
 Cover the systems, the mechanics, the numbers, the edge cases, the error states, the testability, the out-of-feature, the tradeoffs, and what modules and systems the feature touches — everything the spec needs. Record each answer as a pick.
 
+Spend the user's attention where it changes the game. A question with a clear default, whose other answers the user would hardly notice in play, is not asked on its own: collect these, and near the end present them once as a list, "I will assume these unless you object", one line each.
+
+Say what a thing is the first time a question names it, in a few words, when the user may not know it by that name ("the character card, the panel at the left of the bottom bar").
+
 Give every question a recommended answer, with reasoning. For a short-answer question, give a Suggested answer instead. "Yes" accepts the recommendation.
 
 When a question is really a choice between approaches, present 2–3 options with their tradeoffs, recommend one, and ask the user to pick.
 
-A pick becomes a decision only if it is a game decision, hard to reverse, and a future session would need it to avoid a mistake. A workflow rule is never a decision. Most picks go into the spec only; a few per session become decisions. Record each decision by invoking the `update-decisions` skill, as it is decided. The decision is in context: its title, the decision itself, why (including what was given up), and only the rejected options a future session could plausibly re-propose. If it changes a decision already in the log, name the decision it replaces: the old entry is deleted and its links repointed.
+A pick becomes a decision only if it is a game decision, hard to reverse, and a future session would need it to avoid a mistake. A pick that drops or contradicts a MUST or MUST NOT line of the feature or the milestone is always a decision: without one, the critics can only report it as a contradiction and ask the user again. A workflow rule is never a decision. Most picks go into the spec only; a few per session become decisions. Record each decision by invoking the `update-decisions` skill, as it is decided. The decision is in context: its title, the decision itself, why (including what was given up), and only the rejected options a future session could plausibly re-propose. If it changes a decision already in the log, name the decision it replaces: the old entry is deleted and its links repointed.
 
 Stop when every coverage category is answered or the user says done. Then output a short coverage summary: which categories were covered and which questions remain open, if any.
 
@@ -86,7 +90,7 @@ After the grill, play back a short written summary of the picks and get the user
 
 ### 5. Write the spec
 
-After the user confirms, dispatch the `write-spec` skill to write the spec in `.workflow/spec.md` from the picks and the confirmed summary.
+After the user confirms, dispatch the `write-spec` skill to write the spec in `.workflow/spec.md` from the picks and the confirmed summary. `write-spec` also saves every pick to `.workflow/picks.md`, which the triage reads.
 
 ### 6. The spec critic loop, then the user's reading
 
@@ -114,7 +118,7 @@ The state file does not change while the critic loop runs or while the spec wait
 
 ### 7. Commit the decisions, update the state, then hand over to the chain
 
-After the user approves the spec, commit the decisions recorded in this session. Run `git status`. If `docs/decisions.md` has changes, invoke the `commit` skill with only that file, on the feature branch, as `docs(decisions): Record Feature [nn] Planning Session decisions`. If it has no changes (no pick passed the decision threshold), skip the commit. The spec is never committed. If the commit fails, stop and report it — do not update the state.
+After the user approves the spec, commit the decisions recorded in this session. Run `git status`. If `docs/decisions.md` has changes, invoke the `commit` skill with that file and every other file under `docs/` whose links `update-decisions` repointed, and nothing else, on the feature branch, as `docs(decisions): Record Feature [nn] Planning Session decisions`. If it has no changes (no pick passed the decision threshold), skip the commit. The spec is never committed. If the commit fails, stop and report it — do not update the state. The move to Tasks is refused while `docs/` has uncommitted changes.
 
 Then invoke the `update-state` skill with the argument `Tasks`. That argument is the destination node — the one piece of information only this skill knows, because it ran the node and knows the outcome.
 
@@ -123,7 +127,7 @@ Then launch the chain again in the background (as in step 6). From Tasks it runs
 ## Rules
 
 - This skill runs the grill, writes the spec, and launches the chain, which runs the spec critic loop. It never runs a critic itself.
-- Decisions are committed once, after the spec is approved: `docs/decisions.md` only, on the feature branch, via the `commit` skill. `update-decisions` records; this skill commits.
+- Decisions are committed once, after the spec is approved: `docs/decisions.md` and the files whose links were repointed, on the feature branch, via the `commit` skill. `update-decisions` records; this skill commits.
 - The state file does not change during the critic loop or while the spec waits for the user.
 - A pick becomes a decision only if it is hard to reverse and someone will need to understand it later.
 - The spec is approved by the user, after the critic loop has run. A change the user asks for gets one more critic round, on the changed sections only, before the approval.

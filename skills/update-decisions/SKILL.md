@@ -40,7 +40,7 @@ Stop and report, if any of these is true:
 - No decision in context, or it is missing its title, its decision, or its why.
 - The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it.
 - It is not a game decision. A workflow rule (the branch model, versioning, a release, the cycle's steps, critics, loops, gates) is never recorded in the log.
-- It fails the threshold: it is easy to reverse (one commit, nothing else changes), or a future session changing this code would not need it to avoid a mistake. It belongs in the spec or the Documentation instead.
+- It fails the threshold: it is easy to reverse (one commit, nothing else changes), or a future session changing this code would not need it to avoid a mistake. It belongs in the spec or the Documentation instead. A pick that drops or contradicts a MUST or MUST NOT line of the feature or the milestone always passes the threshold.
 - It is already recorded: an entry in force makes the same decision.
 
 ### 2. Assign the next number

@@ -36,11 +36,14 @@ Read these, in this order, before checking. Load only what the check needs.
 2. `.workflow/spec.md` — the spec under check.
 3. The feature file, in `docs/features/` — the frozen feature: Scope in, Scope out, locked decisions, Done criteria.
 4. `docs/decisions.md` — the locked decisions and the Planning Session picks. Read the working tree version: the picks of the current Planning Session are recorded but not committed until the critic passes, so uncommitted changes to this file are expected.
-5. The milestone file, in `docs/milestones/` — where the feature sits in the sequence.
-6. `docs/system-map.md` — the systems already built and their relationships.
-7. The Documentation files in `docs/documentation/` for the systems the spec touches — only those. Find them through the System Map and the systems, signals, and files the spec names.
-8. The code and constants files the spec names, and the files listed in the touched Documentation files' Files lists — only those, and only the parts the check needs (signals, constant names and values, public methods and their signatures, existing behavior the spec builds on).
-9. For the regression sweep (step 2): the readers of every existing symbol the spec changes or removes, found with Grep across the game code and `tests/`. Read only the matching lines and enough around them to judge the impact; do not load whole files the spec does not touch.
+5. `.workflow/picks.md`, if it exists — every answer the user gave in the Planning Session. A question it answers is settled.
+6. The milestone file, in `docs/milestones/` — where the feature sits in the sequence.
+7. `docs/system-map.md` — the systems already built and their relationships.
+8. The Documentation files in `docs/documentation/` for the systems the spec touches — only those. Find them through the System Map and the systems, signals, and files the spec names.
+9. The code and constants files the spec names, and the files listed in the touched Documentation files' Files lists — only those, and only the parts the check needs (signals, constant names and values, public methods and their signatures, existing behavior the spec builds on).
+10. For the regression sweep (step 2): the readers of every existing symbol the spec changes or removes, found with Grep across the game code and `tests/`. Read only the matching lines and enough around them to judge the impact; do not load whole files the spec does not touch.
+
+A command that prints more than 30,000 characters is cut off, and the files must be read again: print less than that per command.
 
 Never load `docs/brainstorm.md`. Never load all features, all Documentation, or the whole codebase. Never read `.workflow/tasks.md` beyond checking that it does not exist.
 
@@ -198,8 +201,8 @@ After the critics, `scripts/run_critic_loop.py` starts one triage run in a fresh
 2. Check each merged finding against the work directly. Give it one verdict, with the evidence for it:
    - **accept** — it is right, and it is in this loop's remit;
    - **reject** — it is wrong, out of scope, already handled, or a duplicate of a rejected finding with no new evidence. Rejecting is expected when a finding is wrong: push back on the merits, never accept by default to make the list shorter;
-   - **needs the user's call** — it needs a design decision, or a change to a locked decision or the feature.
-3. Apply every accepted finding: edit `.workflow/spec.md` for each, the smallest change that resolves it, without re-litigating a locked decision. A finding that needs a pick the Planning Session did not make is a needs-call, not an accept.
+   - **needs the user's call** — it needs a design decision, or a change to a locked decision or the feature. First look in `.workflow/picks.md`: when the user already answered it there, it is an accept, and the edit writes that answer into the spec.
+3. Apply every accepted finding: edit `.workflow/spec.md` for each, the smallest change that resolves it, without re-litigating a locked decision. When an edit names, changes, or redefines something existing, Grep its readers and tests first, and name the tests that must change: a fix that breaks a test the spec does not list costs another round. A finding that needs a pick the Planning Session did not make is a needs-call, not an accept.
 4. Append each rejected finding to the rejected log (`- <title> — rejected: <reason>`), and each needs-call finding to the open-calls file (`- <title> — <the question for the user>`). Never delete a line from either.
 5. Write the triage file: one line per merged finding — its title, its severity, its verdict, and the reason. End with `Accepted blocking: <k>`.
 6. Print `TRIAGE_DONE accepted_blocking=<k>`, where k counts the accepted `blocking` findings. Accepted `minor` findings are applied but do not count: they do not start another round.

@@ -88,7 +88,7 @@ Do not push yet. The milestone branch is pushed in step 5, after the spec, task 
 
 Only now, after the merge succeeded, delete the cycle's files in `.workflow/`. First confirm the feature branch is fully merged into the milestone branch (`git branch --merged <milestone-branch>` lists it); if it is not, stop and report it — nothing is deleted. They are temporary and were never committed, so this is a filesystem delete, not a git delete. Delete each of these that exists:
 
-- `.workflow/spec.md` and `.workflow/tasks.md`;
+- `.workflow/spec.md`, `.workflow/picks.md`, and `.workflow/tasks.md`;
 - `.workflow/critic/`, the whole folder: every critic loop's rounds, triages, `done` and `verified` markers, and archived `-pass-<n>` folders;
 - `.workflow/handoff-note.md`, `.workflow/commit-plan.json`, and `.workflow/chain-handoff.md`;
 - every file in `artifacts/`, keeping the folder: test-run output (the test reports, the loop's suite logs, and the logs runs write there), which the next run writes again. Left alone it only grows.

@@ -47,7 +47,21 @@ Verify the context, then stop and report if any of these is true:
 - A question that would change what is in or out is still open. Open questions go back to the Planning Session. If a question is still open, stop.
 - An input is missing, or a link to one is broken. Stop and tell the user.
 
-### 2. Write the spec
+### 2. Save the picks
+
+From a Planning Session, write `.workflow/picks.md` before the spec: every pick, the small ones included, one bullet each, as the question in a few words and the user's answer. The critics and the triage run in fresh contexts and cannot see the conversation; a pick that is not on disk comes back to the user as a question. When the user answers an open call or changes a pick, update its bullet.
+
+### 3. Find what the change touches
+
+Before writing, or before updating a subsection, list every existing thing the feature changes, replaces, or removes: a class, a method, a signal, a constant's value, a table, a node other code holds, an input action, a rule the Documentation records as built. For each, Grep the code and the tests for its readers. Read only the matching lines and enough around them to judge.
+
+Put what the search finds in the subsection that causes it:
+
+- each reader that must change or must keep working, and what happens to it; behavior that must stay gets a `(no-change)` criterion;
+- each existing test that contradicts the new behavior, by file and test name, with its new expectation. A task may change only the tests it lists, so a test the spec does not name blocks the task;
+- the names several subsections share (a class, its file, its public methods and signals), so separate task runs do not invent two.
+
+### 4. Write the spec
 
 If `.workflow/spec.md` does not exist, write a fresh spec from the template below. If it exists, edit it in place with targeted edits — a re-plan updates the changed subsections, a critic-fail fix updates only the failed questions, a Major update from User Review updates the changed subsections per the feedback.
 
@@ -80,7 +94,7 @@ Length: target 3 to 5 pages of prose, plus tables. If a spec would be over 10 pa
 
 Link to the source. If a decision lives in decisions.md, link to it. If a rule lives in the coding conventions, link to it. If a behavior is already documented in Documentation, link to it.
 
-### 3. Self-check the spec, then hand it back
+### 5. Self-check the spec, then hand it back
 
 This check is not the spec critic. The spec critic loop runs separately: the chain (`scripts/run_chain.py`) runs 2–3 critics per round in fresh contexts, covering contradictions with locked decisions, scope expansion, testability, and length, and a triage run applies the accepted findings. It never runs in this session.
 
@@ -90,6 +104,7 @@ Before handing the spec back to the dispatching skill, check it and fix anything
 - Inputs name the feature, the feature's Done criteria, the decisions, and the milestone, linked, not copied.
 - Scope in and Scope out mirror the feature plus the refinements, with no scope expansion.
 - Design details: one subsection per system or behavior, behavior with numbers and units, edge cases and error states stated, acceptance criteria stated in Given/When/Then form where the criterion has a condition, Input Map actions named where a behavior uses them, placeholders marked, no code in the spec, no restated coding conventions, no-change criteria marked `(no-change)`, none dropped for testability.
+- Readers and existing tests: each thing the spec changes or removes was searched for, and what the search found is in the spec.
 - Constants: every number in Design details appears here with its value and unit, placeholders marked.
 - Build order: dependencies between design subsections stated, foundations first.
 - Assumptions and placeholders: marked, with what would decide each and what changes if each is wrong; no open questions.
