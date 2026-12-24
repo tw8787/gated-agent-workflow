@@ -21,7 +21,8 @@
       "Bash(git merge *)",
       "Bash(git tag)",
       "Bash(git tag *)",
-      "Bash(*set_state.py*--manual*)"
+      "Bash(*set_state.py*--manual*)",
+      "Bash(*set_state.py*Verify Documentation*)"
     ],
     "defaultMode": "acceptEdits",
     "deny": [
