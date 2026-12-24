@@ -6,7 +6,15 @@ import sys
 # The project reaches this folder through a link. The package is imported from where it really is.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
-from workflow.cli import main  # noqa: E402
-
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        from workflow.cli import main
+
+        code = main()
+    except Exception as error:
+        if sys.argv[1:2] != ["hook"]:
+            raise
+        # Claude Code lets an action pass when a hook crashes. A guard that cannot answer refuses.
+        print(f"Blocked: the workflow's guard failed ({type(error).__name__}: {error}).", file=sys.stderr)
+        code = 2
+    sys.exit(code)

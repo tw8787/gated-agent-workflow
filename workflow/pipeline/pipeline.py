@@ -1,257 +1,188 @@
-"""Runs the cycle's unattended nodes, one after another, and stops only at a user gate.
+"""Runs the unattended stages one after another, and stops where the user decides.
 
-From the Current node on disk it runs, in order:
+    Planning        reviews the spec                       then the user reads it
+    Tasks           reviews a changed spec, writes tasks   then goes on
+    Build           builds the tasks                       then goes on
+    User Review     reviews the build                      then the user tries it
+    Documentation   verifies and reviews the documents     then the user closes it
 
-    Planning Session      the spec critic loop                    -> gate: the user reads the spec
-    Task list                a spec recheck if one is due, then create-tasks
-    Implement Tasks       the task loop
-    User Review           the implementation critic loop         -> gate: the user reviews
-    Verify Documentation  verify-documentation, its critic loop  -> done: ready to close
-
-It derives every step from disk, so it resumes after any stop. The chain moves
-the state itself, by the moves the state rules list for it; no Claude run may.
-
-The last line printed is "CHAIN_RESULT: <gate spec | gate review | gate calls
-<loop> | done | intervention>". Exit codes: 0 done or a gate, 1 intervention.
-
-    python scripts/run_chain.py [--no-watch]
+Every step is derived from disk, so it goes on from wherever it stopped. The
+pipeline moves the stage itself, by the moves the rules give it.
 """
 
-import argparse
 import os
 import re
-import sys
 
-import desktop
-import state
-from files import read_text, write_text
-from loop_log import say, update_status
-from run_claude import Locked, loop_lock, run_claude
-from run_critic_loop import folder_of, open_calls, rounds_done, run_round
-from run_task_loop import run_loop
-from task_list import has_task_to_do
+from workflow import SCHEMA_VERSION
+from workflow.agents.runner import run_agent
+from workflow.core import desktop, reviews, settings, state
+from workflow.core.files import read_text, write_json
+from workflow.core.paths import REVIEWS, SPEC, TASKS, skill
+from workflow.core.tasks import has_work
+from workflow.pipeline.build import build_tasks
+from workflow.pipeline.lock import Locked, hold
+from workflow.pipeline.review import run_round
+from workflow.pipeline.stop import Stop
+from workflow.reporting import activity, events, requests
+from workflow.reporting.console import say
 
-CRITIC_NAMES = {
-    "spec": "Spec critic",
-    "implementation": "Implementation critic",
-    "documentation": "Documentation critic",
-}
-VERIFIED = ".workflow/critic/documentation/verified"
+VERIFIED = f"{REVIEWS}/documentation/verified.json"
 
-NODE_PROMPT = """\
+STEP_PROMPT = """\
 {instruction}
-
-This run is unattended, started by scripts/run_chain.py, in a fresh context: there is no user to ask. Where the \
-skill would stop to ask the user, stop instead: write what is needed to .workflow/chain-handoff.md and print exactly \
-one marker on its own line: NEEDS_INTERVENTION
-When the node is done and written to disk, print exactly one marker on its own line: NODE_DONE
+No one is here to answer: never ask, and never wait. If the step cannot be done, say in your result what is needed.
 """
 
 
-class Stop(Exception):
-    """Ends the chain: at a gate, at the end, or for an intervention."""
-
-    def __init__(self, result: str, message: str):
-        super().__init__(message)
-        self.result = result
-
-
-def intervention(message: str) -> Stop:
-    """A stop because something went wrong."""
-    return Stop("intervention", message)
-
-
-class Chain:
-    """The chain in one project."""
+class Pipeline:
+    """The stages between the user's gates."""
 
     def __init__(self, root: str):
         self.root = root
 
     def exists(self, relative: str) -> bool:
-        """True when the project has the file."""
+        """True when the project has this file."""
         return os.path.isfile(os.path.join(self.root, relative))
 
-    def done_file(self, loop: str) -> str:
-        """The file that marks a critic loop finished."""
-        return os.path.join(self.root, folder_of(loop), "done")
-
     def move(self, destination: str) -> None:
-        """Moves the state, or stops the chain with the reason it cannot."""
+        """Moves to the next stage, or stops with the reason it cannot."""
         try:
-            state.move(self.root, destination, by="chain")
+            state.move(self.root, destination, by="pipeline")
         except state.Refused as error:
-            raise intervention(f"The chain could not move the state to {destination}: {error}") from error
+            raise Stop("fix_setup", str(error)) from error
 
-    def node(self, label: str, instruction: str) -> None:
-        """Runs one node's skill in a fresh run."""
-        update_status(self.root, node=label, state="running", current=label, needs_user="")
-        say(f"{label} started")
-        prompt = NODE_PROMPT.format(instruction=instruction)
-        run = run_claude(self.root, prompt, "opus", label, "chain", "NODE_DONE|NEEDS_INTERVENTION")
-        if run.outcome != "Reported" or not run.marker("NODE_DONE"):
-            raise intervention(
-                f"The {label} node did not finish ({run.outcome}). What it needs is in .workflow/chain-handoff.md, "
-                f"or in its last output: {run.tail(5)}"
-            )
+    def step(self, name: str, instruction: str) -> str:
+        """Runs one skill in a fresh run. Returns its summary."""
+        activity.update(self.root, activity=instruction.split(".")[0])
+        say(f"{name} started")
+        model = settings.load(self.root).get("models.plan")
+        run = run_agent(self.root, STEP_PROMPT.format(instruction=instruction), "result-step", model, name, "step")
+        if run.outcome != "succeeded":
+            raise Stop("fix_setup", f"{name} did not finish. {run.summary} {run.result.get('needs', '')}".strip())
         if run.workflow_changes:
-            raise intervention(f"Workflow files changed while {label} ran: {', '.join(run.workflow_changes)}.")
-        say(f"{label} done")
+            raise Stop("fix_setup", f"Workflow files changed while {name} ran: {', '.join(run.workflow_changes)}.")
+        say(f"{name} done")
+        return run.summary
 
-    def fix_tasks(self, loop: str) -> None:
-        """Builds the fix tasks a critic round added."""
-        if loop != "spec" and has_task_to_do(self.root) and not run_loop(self.root, fix_tasks=True):
-            raise intervention(
-                f"A fix task from the {loop} critic is Blocked. Next: invoke /implement-tasks and give a fix direction."
-            )
+    def build_fixes(self, kind: str) -> None:
+        """Builds the fix tasks a review added."""
+        if kind != "spec" and has_work(self.root):
+            build_tasks(self.root, fixes=True)
 
-    def critics(self, loop: str) -> None:
-        """Runs a critic loop's rounds until one is clean or 3 have run.
+    def review(self, kind: str) -> None:
+        """Runs a review to its end. Fixes still to build come first, so nothing unbuilt is checked."""
+        while not reviews.is_finished(self.root, kind):
+            self.build_fixes(kind)
+            run_round(self.root, kind)
+        self.build_fixes(kind)
 
-        Fix tasks still To do when it starts are built first, so a resumed
-        round never checks work that is not committed yet.
-        """
-        if not os.path.isfile(self.done_file(loop)):
-            self.fix_tasks(loop)
-        while not os.path.isfile(self.done_file(loop)):
-            number = rounds_done(self.root, loop) + 1
-            say(f"{CRITIC_NAMES[loop]} round {number} started")
-            result = run_round(self.root, loop)
-            if result.kind == "failed":
-                raise intervention(f"The {loop} critic loop failed: {result.problem}")
-            say(f"{CRITIC_NAMES[loop]} round {number}: {result.kind}")
-            self.fix_tasks(loop)
-            if result.kind in ("clean", "max-rounds"):
-                write_text(self.done_file(loop), result.kind + "\n")
+    def questions(self, kind: str) -> str:
+        """A sentence about the review's open questions, or ""."""
+        count = len(reviews.open_questions(self.root, kind))
+        return f" The review left {count} question(s) only you can answer." if count else ""
 
-    # --- The nodes ---
+    # --- The stages ---
 
-    def planning_session(self) -> None:
-        """The spec critic loop, then the user reads the spec."""
-        if not self.exists(".workflow/spec.md"):
-            raise intervention(
-                "No spec on disk: the Planning Session has not written it. Nothing for the chain to run."
-            )
-        if re.search(r"^Status: draft[ \t]*$", read_text(os.path.join(self.root, ".workflow/spec.md")), re.MULTILINE):
-            raise intervention(
-                "The spec is a draft: the Planning Session has not finished it. Invoke /planning-session."
-            )
-        self.critics("spec")
-        result = read_text(self.done_file("spec")).strip()
-        calls = f" Open calls are in {folder_of('spec')}/open-calls.md." if open_calls(self.root, "spec") else ""
-        raise Stop(
-            "gate spec",
-            f"The spec critic loop is done ({result}). Read .workflow/spec.md, then approve it or ask for changes in the "
-            f"Planning Session.{calls}",
-        )
+    def planning(self) -> None:
+        """The review of the spec, then the user reads it."""
+        spec = read_text(os.path.join(self.root, SPEC))
+        if not spec:
+            raise Stop("fix_setup", "There is no spec yet. Invoke /plan-feature.")
+        if re.search(r"^Status: draft[ \t]*$", spec, re.MULTILINE):
+            raise Stop("fix_setup", "The spec is a draft: its planning is not finished. Invoke /plan-feature.")
+        self.review("spec")
+        message = f"The spec is reviewed. Read {SPEC}, then approve it or ask for changes.{self.questions('spec')}"
+        raise Stop("approve_spec", message, expected=True)
 
     def tasks(self) -> None:
-        """Slices the spec into tasks. A Major update's spec changes get a critic round first."""
-        if self.exists(".workflow/critic/spec/recheck-base.md") and not os.path.isfile(self.done_file("spec")):
-            self.critics("spec")
-            if open_calls(self.root, "spec"):
-                raise Stop(
-                    "gate calls spec",
-                    "The spec critic holds findings on the Major update that need a decision: "
-                    f"{folder_of('spec')}/open-calls.md. Answer them in /user-review.",
-                )
-        self.node(
+        """Writes the tasks from the spec. A spec the user changed is reviewed first."""
+        if reviews.is_recheck(self.root, "spec"):
+            self.review("spec")
+            if reviews.open_questions(self.root, "spec"):
+                message = f"The review of the changed spec needs you.{self.questions('spec')}"
+                raise Stop("answer_questions", message, expected=True)
+        self.step(
             "create-tasks",
-            "Read .claude/skills/create-tasks/SKILL.md and follow it for this feature, up to its self-check. "
-            "Do not invoke update-state: the chain moves the state when the task list is written.",
+            f"Write the tasks from the spec. Read {skill('create-tasks')} and follow it, up to its self-check. Do not "
+            "move the stage: the pipeline does.",
         )
-        if not self.exists(".workflow/tasks.md"):
-            raise intervention("create-tasks finished but wrote no .workflow/tasks.md.")
-        self.move("Implement Tasks")
+        if not self.exists(TASKS):
+            raise Stop("fix_setup", f"create-tasks finished but wrote no {TASKS}.")
+        self.move("Build")
 
-    def implement_tasks(self) -> None:
+    def build(self) -> None:
         """Builds the tasks."""
-        if not run_loop(self.root):
-            raise intervention(
-                "A task is Blocked. Next: invoke /implement-tasks, read .workflow/handoff-note.md, and give a fix direction."
-            )
+        build_tasks(self.root)
         self.move("User Review")
 
     def user_review(self) -> None:
-        """The implementation critic loop, then the user reviews."""
-        self.critics("implementation")
-        calls = ""
-        if open_calls(self.root, "implementation"):
-            calls = f" The critic holds findings that need a decision in {folder_of('implementation')}/open-calls.md."
-        raise Stop(
-            "gate review",
-            "All tasks are built and the Implementation critic loop is done. Next: playtest and review the "
-            f"feature, then invoke /user-review.{calls}",
+        """The review of the build, then the user tries it."""
+        self.review("build")
+        message = (
+            f"Every task is built and reviewed. Try the feature, then say what you think.{self.questions('build')}"
         )
+        raise Stop("review_feature", message, expected=True)
 
-    def verify_documentation(self) -> None:
-        """Verifies the Documentation, has it checked, and ends the chain."""
+    def documentation(self) -> None:
+        """Verifies the documentation, has it reviewed, and ends."""
         if not self.exists(VERIFIED):
-            self.node(
+            summary = self.step(
                 "verify-documentation",
-                "Read .claude/skills/verify-documentation/SKILL.md and follow it for this feature, up to and including "
-                "committing the verified Documentation. Do not move the state: the chain runs the Documentation "
-                f"critic loop next. When done, write {VERIFIED}.",
+                f"Verify the documentation. Read {skill('verify-documentation')} and follow it, up to its commits. Do "
+                "not move the stage: the pipeline reviews the documentation next.",
             )
-            if not self.exists(VERIFIED):
-                raise intervention(f"verify-documentation finished but did not write {VERIFIED}.")
-        self.critics("documentation")
-        if open_calls(self.root, "documentation"):
-            raise Stop(
-                "gate calls documentation",
-                "The Documentation critic holds findings that need a decision: "
-                f"{folder_of('documentation')}/open-calls.md. Answer them in /user-review.",
-            )
-        self.fix_tasks("documentation")  # from the user's answers to the open calls
-        self.move("Close Feature")
-        raise Stop("done", "The feature is built, reviewed, and documented. Next: invoke /finish-feature to merge it.")
+            found = {"schema": SCHEMA_VERSION, "time": events.now(), "summary": summary}
+            write_json(os.path.join(self.root, VERIFIED), found)
+        self.review("documentation")
+        if reviews.open_questions(self.root, "documentation"):
+            message = f"The review of the documentation needs you.{self.questions('documentation')}"
+            raise Stop("answer_questions", message, expected=True)
+        self.move("Close")
+        raise Stop("close_feature", "The feature is built, reviewed, and documented.", expected=True)
 
     def run(self) -> None:
-        """Runs node after node until one raises Stop."""
-        steps = {
-            "Planning Session": self.planning_session,
+        """Runs stage after stage until one raises Stop."""
+        stages = {
+            "Planning": self.planning,
             "Tasks": self.tasks,
-            "Implement Tasks": self.implement_tasks,
+            "Build": self.build,
             "User Review": self.user_review,
-            "Verify Documentation": self.verify_documentation,
+            "Documentation": self.documentation,
         }
         while True:
             try:
-                node = state.read_state(self.root).node
+                stage = state.read_state(self.root).stage
             except state.Refused as error:
-                raise intervention(f"{error} Stop.") from error
-            update_status(self.root, reset=True, node=node, state="running", needs_user="")
-            if node not in steps:
-                raise intervention(
-                    f"Current node is '{node}': nothing for the chain to run. The user starts the next step."
-                )
-            steps[node]()
+                raise Stop("fix_setup", str(error)) from error
+            if stage not in stages:
+                raise Stop("fix_setup", f"Nothing runs unattended at the stage '{stage}'. You start the next step.")
+            stages[stage]()
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--no-watch", action="store_true", help="do not open the watch window")
-    parser.add_argument("--root", default=os.getcwd())
-    options = parser.parse_args()
-    desktop.keep_awake()
+def run(root: str, window: bool = True) -> int:
+    """Runs the pipeline and tells the user how it ended. Exit code 0 when it got to a gate, 1 when it did not."""
+    chosen = settings.load(root)
+    if chosen.get("keep_awake"):
+        desktop.keep_awake()
     try:
-        with loop_lock(options.root):
-            if not options.no_watch:
-                desktop.open_watcher(options.root)
-            Chain(options.root).run()
-    except Locked as error:  # the status on disk belongs to the loop that holds the lock
+        with hold(root):
+            if window and chosen.get("notifications.window"):
+                desktop.open_window(root)
+            activity.update(root, reset=True, activity="Starting")
+            requests.close(root)
+            events.emit(root, "pipeline.started", {"pipeline": "feature"})
+            stop = None
+            try:
+                Pipeline(root).run()
+            except Stop as reached:
+                stop = reached
+            finally:
+                message = str(stop) if stop else "It ended with an error."
+                data = {"pipeline": "feature", "expected": bool(stop and stop.expected), "message": message}
+                events.emit(root, "pipeline.stopped", data)
+    except Locked as error:  # the request on disk belongs to the pipeline that holds the lock
         print(error)
-        print("CHAIN_RESULT: intervention")
         return 1
-    except Stop as stop:
-        print(stop)
-        needs = "Feature ready to close: invoke /finish-feature." if stop.result == "done" else str(stop)
-        waiting = stop.result.startswith("gate")
-        update_status(options.root, state="waiting for the user" if waiting else "stopped", needs_user=needs, step="")
-        desktop.notify("The chain needs attention", str(stop))
-        print(f"CHAIN_RESULT: {stop.result}")
-        return 0 if waiting or stop.result == "done" else 1
-
-
-if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    request = requests.open_request(root, stop.kind, str(stop))
+    say(f"{request['title']}. {stop}" + (f" Next: {request['command']}" if request["command"] else ""))
+    return 0 if stop.expected else 1

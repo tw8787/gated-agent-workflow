@@ -19,9 +19,8 @@ import os
 import re
 import shutil
 
-from files import git
-
-from adapters.base import BaseAdapter, split_functions
+from workflow.adapters.base import BaseAdapter, split_functions
+from workflow.core.files import git
 
 
 class Adapter(BaseAdapter):

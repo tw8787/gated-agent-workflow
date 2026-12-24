@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One line of .workflow/logs/events.jsonl",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "pipeline.started",
+        "pipeline.stopped",
+        "stage.changed",
+        "run.started",
+        "run.finished",
+        "run.waiting",
+        "task.started",
+        "task.completed",
+        "task.blocked",
+        "review.started",
+        "review.completed",
+        "request.opened",
+        "request.closed"
+      ]
+    },
+    "stage": {
+      "type": "string"
+    },
+    "feature": {
+      "type": "string"
+    },
+    "data": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "time",
+    "type",
+    "stage",
+    "feature",
+    "data"
+  ]
+}

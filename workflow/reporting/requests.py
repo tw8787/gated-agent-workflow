@@ -10,7 +10,7 @@ import os
 import uuid
 
 from workflow import SCHEMA_VERSION
-from workflow.core import desktop
+from workflow.core import desktop, settings
 from workflow.core.files import read_json, remove, write_json
 from workflow.core.paths import REQUEST
 from workflow.reporting import events
@@ -33,7 +33,14 @@ def current(root: str) -> dict | None:
     return read_json(os.path.join(root, REQUEST)) or None
 
 
-def open_request(root: str, kind: str, message: str, notify: bool = True) -> dict:
+def _wants_notice(root: str) -> bool:
+    try:
+        return settings.load(root).get("notifications.desktop")
+    except settings.SettingsError:
+        return True
+
+
+def open_request(root: str, kind: str, message: str) -> dict:
     """Opens a request, in place of any other, and tells the user."""
     title, command, choices = KINDS[kind]
     request = {
@@ -49,7 +56,7 @@ def open_request(root: str, kind: str, message: str, notify: bool = True) -> dic
     }
     write_json(os.path.join(root, REQUEST), request)
     events.emit(root, "request.opened", {"request": request})
-    if notify:
+    if _wants_notice(root):
         desktop.notify(title, message)
     return request
 

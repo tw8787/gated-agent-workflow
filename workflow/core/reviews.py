@@ -98,7 +98,9 @@ def start_recheck(root: str, kind: str) -> str:
     """
     current, kept = folder(root, kind), ""
     if os.path.isdir(current):
-        used = [int(name.rsplit("-", 1)[1]) for name in glob.glob(glob.escape(current) + "-pass-*") if name[-1].isdigit()]
+        used = [
+            int(name.rsplit("-", 1)[1]) for name in glob.glob(glob.escape(current) + "-pass-*") if name[-1].isdigit()
+        ]
         kept = f"{current}-pass-{max(used, default=0) + 1}"
         os.rename(current, kept)
     _save_base(root, kind, "recheck")

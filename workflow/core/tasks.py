@@ -90,6 +90,17 @@ def set_status(root: str, task: str, status: str) -> None:
     write_text(path, updated)
 
 
+def add_found(root: str, task: str, faults: list[str]) -> None:
+    """Records the faults a run saw in existing code, for the user's review."""
+    path = os.path.join(root, TASKS)
+    text = read_text(path)
+    lines = "".join(f"- Found: {' '.join(fault.split())}\n" for fault in faults)
+    pattern = rf"(^### {re.escape(task)}:(?:(?!^### ).)*?^- Status: [^\n]*\n)"
+    if lines:
+        updated = re.sub(pattern, lambda found: found.group(1) + lines, text, count=1, flags=re.MULTILINE | re.DOTALL)
+        write_text(path, updated)
+
+
 def next_task(tasks: list[Task]) -> Task | None:
     """The first task To do whose dependencies are all Done."""
     done = {task.id for task in tasks if task.status == "Done"}

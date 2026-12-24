@@ -17,7 +17,6 @@
     "spec-recheck": "a changed spec waits for its review",
     "last-completed:<stage>": "the last completed stage is <stage>"
   },
-  "allowed_without_state": ["move-stage"],
   "skills": {
     "add-milestone": {
       "invoke": [{ "stages": ["Milestone"] }],
@@ -90,10 +89,6 @@
         { "stages": ["Feature Closed"], "why": "a release check fix step reads its Documentation format" }
       ]
     },
-    "run-tests": {
-      "invoke": [{ "stages": ["Close", "Feature Closed"], "why": "the merge checks of close-feature and release-milestone" }],
-      "unattended": [{ "stages": ["Build", "User Review", "Documentation"], "why": "task runs, and fix tasks" }]
-    },
     "close-feature": {
       "invoke": [{ "stages": ["Close"] }],
       "unattended": []
@@ -104,14 +99,6 @@
     },
     "release-milestone": {
       "invoke": [{ "stages": ["Feature Closed"] }],
-      "unattended": []
-    },
-    "commit": {
-      "invoke": [{ "stages": ["*"], "why": "it has its own branch and type guards" }],
-      "unattended": [{ "stages": ["Documentation", "Feature Closed"], "why": "verify-documentation and release check fix steps; task runs never commit" }]
-    },
-    "move-stage": {
-      "invoke": [{ "stages": ["*"], "why": "the stage command refuses any move not listed under moves" }],
       "unattended": []
     }
   },

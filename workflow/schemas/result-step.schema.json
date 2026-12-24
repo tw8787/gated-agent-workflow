@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The result of a run that does one step of the workflow",
+  "type": "object",
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "succeeded",
+        "blocked",
+        "needs_input"
+      ],
+      "description": "succeeded: the work is done as asked. blocked: it cannot be done, and trying again will not help. needs_input: the user must decide something first."
+    },
+    "summary": {
+      "type": "string",
+      "description": "What was done, in one to three plain sentences.",
+      "minLength": 1
+    },
+    "needs": {
+      "type": "string",
+      "description": "What the user must do or decide. Empty when the outcome is succeeded."
+    },
+    "tried": {
+      "type": "string",
+      "description": "What was tried, what failed each time, and the suspected cause, so that the next run does not repeat it. Empty when the outcome is succeeded."
+    }
+  },
+  "required": [
+    "outcome",
+    "summary",
+    "needs",
+    "tried"
+  ],
+  "additionalProperties": false
+}

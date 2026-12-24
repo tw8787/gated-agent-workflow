@@ -1,7 +1,7 @@
 """Runs the release check's steps, one fresh Claude run each, then its scripted checks.
 
-.workflow/release-check/plan.md lists the looks. For each one a run looks (Opus,
-read-only) and writes its findings; then a run fixes what matters (Sonnet).
+.workflow/release-check/plan.md lists the looks. For each one a run looks,
+read-only, and writes its findings; then another run fixes what matters.
 When every look is done, checks that use no Claude run: lint, leftovers, and
 the full suite, in every variant the project's adapter names and in a clean
 clone, with the same test count each time.
@@ -10,31 +10,28 @@ Every step is derived from disk, and a run's claim is checked before the next:
 same branch, clean tree, no commit from a look. Bug hunts break the code on
 purpose, in a clone in the temp folder, never in the repository.
 
-The last line printed is "LOOP_RESULT: ready" or "LOOP_RESULT: intervention".
-
-    python scripts/run_release_check.py [--dry-run] [--no-watch]
+Every end is a request to the user (reporting/requests.py).
 """
 
-import argparse
 import hashlib
 import os
 import re
 import shutil
 import stat
 import subprocess
-import sys
 import tempfile
 from dataclasses import dataclass
 
-import desktop
-import project
-import state
-from files import current_branch, git, head, read_text, remove, write_text
-from loop_log import say, update_status
-from run_claude import Locked, loop_lock, run_claude
+from workflow.agents.runner import WHY_FAILED, run_agent
+from workflow.core import desktop, project, rules, settings, state
+from workflow.core.files import current_branch, git, head, read_text, remove, write_text
+from workflow.core.paths import RELEASE_CHECK as FOLDER
+from workflow.core.paths import skill
+from workflow.pipeline.lock import Locked, hold
+from workflow.reporting import activity, events, requests
+from workflow.reporting.console import say
 
-FOLDER = ".workflow/release-check"
-SKILL = ".claude/skills/release-check/SKILL.md"
+SKILL = skill("release-check")
 MAX_CHECK_ROUNDS = 3
 
 PROMPT = """\
@@ -43,9 +40,8 @@ Release check step run: read {skill} and do exactly one step, as its section 'A 
 Step: {id}
 {instruction}
 {notice}
-When the step is done and written to disk, print exactly one marker on its own line: RELEASE_STEP_DONE {id}
-If it cannot be done, write {folder}/handoff-note.md from the skill's template and print exactly one marker on its \
-own line: NEEDS_INTERVENTION
+Report succeeded only when the step is done and written to disk. If it cannot be done, report blocked or needs_input, \
+with what is needed and what was tried.
 """
 
 
@@ -81,15 +77,13 @@ class ReleaseCheck:
         try:
             self.adapter = project.load(self.root).adapter
             current = state.read_state(self.root)
-            allowed = state.loop_nodes(self.root, "release-check")
-        except (project.ConfigError, state.Refused) as error:
+            allowed = rules.command_stages("release-check")
+        except (project.ConfigError, state.Refused, rules.RulesError) as error:
             raise Stop(str(error)) from error
         if not os.path.isfile(self.path("plan.md")):
             raise Stop(f"{FOLDER}/plan.md is missing: invoke /release-check, which writes it.")
-        if current.node not in allowed:
-            raise Stop(
-                f"Current node is '{current.node}'. The state rules let the release check run only at: {', '.join(allowed)}."
-            )
+        if current.stage not in allowed:
+            raise Stop(f"The release check runs only at {', '.join(allowed)}. The work is at '{current.stage}'.")
         self.branch = state.branch_of(current.milestone)
         actual = current_branch(self.root)
         if not self.branch or actual != self.branch:
@@ -166,7 +160,7 @@ class ReleaseCheck:
         write_text(
             self.path("handoff-note.md"),
             f"# Handoff note - {step}\n\nStatus: Blocked - {reason}\n\n## What failed, and what was tried\n\n{reason}. "
-            f"Written by the loop, from what it saw.\n\n{detail}\n\n## Needed from the user\n\nA fix direction for this "
+            f"Written by the pipeline, from what it saw.\n\n{detail}\n\n## Needed from the user\n\nA fix direction for this "
             "step, or 'retry as is'.\n\n## Fix direction from the user\n",
         )
 
@@ -193,9 +187,7 @@ class ReleaseCheck:
     def run_checks(self) -> None:
         """Runs every check and writes checks.md."""
         commit, rounds = head(self.root), self.checks()["rounds"]
-        update_status(
-            self.root, state="running", needs_user="", current="scripted checks", step="Checking lint and leftovers"
-        )
+        activity.update(self.root, activity="Release check: the scripted checks", step="Checking lint and leftovers")
         say("scripted checks started")
         problems = [
             self.adapter.lint(self.adapter.source_files())[:2000],
@@ -204,11 +196,11 @@ class ReleaseCheck:
         ]
         counts = {}
         for variant in self.adapter.variants():
-            update_status(self.root, step=f"Running the full suite: {variant.label}")
+            activity.update(self.root, step=f"Running the full suite: {variant.label}")
             suite = self.adapter.run_suite(self.root, f"release-{variant.name}", **variant.options)
             counts[variant.label] = suite.tests
             problems.append(suite.problem and f"{variant.label}: {suite.problem}")
-        update_status(self.root, step="Running the full suite in a clean clone")
+        activity.update(self.root, step="Running the full suite in a clean clone")
         problem = self.make_clone()
         if not problem:
             suite = self.adapter.run_suite(self.clone, "release-clone")
@@ -245,7 +237,7 @@ class ReleaseCheck:
         if step.kind == "checks-fix":
             return (
                 f"Fix what failed in {FOLDER}/checks.md, following 'checks-fix' in the section 'A fix'. "
-                "Do not edit checks.md: the loop runs the checks again."
+                "Do not edit checks.md: the checks run again after you."
             )
         if step.kind == "fix":
             return (
@@ -268,13 +260,10 @@ class ReleaseCheck:
 
     def problem_after(self, step: Step, run, before: str) -> str:
         """Why a run's claim does not hold, or ""."""
-        if run.marker("NEEDS_INTERVENTION"):
-            return "the step asked for the user"
-        if not run.marker(rf"RELEASE_STEP_DONE\s+{re.escape(step.id)}"):
-            return {
-                "TurnCap": "the run reached the turn cap: it is stuck, so it is not run again",
-                "UsageLimit": "the usage limit stopped the run again and again",
-            }.get(run.outcome, "the run ended without reporting this step")
+        if run.outcome == "failed":
+            return WHY_FAILED[run.reason]
+        if run.outcome != "succeeded":
+            return f"{run.summary} {run.result['needs']}".strip()
         if run.workflow_changes:
             return f"workflow files changed while it ran: {', '.join(run.workflow_changes)}"
         if current_branch(self.root) != self.branch:
@@ -289,7 +278,7 @@ class ReleaseCheck:
 
     def run_step(self, step: Step) -> None:
         """Runs one step and checks its claim. Raises Stop when it is not done."""
-        model = "opus" if step.kind == "look" else "sonnet"
+        model = settings.load(self.root).get("models.review" if step.kind == "look" else "models.build")
         if step.kind == "look" and step.look.startswith("hunt-"):
             problem = self.make_clone()
             if problem:
@@ -300,34 +289,30 @@ class ReleaseCheck:
         if tree:
             notice += (
                 "\nThe working tree has uncommitted changes, most likely partial work from a cut-off run of this step. Read "
-                "git status and git diff first, then finish or redo it. If the changes do not belong to this step, stop with "
-                f"NEEDS_INTERVENTION and name them.\n{tree}\n"
+                "git status and git diff first, then finish or redo it. If the changes do not belong to this step, report "
+                f"blocked and name them.\n{tree}\n"
             )
         note = self.handoff(step.id)
         if note:
             notice += f"\nAn earlier run stopped on this step. Follow the fix direction, and do not redo what was tried:\n{note}\n"
         say(f"{step.id} started ({model})")
-        update_status(self.root, state="running", needs_user="", current=step.id)
+        activity.update(self.root, activity=f"Release check: {step.id}")
         before = head(self.root)
         prompt = PROMPT.format(
             skill=SKILL, id=step.id, instruction=self.instruction(step), notice=notice, folder=FOLDER
         )
-        run = run_claude(
-            self.root, prompt, model, step.id, "release-check", r"RELEASE_STEP_DONE\s+\S+|NEEDS_INTERVENTION"
-        )
+        run = run_agent(self.root, prompt, "result-step", model, step.id, "release-check")
         problem = self.problem_after(step, run, before)
         if problem:
             if self.handoff(step.id) in ("", note):
-                self.write_handoff(step.id, problem, "\n".join(run.raw.splitlines()[-5:]))
-            raise Stop(f"The release check stopped at {step.id}: {problem}. Next: invoke /release-check.")
+                self.write_handoff(step.id, problem, run.result.get("tried") or run.tail(5))
+            raise Stop(f"{step.id} stopped: {problem}")
         if note:
             remove(self.path("handoff-note.md"))
         if head(self.root) != before:
-            publisher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "git_publish.py")
-            if subprocess.run([sys.executable, publisher, "push", self.branch], cwd=self.root, check=False).returncode:
-                print(
-                    f"Warning: pushing {self.branch} failed. The commits are safe locally; the next fix pushes again."
-                )
+            pushed = subprocess.run(["git", "-C", self.root, "push", "origin", self.branch], check=False)
+            if pushed.returncode:
+                say(f"Pushing {self.branch} failed. The commits are safe here, and the next fix pushes again.")
         if step.kind == "checks-fix":  # the checks run again even when the fix needed no commit
             text = read_text(self.path("checks.md"))
             write_text(self.path("checks.md"), re.sub(r"^Status: Failed", "Status: Retry", text, flags=re.MULTILINE))
@@ -339,8 +324,10 @@ class ReleaseCheck:
         if problem:
             raise Stop(problem)
         try:
-            with loop_lock(self.root, wait_for_orphans=True):
-                update_status(self.root, reset=True, node="Release check", state="running", needs_user="")
+            with hold(self.root, wait_for_orphans=True):
+                activity.update(self.root, reset=True, activity="Release check")
+                requests.close(self.root)
+                events.emit(self.root, "pipeline.started", {"pipeline": "release-check"})
                 while True:
                     step = self.next_step()
                     if step.kind == "ready":
@@ -348,49 +335,44 @@ class ReleaseCheck:
                     if step.kind == "broken":
                         if not read_text(self.path("handoff-note.md")):
                             self.write_handoff(step.id, step.detail)
-                        raise Stop(f"The release check stopped: {step.detail} Next: invoke /release-check.")
+                        raise Stop(f"The release check stopped: {step.detail}")
                     if step.kind == "tick":
                         self.tick_fixed(step.look)
                     elif step.kind == "checks":
                         self.run_checks()
                     else:
                         self.run_step(step)
-        except Locked as error:
-            raise Stop(str(error)) from error
         finally:
             self.remove_clone()
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dry-run", action="store_true", help="print the next step and stop")
-    parser.add_argument("--no-watch", action="store_true", help="do not open the watch window")
-    parser.add_argument("--root", default=os.getcwd())
-    options = parser.parse_args()
-    check = ReleaseCheck(options.root)
-    message, code = (
-        "The release check is done. Next: the release question, in the session that launched it, or /release-check.",
-        0,
-    )
+def run(root: str, window: bool = True) -> int:
+    """Runs the release check and tells the user how it ended. Exit code 0 when the milestone is ready."""
+    check, chosen = ReleaseCheck(root), settings.load(root)
+    kind, message = "approve_release", "Every look and every check is done."
     try:
         check.check_ready()
-        if options.dry_run:
-            step = check.next_step()
-            print(f"Next step: {step.id}" + (f" - {step.detail}" if step.detail else ""))
-            return 0
-        desktop.keep_awake()
-        if not options.no_watch:
-            desktop.open_watcher(options.root)
+        if chosen.get("keep_awake"):
+            desktop.keep_awake()
+        if window and chosen.get("notifications.window"):
+            desktop.open_window(root)
         check.run()
+    except Locked as error:  # the request on disk belongs to the pipeline that holds the lock
+        print(error)
+        return 1
     except Stop as stop:
-        message, code = str(stop), 1
-    print(message)
-    update_status(options.root, node="Release check", state="stopped", needs_user=message, step="")
-    desktop.notify("The release check needs attention", message)
-    print(f"LOOP_RESULT: {'intervention' if code else 'ready'}")
-    return code
+        kind, message = "unblock_release", str(stop)
+    ready = kind == "approve_release"
+    data = {"pipeline": "release-check", "expected": ready, "message": message}
+    events.emit(root, "pipeline.stopped", data)
+    request = requests.open_request(root, kind, message)
+    say(f"{request['title']}. {message} Next: {request['command']}")
+    return 0 if ready else 1
 
 
-if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+def next_step(root: str) -> str:
+    """The step a run would start with, for --dry-run."""
+    check = ReleaseCheck(root)
+    check.check_ready()
+    step = check.next_step()
+    return step.id + (f": {step.detail}" if step.detail else "")

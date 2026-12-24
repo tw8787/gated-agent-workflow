@@ -11,8 +11,7 @@
       "Write",
       "Edit",
       "Bash",
-      "Skill",
-      "Bash(python scripts/git_publish.py*)"
+      "Skill"
     ],
     "ask": [
       "Edit(/workflow.json)",
@@ -23,51 +22,27 @@
       "Bash(git merge *)",
       "Bash(git tag)",
       "Bash(git tag *)",
-      "Bash(*set_state.py*--manual*)",
-      "Bash(*set_state.py*Verify Documentation*)"
+      "Bash(*workflow stage*--manual*)",
+      "Bash(*workflow stage*Documentation*)"
     ],
-    "defaultMode": "acceptEdits",
     "deny": [
       "Bash(git commit --no-verify)",
       "Bash(git commit --no-verify *)",
       "Bash(git commit * --no-verify *)"
-    ]
+    ],
+    "defaultMode": "acceptEdits"
   },
   "hooks": {
     "PreToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-folders.py\"",
-            "shell": "bash",
-            "timeout": 10,
-            "statusMessage": "Checking protected paths"
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-unattended.py\"",
-            "shell": "bash",
-            "timeout": 10,
-            "statusMessage": "Checking unattended-run protection"
-          }
-        ]
-      },
       {
         "matcher": "Skill|Read|Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/enforce-state.py\"",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/workflow\" hook pre-tool-use",
             "shell": "bash",
             "timeout": 10,
-            "statusMessage": "Checking the workflow state rules"
+            "statusMessage": "Checking the workflow's rules"
           }
         ]
       }
@@ -77,10 +52,10 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/enforce-state.py\"",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/workflow\" hook prompt",
             "shell": "bash",
             "timeout": 10,
-            "statusMessage": "Checking the workflow state rules"
+            "statusMessage": "Checking the workflow's rules"
           }
         ]
       }
@@ -90,7 +65,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/load-workflow.py\"",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/workflow\" hook session-start",
             "shell": "bash",
             "timeout": 10,
             "statusMessage": "Loading the workflow"

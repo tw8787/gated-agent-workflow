@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "What the workflow waits for the user to do",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "integer"
+    },
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "approve_spec",
+        "answer_questions",
+        "review_feature",
+        "unblock_task",
+        "close_feature",
+        "unblock_release",
+        "approve_release",
+        "fix_setup"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "description": "One line."
+    },
+    "message": {
+      "type": "string",
+      "description": "What happened, and what is needed."
+    },
+    "choices": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "command": {
+      "type": "string",
+      "description": "The Claude Code command that answers it. Empty when there is none."
+    },
+    "opened": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T"
+    },
+    "respond": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Reserved: how to answer from outside Claude Code. Always null for now."
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "kind",
+    "title",
+    "message",
+    "choices",
+    "command",
+    "opened",
+    "respond"
+  ],
+  "additionalProperties": false
+}

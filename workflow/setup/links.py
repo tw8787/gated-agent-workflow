@@ -1,36 +1,30 @@
-"""Links this workflow into a project, so one checkout serves every branch of it.
+"""Links the workflow into a project, so one checkout serves every branch of it.
 
-    python link.py <project>            make or repair the links
-    python link.py <project> --remove   take them out again
-
-Links .claude/skills, .claude/hooks, .claude/workflow and scripts. On Windows
-they are directory junctions, which need no administrator rights; elsewhere
-symbolic links. A folder that is not already a link is never touched: move its
-content out of the way first.
-
-Move every branch over before linking: a project is refused while any local
-branch still tracks one of these folders, because checking that branch out
-would write its old files through the links into this repository. The same goes
-for an old tag or commit, which this cannot check: look at those in a separate
-clone, or --remove the links first.
+The project gets .claude/workflow and one link for each skill, beside the
+skills it has of its own. On Windows they are directory junctions, which need
+no administrator rights; elsewhere symbolic links. A folder that is not a link
+is never touched.
 """
 
-import argparse
 import os
 import subprocess
-import sys
 
-REPOSITORY = os.path.dirname(os.path.abspath(__file__))
-LINKS = {
-    ".claude/skills": "skills",
-    ".claude/hooks": "hooks",
-    ".claude/workflow": "workflow",
-    "scripts": "scripts",
-}
+from workflow import PACKAGE, REPOSITORY
+from workflow.core.files import git, git_ok
+from workflow.core.paths import SKILLS
+
+PACKAGE_LINK = ".claude/workflow"
 
 
 class Refused(Exception):
     """Linking would lose or leak something."""
+
+
+def wanted() -> dict[str, str]:
+    """Every link a project needs, and the folder behind it."""
+    source = os.path.join(REPOSITORY, "skills")
+    skills = {f"{SKILLS}/{name}": os.path.join(source, name) for name in sorted(os.listdir(source))}
+    return {PACKAGE_LINK: PACKAGE, **skills}
 
 
 def is_link(path: str) -> bool:
@@ -46,7 +40,7 @@ def is_link(path: str) -> bool:
 def remove_link(path: str) -> None:
     """Removes the link itself, never what it points to."""
     if not is_link(path):
-        raise Refused(f"{path} is not a link; it is left alone.")
+        raise Refused(f"{path} is not a link. It is left alone.")
     if os.name == "nt":
         os.rmdir(path)
     else:
@@ -55,76 +49,55 @@ def remove_link(path: str) -> None:
 
 def make_link(path: str, target: str) -> None:
     """Makes a folder link."""
-    if os.name == "nt":
-        # mklink reads a forward slash as a switch.
-        command = ["cmd", "/c", "mklink", "/J", os.path.normpath(path), os.path.normpath(target)]
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
-        if result.returncode:
-            raise Refused(f"{path} could not be linked: {(result.stderr or result.stdout).strip()}")
-    else:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.name != "nt":
         os.symlink(target, path, target_is_directory=True)
+        return
+    # mklink reads a forward slash as a switch.
+    command = ["cmd", "/c", "mklink", "/J", os.path.normpath(path), os.path.normpath(target)]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.returncode:
+        raise Refused(f"{path} could not be linked: {(result.stderr or result.stdout).strip()}")
 
 
-def git(project: str, *arguments: str) -> subprocess.CompletedProcess:
-    """Runs git in the project."""
-    return subprocess.run(["git", "-C", project, *arguments], capture_output=True, text=True, check=False)
+def leads_to(path: str, target: str) -> bool:
+    """True when the path is a link to the target."""
+    return is_link(path) and os.path.normcase(os.path.realpath(path)) == os.path.normcase(os.path.realpath(target))
 
 
-def tracking_branches(project: str) -> list[str]:
-    """The local branches that hold files in a linked folder."""
-    branches = git(project, "for-each-ref", "--format=%(refname:short)", "refs/heads").stdout.split()
-    return [
-        name for name in branches if git(project, "ls-tree", "-r", "--name-only", name, "--", *LINKS).stdout.strip()
-    ]
+def stale(root: str) -> list[str]:
+    """Links into this repository that are no longer wanted, such as a skill that was renamed."""
+    folder, names = os.path.join(root, SKILLS), wanted()
+    found = []
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) and not is_link(folder) else []:
+        path = os.path.join(folder, name)
+        inside = os.path.normcase(os.path.realpath(path)).startswith(os.path.normcase(os.path.realpath(REPOSITORY)))
+        if is_link(path) and f"{SKILLS}/{name}" not in names and (inside or not os.path.exists(path)):
+            found.append(f"{SKILLS}/{name}")
+    return found
 
 
-def check(project: str) -> None:
-    """Raises Refused unless every link can be made safely, before any is."""
-    if git(project, "rev-parse", "--is-inside-work-tree").returncode:
-        raise Refused(f"{project} is not a git repository.")
-    branches = tracking_branches(project)
-    if branches:
-        raise Refused(
-            f"these branches still track the workflow's folders: {', '.join(branches)}. Checking one out would write "
-            "its old files into this repository. Remove the folders from git on every branch first."
-        )
-    for folder in LINKS:
-        path = os.path.join(project, folder)
-        if git(project, "ls-files", "--", folder).stdout.strip():
-            raise Refused(
-                f"git still tracks {folder}. Run `git rm -r --cached {folder}`, move the folder away, and commit."
+def problem(root: str) -> str:
+    """Why the links cannot be made safely, or "".
+
+    A branch that still tracks one of these folders is refused: checking it out
+    would write its old files through the links into this repository.
+    """
+    paths = list(wanted())
+    if git_ok(root, "rev-parse", "--verify", "--quiet", "HEAD"):
+        branches = git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads").split()
+        tracking = [name for name in branches if git(root, "ls-tree", "-r", "--name-only", name, "--", *paths).strip()]
+        if tracking:
+            return (
+                f"git tracks files where a link must go, on: {', '.join(tracking)}. Checking one of these branches out "
+                "would write them into the workflow's own repository. Remove the files from git on every branch first."
             )
-        if os.path.lexists(path) and not is_link(path):
-            raise Refused(f"{folder} exists and is not a link. Move it out of the way first.")
-        if git(project, "check-ignore", "-q", "--", folder).returncode:
-            lines = "\n".join(f"/{name}" for name in LINKS)
-            raise Refused(
-                f"git does not ignore {folder}. Add these lines to .gitignore (no slash at the end):\n{lines}"
-            )
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("project")
-    parser.add_argument("--remove", action="store_true")
-    options = parser.parse_args()
-    project = os.path.abspath(options.project)
-    try:
-        if not options.remove:
-            check(project)
-        for folder, source in LINKS.items():
-            path = os.path.join(project, folder)
-            if os.path.lexists(path):
-                remove_link(path)
-            if not options.remove:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                make_link(path, os.path.join(REPOSITORY, source))
-                print(f"{folder} -> {os.path.join(REPOSITORY, source)}")
-    except Refused as error:
-        print(f"link refused: {error}")
-        return 1
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+    if is_link(os.path.join(root, SKILLS)):
+        return f"{SKILLS} is itself a link. Remove it first: each skill gets a link of its own."
+    for path, target in wanted().items():
+        full = os.path.join(root, path)
+        if os.path.lexists(full) and not is_link(full):
+            return f"{path} exists and is not a link. Rename it, or move it away."
+        if is_link(full) and not leads_to(full, target) and os.path.exists(full):
+            return f"{path} is a link to {os.path.realpath(full)}. Remove it first."
+    return ""

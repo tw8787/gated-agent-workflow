@@ -7,9 +7,8 @@ import subprocess
 from dataclasses import dataclass, field
 from xml.etree import ElementTree
 
-from files import read_text, remove
-
-SUITE_TIMEOUT_SECONDS = 600
+from workflow.core import settings
+from workflow.core.files import read_text, remove
 
 
 @dataclass(frozen=True)
@@ -111,6 +110,7 @@ class BaseAdapter:
         junit = os.path.join(self.artifacts, f"{report}.xml")
         log = os.path.join(self.artifacts, f"{report}.log")
         remove(junit)
+        timeout = settings.load(self.root).get("runs.suite_timeout_seconds")
         with open(log, "wb") as handle:
             try:
                 subprocess.run(
@@ -119,11 +119,11 @@ class BaseAdapter:
                     stdin=subprocess.DEVNULL,
                     stdout=handle,
                     stderr=subprocess.STDOUT,
-                    timeout=SUITE_TIMEOUT_SECONDS,
+                    timeout=timeout,
                     check=False,
                 )
             except subprocess.TimeoutExpired:
-                return SuiteResult(0, f"The full suite did not finish in {SUITE_TIMEOUT_SECONDS} s; it was stopped.")
+                return SuiteResult(0, f"The full suite did not finish in {timeout} s; it was stopped.")
         return read_junit(junit, f"artifacts/{report}.log")
 
     def tool(self, command: list[str]) -> str:

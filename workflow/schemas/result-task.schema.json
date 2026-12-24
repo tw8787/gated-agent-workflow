@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The result of a task run",
+  "type": "object",
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "succeeded",
+        "blocked",
+        "needs_input"
+      ],
+      "description": "succeeded: the work is done as asked. blocked: it cannot be done, and trying again will not help. needs_input: the user must decide something first."
+    },
+    "summary": {
+      "type": "string",
+      "description": "What was done, in one to three plain sentences.",
+      "minLength": 1
+    },
+    "needs": {
+      "type": "string",
+      "description": "What the user must do or decide. Empty when the outcome is succeeded."
+    },
+    "tried": {
+      "type": "string",
+      "description": "What was tried, what failed each time, and the suspected cause, so that the next run does not repeat it. Empty when the outcome is succeeded."
+    },
+    "already_done": {
+      "type": "boolean",
+      "description": "True when an earlier task or run had done all of it, so there is nothing to commit."
+    },
+    "commits": {
+      "type": "array",
+      "description": "The commits to make, in order. Every changed path is in exactly one. Empty when blocked or already done.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "The subject, type(system): summary, then a blank line and a body if one is needed.",
+            "minLength": 1
+          },
+          "files": {
+            "type": "array",
+            "description": "Every changed path that belongs to this commit.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "message",
+          "files"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "found": {
+      "type": "array",
+      "description": "Faults seen in existing code that are not this task's to fix: the file, the function, what goes wrong, and an example.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "outcome",
+    "summary",
+    "needs",
+    "tried",
+    "already_done",
+    "commits",
+    "found"
+  ],
+  "additionalProperties": false
+}

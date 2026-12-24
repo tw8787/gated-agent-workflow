@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The result of a reviewer",
+  "type": "object",
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "succeeded",
+        "blocked",
+        "needs_input"
+      ],
+      "description": "succeeded: the work is done as asked. blocked: it cannot be done, and trying again will not help. needs_input: the user must decide something first."
+    },
+    "summary": {
+      "type": "string",
+      "description": "What was done, in one to three plain sentences.",
+      "minLength": 1
+    },
+    "needs": {
+      "type": "string",
+      "description": "What the user must do or decide. Empty when the outcome is succeeded."
+    },
+    "tried": {
+      "type": "string",
+      "description": "What was tried, what failed each time, and the suspected cause, so that the next run does not repeat it. Empty when the outcome is succeeded."
+    },
+    "checked": {
+      "type": "array",
+      "description": "Every item of the checklist, in order.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "What was checked, one line."
+          },
+          "passed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "item",
+          "passed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "One line.",
+            "minLength": 1
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "blocking",
+              "minor"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "description": "The question or kind the checklist names."
+          },
+          "where": {
+            "type": "string",
+            "description": "The file and line, or the document and section."
+          },
+          "evidence": {
+            "type": "string",
+            "description": "What shows it: a quote, a line of code, the output of a run.",
+            "minLength": 1
+          },
+          "effect": {
+            "type": "string",
+            "description": "What goes wrong if it is left."
+          },
+          "new_evidence": {
+            "type": "string",
+            "description": "Only when the finding was rejected before: what is new. Else empty."
+          }
+        },
+        "required": [
+          "title",
+          "severity",
+          "category",
+          "where",
+          "evidence",
+          "effect",
+          "new_evidence"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "outcome",
+    "summary",
+    "needs",
+    "tried",
+    "checked",
+    "findings"
+  ],
+  "additionalProperties": false
+}

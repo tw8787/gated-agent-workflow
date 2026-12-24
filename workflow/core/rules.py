@@ -79,9 +79,7 @@ def refusal(root: str, skill: str, state, unattended: bool) -> str:
         if entry is None:
             return f"{skill} has no entry in {FILE}, so it runs nowhere."
         if state is None:
-            if skill in rules.get("allowed_without_state", []):
-                return ""
-            return f"{STATE} is missing, so {skill} cannot run. Recreate the state first."
+            return f"{STATE} is missing, so {skill} cannot run. Recreate it with the stage command and --manual."
         if state.stage not in rules["stages"]:
             return f"{STATE} names the stage '{state.stage}', which {FILE} does not list."
         entries = entry["unattended" if unattended else "invoke"]

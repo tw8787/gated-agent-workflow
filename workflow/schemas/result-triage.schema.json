@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The result of a triage",
+  "type": "object",
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "succeeded",
+        "blocked",
+        "needs_input"
+      ],
+      "description": "succeeded: the work is done as asked. blocked: it cannot be done, and trying again will not help. needs_input: the user must decide something first."
+    },
+    "summary": {
+      "type": "string",
+      "description": "What was done, in one to three plain sentences.",
+      "minLength": 1
+    },
+    "needs": {
+      "type": "string",
+      "description": "What the user must do or decide. Empty when the outcome is succeeded."
+    },
+    "tried": {
+      "type": "string",
+      "description": "What was tried, what failed each time, and the suspected cause, so that the next run does not repeat it. Empty when the outcome is succeeded."
+    },
+    "verdicts": {
+      "type": "array",
+      "description": "One for each merged finding.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "blocking",
+              "minor"
+            ]
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "rejected",
+              "question"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, with the evidence.",
+            "minLength": 1
+          },
+          "question": {
+            "type": "string",
+            "description": "Only for a question: what the user must decide, with a recommendation. Else empty."
+          },
+          "applied": {
+            "type": "string",
+            "description": "Only for an accepted finding: the task added, or the section changed. Else empty."
+          },
+          "sources": {
+            "type": "array",
+            "description": "The findings merged here, such as reviewer 1 finding 2.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "severity",
+          "verdict",
+          "reason",
+          "question",
+          "applied",
+          "sources"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "outcome",
+    "summary",
+    "needs",
+    "tried",
+    "verdicts"
+  ],
+  "additionalProperties": false
+}

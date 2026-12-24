@@ -1,41 +1,32 @@
-"""Builds the task list's tasks, one at a time, each in a fresh Claude run.
+"""Builds the tasks one at a time, each in a fresh run.
 
-The loop, not the run, decides whether a task is done: it checks the branch,
-the protected paths, the tests the task may touch, lint, the full suite, and
-the commit plan, then makes the commits itself (task_check.py). A task that
-fails is Blocked, with its reason in .workflow/handoff-note.md, and the loop
-stops for the user.
+The pipeline, not the run, decides whether a task is done. It checks the
+branch, the protected paths, the tests the task may touch, lint, the full
+suite, and the commits the run named, then makes them itself (task_check.py). A
+task that fails is Blocked, with the reason in .workflow/handoff-note.md.
 
-Everything resumes from disk. A task left In progress by a shutdown goes back
-to To do with its partial work kept; the lock of a dead loop is cleared.
-
-The loop never moves the state: the chain does, or the implement-tasks skill.
-
-    python scripts/run_task_loop.py [--fix-tasks]
+Everything resumes from disk: a task a shutdown left In progress goes back to
+To do, its partial work kept.
 """
 
-import argparse
 import os
-import re
-import sys
 import time
 
-import desktop
-import project
-import state
-from files import GitError, current_branch, git, head, read_text, remove, write_text
-from loop_log import format_estimate, log_task_time, now, say, seconds_per_unit, task_units, update_status
-from run_claude import Locked, Run, loop_lock, run_claude
-from task_check import COMMIT_PLAN, check_already_done, check_done, make_commits
-from task_list import Task, next_task, read_tasks, set_status
+from workflow.agents.runner import WHY_FAILED, Run, run_agent
+from workflow.core import project, rules, settings, state
+from workflow.core.files import GitError, current_branch, git, head, read_text, remove, write_text
+from workflow.core.paths import HANDOFF, SPEC, TASKS, skill
+from workflow.core.tasks import Task, add_found, next_task, read_tasks, set_status
+from workflow.pipeline.lock import hold
+from workflow.pipeline.stop import Stop
+from workflow.pipeline.task_check import check_already_done, check_done, make_commits
+from workflow.reporting import activity, estimate, events
+from workflow.reporting.console import say
 
-HANDOFF = ".workflow/handoff-note.md"
-PROCESS = ".claude/skills/implement-tasks/TASK-RUN.md"
-MODEL = "sonnet"
-MARKER = r"TASK_DONE\s+task-\S+|TASK_ALREADY_DONE\s+task-\S+|NEEDS_INTERVENTION"
+INSTRUCTIONS = skill("build-tasks", "build-one-task.md")
 
 PROMPT = """\
-Read {process} and follow it for one task.
+Read {instructions} and follow it for one task.
 
 Task: {task.id} - {task.goal}
 Spec section: {task.spec_section}
@@ -45,39 +36,35 @@ Documentation to update: {task.docs}
 Code files: {task.code_files}
 Conventions: {conventions}
 {feedback}{handoff}
-Work the task. Do not commit and do not change any Status line: write {plan} as it describes, \
-and the loop checks the task and makes the commits.
-When the task is done, print exactly one marker on its own line: TASK_DONE {task.id}.
-If an earlier task or round already did all of this task's work, so there is nothing to commit, \
-print exactly one marker on its own line: TASK_ALREADY_DONE {task.id}.
-If it cannot be done, write {note} as it describes and print exactly one marker on its own line: \
-NEEDS_INTERVENTION.
+Do not commit, and do not change a Status line: name the commits in your result, and the pipeline checks the task and \
+makes them.
 """
 
 FEEDBACK = """
-Feedback for this round (this is work; do not assume the Acceptance above is met - a Major update may have \
-changed it, so check each criterion and each listed test against the code and build what is missing, test-first):
+Feedback for this round. It is work: the Acceptance above may have changed too, so check each criterion and each \
+listed test against the code, and build what is missing, test first.
 {text}
 """
 
 EARLIER_NOTE = """
-Handoff note for this task (an earlier run stopped on it - read it first, follow the user's fix direction, \
-do not redo what it says was tried):
+An earlier run stopped on this task. Read its note first, follow the user's direction, and do not redo what it tried.
 {text}
 """
 
+FAILED_AS = {
+    "turn_limit": "used all its turns",
+    "interrupted": "ended without reporting",
+    "usage_limit": "usage limit, retry as is",
+    "budget": "token budget used, retry as is",
+}
 
-class Stop(Exception):
-    """Ends the loop with a message for the user."""
 
+class Build:
+    """One pass over the task list."""
 
-class Loop:
-    """One run of the loop over the task list."""
-
-    def __init__(self, root: str, fix_tasks: bool):
+    def __init__(self, root: str, fixes: bool):
         self.root = root
-        self.fix_tasks = fix_tasks
-        self.started = now()
+        self.fixes = fixes
 
     def path(self, relative: str) -> str:
         """An absolute path in the project."""
@@ -86,38 +73,33 @@ class Loop:
     # --- Before the first task ---
 
     def check_ready(self) -> None:
-        """Raises Stop unless the loop may run here and now."""
+        """Raises Stop unless tasks may be built here and now."""
+
+        def refuse(reason: str) -> Stop:
+            return Stop("fix_setup", reason)
+
         try:
             self.project = project.load(self.root)
             current = state.read_state(self.root)
-            allowed = state.loop_nodes(self.root, "task-loop-fixes" if self.fix_tasks else "task-loop")
-        except (project.ConfigError, state.Refused) as error:
-            raise Stop(f"{error} Stop.") from error
-        for needed in (".workflow/tasks.md", ".workflow/spec.md", PROCESS):
+            allowed = rules.command_stages("build-fixes" if self.fixes else "build")
+        except (project.ConfigError, state.Refused, rules.RulesError) as error:
+            raise refuse(str(error)) from error
+        if current.stage not in allowed:
+            raise refuse(f"Tasks are built only at {', '.join(allowed)}. The work is at '{current.stage}'.")
+        documents = (f"docs/features/{current.feature}", f"docs/milestones/{current.milestone}")
+        for needed in (TASKS, SPEC, INSTRUCTIONS, self.project.conventions, *documents):
             if not os.path.isfile(self.path(needed)):
-                raise Stop(f"{needed} is missing. Stop.")
-        if not os.path.isfile(self.path(self.project.conventions)):
-            raise Stop(f"{self.project.conventions}, the conventions workflow.json names, is missing. Stop.")
+                raise refuse(f"{needed} is missing.")
         problem = self.project.adapter.missing()
         if problem:
-            raise Stop(f"{problem} Stop.")
-        if current.node not in allowed:
-            raise Stop(
-                f".workflow/state.md says Current node: '{current.node}'. The state rules let this loop run only at: "
-                f"{', '.join(allowed)}. Stop."
-            )
+            raise refuse(problem)
         self.branch = state.branch_of(current.feature)
-        if not self.branch or not state.branch_of(current.milestone):
-            raise Stop(".workflow/state.md has no feature or milestone picked. Stop.")
-        for document in (f"docs/features/{current.feature}", f"docs/milestones/{current.milestone}"):
-            if not os.path.isfile(self.path(document)):
-                raise Stop(f"{document} is missing. Stop. Files on disk win.")
         actual = current_branch(self.root)
         if actual != self.branch:
-            raise Stop(f"Not on the feature branch. Expected {self.branch}, on {actual}. Stop.")
+            raise refuse(f"The feature branch {self.branch} is not checked out: the branch is {actual or 'detached'}.")
 
     def recover(self) -> None:
-        """Puts a task a stopped loop left In progress back to To do, its partial work kept."""
+        """Puts a task that a stopped pipeline left In progress back to To do, its work kept."""
         for task in read_tasks(self.root):
             if task.status != "In progress":
                 continue
@@ -126,12 +108,11 @@ class Loop:
             if tree:
                 self.add_to_note(
                     task,
-                    "## Partial attempt in the working tree\n\n"
-                    f"A loop stopped while {task.id} was In progress (a shutdown, an update restart, or a closed "
-                    f"session). Its uncommitted changes are still in the working tree:\n\n```\n{tree}\n```\n\n"
-                    "Read git diff first. Keep what is right, finish the rest; nothing was deleted.\n",
+                    "## Partial work in the working tree\n\n"
+                    f"The pipeline stopped while {task.id} was In progress. Its changes are still there:\n\n"
+                    f"```\n{tree}\n```\n\nRead git diff first. Keep what is right and finish the rest.\n",
                 )
-            say(f"Recovered {task.id}: it was left In progress; set back to To do.")
+            say(f"{task.short_id} was left In progress. It is To do again.")
 
     # --- The handoff note ---
 
@@ -140,202 +121,115 @@ class Loop:
         text = read_text(self.path(HANDOFF))
         return text if task.id in text else ""
 
-    def add_to_note(self, task: Task, section: str, header: str = "") -> None:
+    def add_to_note(self, task: Task, section: str) -> None:
         """Adds a section to the task's note, starting the note when there is none."""
-        start = self.note_for(task)
-        if not start:
-            start = f"# Handoff note - {task.id}\n\nTask: {task.id} - {task.goal}\n{header}"
+        start = self.note_for(task) or f"# Handoff note: {task.id}\n\n{task.goal}\n"
         write_text(self.path(HANDOFF), f"{start}\n{section}")
 
-    def block(self, task: Task, reason: str, detail: str, output: str) -> Stop:
+    def block(self, task: Task, reason: str, detail: str, run: Run) -> Stop:
         """Blocks the task, its reason in the handoff note. Returns the Stop to raise."""
         tree = git(self.root, "status", "--short").strip("\n") or "None."
-        tail = "\n".join(output.splitlines()[-40:])
-        self.add_to_note(
-            task,
-            f"## Stopped by the loop: {reason}\n\n{detail}\n\n"
-            f"### Uncommitted changes in the working tree\n\n```\n{tree}\n```\n\n"
-            f"### Run output (last 40 lines)\n\n```\n{tail}\n```\n",
-            header=(
-                f"Status: Blocked (failure-blocked) - {reason}\nSpec section: {task.spec_section}\n\n"
-                "## Needed from the user\n\nA fix direction for this task, or 'retry as is'.\n"
-            ),
-        )
-        set_status(self.root, task.id, f"Blocked (failure-blocked) - {reason} - see {HANDOFF}")
-        return Stop(
-            f"Task {task.id} is Blocked: {reason}. The reason is in {HANDOFF}. "
-            "Next: invoke /implement-tasks and give a fix direction."
-        )
-
-    # --- Progress ---
-
-    def progress(self, task: Task | None = None, result: str = "") -> str:
-        """Writes the progress to the status. Returns the time left, for a progress line."""
-        tasks = read_tasks(self.root)
-        done = sum(one.status == "Done" for one in tasks)
-        rate = seconds_per_unit(self.root)
-        left = rate * sum(task_units(one.tests, one.code_files) for one in tasks if one.status != "Done")
-        mine = rate * task_units(task.tests, task.code_files) if task else 0
-        fields = {
-            "node": "Implement Tasks", "state": "running", "needs_user": "",
-            "progress_done": done, "progress_total": len(tasks), "progress_unit": "tasks",
-            "progress_percent": 100 * done // len(tasks) if tasks else 0,
-            # A task past its own estimate is still running: never count below a quarter of it.
-            "eta_seconds": int(left), "eta_floor_seconds": int(left - mine * 0.75), "eta_from": now(),
-            "eta_note": "then the Implementation critic loop",
-            "loop_started": self.started,
-        }  # fmt: skip
-        if task:
-            fields["current"] = f"{task.id} - {task.goal}"
-        if result:
-            fields["last_result"] = result
-        update_status(self.root, **fields)
-        return format_estimate(left)
+        needs = run.result.get("needs") or "A direction for this task, or 'retry as is'."
+        parts = [f"## Stopped: {reason}", detail, "## Needed from the user", needs]
+        if run.result.get("tried"):
+            parts += ["## What was tried", run.result["tried"]]
+        parts += ["## Changes left in the working tree", f"```\n{tree}\n```"]
+        if not run.result:
+            parts += ["## The last lines the run printed", f"```\n{run.tail(40)}\n```"]
+        self.add_to_note(task, "\n\n".join(parts) + "\n")
+        set_status(self.root, task.id, f"Blocked - {reason}")
+        events.emit(self.root, "task.blocked", {"task": task.id, "title": task.goal, "reason": reason})
+        return Stop("unblock_task", f"{task.short_id} ({task.goal}): {reason}. {needs}")
 
     # --- One task ---
 
     def pick(self) -> Task | None:
-        """The next task to build, or None when all are Done. Raises Stop when none can be built."""
+        """The next task, or None when all are Done. Raises Stop when none can be built."""
         tasks = read_tasks(self.root)
         if not tasks:
-            raise Stop(".workflow/tasks.md has no tasks. Stop. The task list is malformed or empty.")
-        unknown = [f"{task.id} (Status: {task.status_line})" for task in tasks if task.status == "Unknown"]
+            raise Stop("fix_setup", f"{TASKS} holds no task that can be read.")
+        unknown = [f"{task.id} ({task.status_line})" for task in tasks if task.status == "Unknown"]
         if unknown:
-            raise Stop(
-                f"Loop stopped: task(s) with an unknown Status: {', '.join(unknown)}. "
-                "Status must be To do, In progress, Done, or Blocked."
-            )
+            raise Stop("fix_setup", f"A Status must be To do, In progress, Done, or Blocked: {', '.join(unknown)}.")
         task = next_task(tasks)
         if task is None and any(one.status != "Done" for one in tasks):
-            blocked = ", ".join(one.id for one in tasks if one.status == "Blocked")
-            raise Stop(
-                f"Loop stopped: no unblocked tasks left, but not all tasks are done. Blocked: {blocked}. "
-                f"Next: read {HANDOFF}, then invoke /implement-tasks and give a fix direction."
-            )
+            blocked = ", ".join(one.id for one in tasks if one.status == "Blocked") or "none"
+            raise Stop("unblock_task", f"No task can be built until a blocked one is resolved. Blocked: {blocked}.")
         return task
 
     def reject_unfinished(self, task: Task, run: Run) -> None:
-        """Raises Stop when the run did not report the task finished."""
-        if run.outcome == "TurnCap":
-            detail = "The run used its turns without finishing. A run that long is stuck: it is not retried."
-            raise self.block(task, "reached the turn cap", detail, run.raw)
-        if run.outcome == "Interrupted":
-            detail = f"The run ended with no marker {run.attempts} times in a row. It was not a usage limit and not the turn cap."
-            raise self.block(task, "ended without reporting", detail, run.raw)
-        if run.outcome == "UsageLimit":
-            detail = "The Claude usage limit stopped the run again and again. Nothing in the task failed."
-            raise self.block(task, "usage limit, retry as is", detail, run.raw)
+        """Raises Stop when the run did not report the task done."""
+        if run.outcome == "failed":
+            raise self.block(task, FAILED_AS[run.reason], WHY_FAILED[run.reason], run)
         if run.workflow_changes:
             detail = (
                 f"These workflow files changed while the run worked: {', '.join(run.workflow_changes)}. A run never "
-                "changes them. If the change was made by hand meanwhile, unblock the task and retry as is."
+                "changes them. If you changed them yourself, retry as is."
             )
-            raise self.block(task, "workflow files changed during the run", detail, run.output)
-        if run.marker("NEEDS_INTERVENTION"):
-            if not self.note_for(task):
-                detail = "The run printed NEEDS_INTERVENTION but wrote no handoff note for this task. Its last output is below."
-                raise self.block(task, "asked for intervention without a handoff note", detail, run.raw)
-            set_status(self.root, task.id, f"Blocked (failure-blocked) - see {HANDOFF}")
-            raise Stop(
-                f"Task {task.id} is Blocked: the run asked for intervention. The reason is in {HANDOFF}. "
-                "Next: invoke /implement-tasks and give a fix direction."
-            )
+            raise self.block(task, "workflow files changed during the run", detail, run)
+        if run.outcome != "succeeded":
+            reason = "needs a decision" if run.outcome == "needs_input" else "the run could not finish it"
+            raise self.block(task, reason, run.summary, run)
 
     def build(self, task: Task) -> None:
         """Runs one task, checks it, and commits it. Raises Stop when it is not done."""
         note = self.note_for(task)
         resumed = bool(note or task.feedback)
         prompt = PROMPT.format(
-            process=PROCESS, task=task, plan=COMMIT_PLAN, note=HANDOFF, conventions=self.project.conventions,
+            instructions=INSTRUCTIONS, task=task, conventions=self.project.conventions,
             feedback=FEEDBACK.format(text=task.feedback) if task.feedback else "",
             handoff=EARLIER_NOTE.format(text=note) if note else "",
         )  # fmt: skip
-        set_status(self.root, task.id, "In progress")
-        left = self.progress(task)
         tasks = read_tasks(self.root)
         number = sum(one.status == "Done" for one in tasks) + 1
-        say(f"{task.short_id} started ({number} of {len(tasks)}, {left} left): {task.goal}")
-        remove(self.path(COMMIT_PLAN))
-        started = time.monotonic()
-        start = head(self.root)
-        run = run_claude(self.root, prompt, MODEL, task.id, "task", MARKER)
+        left = estimate.seconds_per_unit(self.root) * sum(estimate.units(one) for one in tasks if one.status != "Done")
+        set_status(self.root, task.id, "In progress")
+        began = events.emit(self.root, "task.started", {"task": task.id, "title": task.goal, "resumed": resumed})
+        activity.update(self.root, activity=f"{task.short_id}: {task.goal}", task=task.id, task_started=began["time"])
+        say(f"{task.short_id} started ({number} of {len(tasks)}, {estimate.format_range(left)} left): {task.goal}")
+        clock, start = time.monotonic(), head(self.root)
+        model = settings.load(self.root).get("models.build")
+        run = run_agent(self.root, prompt, "result-task", model, task.id, "task")
         self.reject_unfinished(task, run)
 
-        update_status(self.root, step="Loop check: verifying the task and running the full suite")
-        adapter = self.project.adapter
-        if run.marker(rf"TASK_ALREADY_DONE\s+{re.escape(task.id)}"):
-            marker, commits = "TASK_ALREADY_DONE", []
+        activity.update(self.root, step="Checking the task and running the full suite")
+        adapter, commits = self.project.adapter, []
+        if run.result["already_done"]:
             problem, tests = check_already_done(self.root, adapter, self.branch, resumed, start)
-        elif run.marker(rf"TASK_DONE\s+{re.escape(task.id)}"):
-            marker = "TASK_DONE"
-            problem, commits, tests = check_done(self.root, adapter, task, self.branch, start)
         else:
-            raise self.block(task, "reported the wrong task", f"The run's marker does not name {task.id}.", run.raw)
+            planned = run.result["commits"]
+            problem, commits, tests = check_done(self.root, adapter, task, self.branch, start, planned)
         if problem:
-            detail = f"The run reported {marker}, but the loop's own check found: {problem}"
-            raise self.block(task, "failed the loop's check", detail, run.output)
-        if commits:
-            try:
-                make_commits(self.root, commits)
-            except GitError as error:
-                detail = (
-                    f"The task passed every check, but making its commits failed: {error}. "
-                    "A commit hook may have refused it; it is never bypassed."
-                )
-                raise self.block(task, "a commit failed", detail, run.output) from error
+            detail = f"The run reported the task done, but the check found: {problem}"
+            raise self.block(task, "failed the check", detail, run)
+        try:
+            make_commits(self.root, commits)
+        except GitError as error:
+            detail = f"The task passed every check, but a commit failed. A commit hook is never bypassed. {error}"
+            raise self.block(task, "a commit failed", detail, run) from error
+        self.finish(task, run, tests, time.monotonic() - clock - run.wait_seconds, timed=bool(commits) and not resumed)
 
+    def finish(self, task: Task, run: Run, tests: int, seconds: float, timed: bool) -> None:
+        """Marks the task Done and says so."""
+        add_found(self.root, task.id, run.result["found"])
         set_status(self.root, task.id, "Done")
-        state.refresh(self.root)
         if self.note_for(task):
             remove(self.path(HANDOFF))
-        seconds = time.monotonic() - started - run.wait_seconds
-        if commits and not resumed:  # a resumed task is only part of one
-            log_task_time(self.root, task.id, task_units(task.tests, task.code_files), seconds)
-        how = f"done in {seconds / 60:.0f} min" if commits else "closed with nothing to commit (already done)"
-        result = f"{task.short_id} {how}, suite {tests}/{tests} green"
-        self.progress(result=result)
+        how = "had been done already" if run.result["already_done"] else f"done in {estimate.format_duration(seconds)}"
+        result = f"{task.short_id} {how}, {tests} tests green"
+        activity.update(self.root, last_result=result)
+        data = {"task": task.id, "title": task.goal, "summary": run.summary, "tests": tests}
+        # A resumed task is only part of one, so it says nothing about how long a task takes.
+        timing = {"seconds": round(seconds, 1), "units": estimate.units(task), "timed": timed}
+        events.emit(self.root, "task.completed", {**data, **timing})
         say(result)
 
-    def run(self) -> None:
-        """Builds every task. Raises Stop when one is not done."""
-        self.check_ready()
-        try:
-            with loop_lock(self.root):
-                update_status(self.root, reset=True, node="Implement Tasks", state="running", needs_user="")
-                self.recover()
-                while True:
-                    task = self.pick()
-                    if task is None:
-                        return
-                    self.build(task)
-        except Locked as error:
-            raise Stop(str(error)) from error
 
-
-def run_loop(root: str, fix_tasks: bool = False) -> bool:
-    """Runs the loop, tells the user how it ended, and returns True when every task is Done."""
-    desktop.keep_awake()
-    try:
-        Loop(root, fix_tasks).run()
-    except Stop as stop:
-        say(str(stop))
-        update_status(root, state="stopped", needs_user=str(stop), step="")
-        desktop.notify("The loop needs attention", str(stop))
-        return False
-    say("Loop ended: all tasks done.")
-    update_status(root, state="finished", needs_user="User Review: playtest and review the feature.", step="")
-    desktop.notify("All tasks done", "Loop ended: all tasks done.")
-    return True
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--fix-tasks", action="store_true", help="build the fix tasks a critic loop added")
-    parser.add_argument("--root", default=os.getcwd())
-    options = parser.parse_args()
-    return 0 if run_loop(options.root, options.fix_tasks) else 1
-
-
-if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+def build_tasks(root: str, fixes: bool = False) -> None:
+    """Builds every task. Raises Stop when one is not done."""
+    build = Build(root, fixes)
+    build.check_ready()
+    with hold(root):
+        build.recover()
+        while task := build.pick():
+            build.build(task)

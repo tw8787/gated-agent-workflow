@@ -13,7 +13,7 @@ from workflow import SCHEMA_VERSION
 from workflow.core import project, reviews, rules, settings
 from workflow.core.files import current_branch, git, git_ok, read_json, read_text, write_json
 from workflow.core.paths import REVIEWS, SPEC, STATE, TASKS
-from workflow.reporting import events
+from workflow.reporting import events, requests
 
 
 class Refused(Exception):
@@ -121,7 +121,11 @@ def check(root: str, name: str, feature: str, milestone: str) -> str:
         kind = name.removesuffix("-reviewed")
         return "" if reviews.is_finished(root, kind) else f"the review of the {kind} is not finished"
     if name == "no-open-questions-documentation":
-        return "the review of the documentation has open questions" if reviews.open_questions(root, "documentation") else ""
+        return (
+            "the review of the documentation has open questions"
+            if reviews.open_questions(root, "documentation")
+            else ""
+        )
     if name == "feature-branch-merged":
         if not feature_branch or not milestone_branch:
             return "no feature or milestone is picked"
@@ -183,7 +187,9 @@ def move(root: str, destination: str, by: str) -> State:
         raise Refused(f"The rules name an unknown set rule '{setter}'.")
     failed = [reason for name in rule["checks"] if (reason := check(root, name, checked_feature, checked_milestone))]
     if failed:
-        raise Refused(f"'{state.stage}' is not finished, so the work cannot move to '{destination}': {'; '.join(failed)}.")
+        raise Refused(
+            f"'{state.stage}' is not finished, so the work cannot move to '{destination}': {'; '.join(failed)}."
+        )
     moved = State(destination, feature, milestone, rule.get("last_completed", state.stage), rule["note"])
     _save(root, state.stage, moved, by)
     return moved
@@ -214,3 +220,4 @@ def move_manually(root: str, destination: str, feature="", milestone="", last_co
 def _save(root: str, before: str, moved: State, by: str) -> None:
     write_state(root, moved)
     events.emit(root, "stage.changed", {"from": before, "to": moved.stage, "by": by})
+    requests.close(root)  # whatever was asked for has been done

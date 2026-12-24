@@ -1,254 +1,143 @@
-"""Runs one round of a critic loop: fresh critics in parallel, then a triage.
+"""Reviews the spec, the build, or the documentation, by agents that did not make it.
 
-A critic checks work it did not produce. There are three loops: spec,
-implementation, and documentation, each with its own skill. In one round:
+One round: reviewers in fresh contexts check the work against a skill's
+checklist, then one fresh triage accepts each finding, rejects it with a
+reason, or leaves it for the user. The triage applies what it accepts: it edits
+the spec, or adds fix tasks. A review ends when a round accepts nothing
+blocking, or at the last round the settings allow.
 
-  1. Fresh critics check the work against the skill's checklist: two in the
-     first round, one in a later round or a recheck after the user's feedback,
-     which check only what changed and the items that failed. Each writes one
-     findings file and changes nothing else; the round checks that.
-  2. One fresh triage reads every finding, and accepts it, rejects it with a
-     reason, or holds it for the user's call. It applies the accepted ones.
-
-Rounds are counted from the triage files on disk, so a crash resumes at the
-right one. There are at most 3.
-
-The last line printed is "CRITIC_RESULT: <result> open_calls=<n>": clean,
-changes <k>, max-rounds, or failed.
-
-    python scripts/run_critic_loop.py --loop spec
+Reviewers have no tool that writes. The pipeline compares the work before and
+after all the same, and writes down what they report.
 """
 
-import argparse
-import glob
 import os
-import re
 import shutil
-import sys
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from datetime import datetime
 
-import desktop
-from files import head, read_text, work_fingerprint, write_text
-from loop_log import log_path, update_status
-from run_claude import Locked, loop_lock, run_claude
+from workflow import SCHEMA_VERSION
+from workflow.agents.runner import READ_TOOLS, Run, run_agent
+from workflow.core import reviews, settings
+from workflow.core.files import read_text, work_fingerprint, write_json
+from workflow.core.paths import LOGS, SPEC, TASKS, skill
+from workflow.pipeline.stop import Stop
+from workflow.reporting import activity, events
+from workflow.reporting.console import say
 
-MAX_ROUNDS = 3
-MODEL = "opus"
-SKILLS = {
-    "spec": ".claude/skills/spec-critic/SKILL.md",
-    "implementation": ".claude/skills/implementation-critic/SKILL.md",
-    "documentation": ".claude/skills/documentation-critic/SKILL.md",
-}
+SKILLS = {name: skill(f"review-{name}") for name in reviews.KINDS}
+GUIDE = ".claude/workflow/reviewing.md"
 
-CRITIC_PROMPT = """\
-Read {skill} and do one critic run, as its section 'Critic run' describes.
+REVIEWER_PROMPT = """\
+You are reviewer {number} of {count} in round {round} of the review of the {kind}.
+Read {guide}, then {skill}, and do one reviewer run as they describe.
 
-Loop: {loop}
-Round: {round} of {max_rounds}. Critic {number} of {critics}.
-{scope_note}
-Rejected log (do not raise a finding listed there again unless the finding brings new evidence): {folder}/rejected.md
+What to check: {scope}
+Rejected before (do not raise these again unless you have new evidence):
+{rejected}
 
-Change nothing but the findings file: write the findings to {findings}, in the skill's findings format.
-When it is written, print exactly one marker on its own line: CRITIC_DONE
-If the run cannot be done, print exactly one marker on its own line: NEEDS_INTERVENTION
+Change nothing. Your result holds the checklist and the findings.
 """
 
 TRIAGE_PROMPT = """\
-Read {skill} and do one triage run, as its section 'Triage run' describes.
+You are the triage of round {round} of the review of the {kind}.
+Read {guide}, then {skill}, and do one triage run as they describe.
 
-Loop: {loop}
-Round: {round} of {max_rounds}.
-Findings files: {findings}
-Rejected log: {folder}/rejected.md
-Open calls: {folder}/open-calls.md
+The findings: {findings}
+Rejected before:
+{rejected}
 
-Write the triage to {folder}/triage-{round}.md, apply the accepted findings as the skill describes, \
-and update the rejected log and the open calls.
-When it is done, print exactly one marker on its own line: TRIAGE_DONE accepted_blocking=<k>
-If the run cannot be done, print exactly one marker on its own line: NEEDS_INTERVENTION
+Apply what you accept as the skill says. Your result holds one verdict for each finding, after merging the duplicates.
 """
 
 
-class Failed(Exception):
+class ReviewFailed(Exception):
     """A run did not report, or broke a rule."""
 
 
-@dataclass(frozen=True)
-class RoundResult:
-    """How a round ended: clean, changes, max-rounds, or failed."""
-
-    kind: str
-    accepted: int = 0
-    problem: str = ""
+def _plans(root: str) -> str:
+    """The spec and the tasks. Git ignores them, so the fingerprint does not cover them."""
+    return read_text(os.path.join(root, SPEC)) + read_text(os.path.join(root, TASKS))
 
 
-def folder_of(loop: str) -> str:
-    """The loop's working folder, relative to the root."""
-    return f".workflow/critic/{loop}"
+def _accept(run: Run, who: str) -> None:
+    """Raises ReviewFailed unless the run did its work and nothing else."""
+    if run.outcome != "succeeded":
+        raise ReviewFailed(f"The {who} did not finish. {run.summary} {run.result.get('needs', '')}".strip())
+    if run.workflow_changes:
+        raise ReviewFailed(f"Workflow files changed while the {who} ran: {', '.join(run.workflow_changes)}.")
 
 
-def open_calls(root: str, loop: str) -> list[str]:
-    """The findings a loop holds for the user: the "- " items of its open-calls file."""
-    text = read_text(os.path.join(root, folder_of(loop), "open-calls.md"))
-    return re.findall(r"^- .*$", text, re.MULTILINE)
+def reviewers_for(root: str, kind: str, number: int) -> int:
+    """More for a first look at all of the work, fewer for a look at what changed."""
+    first_look = number == 1 and not reviews.is_recheck(root, kind)
+    return settings.load(root).get(f"reviews.{kind}.{'reviewers' if first_look else 'recheck_reviewers'}")
 
 
-def rounds_done(root: str, loop: str) -> int:
-    """How many rounds have a triage on disk."""
-    return len(glob.glob(os.path.join(glob.escape(os.path.join(root, folder_of(loop))), "triage-*.md")))
+def _run_round(root: str, kind: str, number: int) -> list[dict]:
+    """Runs the reviewers and the triage of one round. Returns the verdicts."""
+    folder, model = reviews.folder(root, kind), settings.load(root).get("models.review")
+    if not os.path.isfile(os.path.join(root, SKILLS[kind])):
+        raise ReviewFailed(f"{SKILLS[kind]} is missing.")
+    count, scope = reviewers_for(root, kind, number), reviews.scope_note(root, kind, number)
+    rejected = "\n".join(f"- {one['title']}: {one['reason']}" for one in reviews.rejected(root, kind)) or "None."
+    shared = {"kind": kind, "round": number, "guide": GUIDE, "skill": SKILLS[kind], "rejected": rejected}
+    events.emit(root, "review.started", {"review": kind, "round": number, "reviewers": count})
+    before = work_fingerprint(root), _plans(root)
 
+    def look(index: int) -> Run:
+        prompt = REVIEWER_PROMPT.format(number=index, count=count, scope=scope, **shared)
+        label = f"review-{kind}-{number}-{index}"
+        return run_agent(root, prompt, "result-review", model, label, "review", READ_TOOLS)
 
-def critics_for(root: str, loop: str, number: int) -> int:
-    """Two critics for a first look at all of the work, one for a look at what changed."""
-    folder = os.path.join(root, folder_of(loop))
-    recheck = any(os.path.isfile(os.path.join(folder, f"recheck-base.{end}")) for end in ("md", "txt"))
-    return 1 if number > 1 or recheck else 2
+    with ThreadPoolExecutor(count) as pool:
+        runs = list(pool.map(look, range(1, count + 1)))
+    files = []
+    for index, run in enumerate(runs, 1):
+        _accept(run, "reviewer")
+        files.append(os.path.join(folder, f"round-{number}-reviewer-{index}.json"))
+        found = {name: run.result[name] for name in ("summary", "checked", "findings")}
+        write_json(files[-1], {"schema": SCHEMA_VERSION, **found})
+    if (work_fingerprint(root), _plans(root)) != before:
+        raise ReviewFailed("A reviewer changed the work it was checking.")
 
-
-def _work(root: str) -> tuple[str, str]:
-    """What critics must not change: the commit and the tree, and the spec and the tasks, which git ignores."""
-    plans = read_text(os.path.join(root, ".workflow/spec.md")) + read_text(os.path.join(root, ".workflow/tasks.md"))
-    return work_fingerprint(root), plans
-
-
-def _scope_note(root: str, loop: str, number: int) -> str:
-    """What this round checks, and saves what the next round compares with."""
-    folder = folder_of(loop)
-
-    def saved(name: str) -> str:
-        return read_text(os.path.join(root, folder, name)).strip()
-
-    if loop == "spec":
-        write_text(
-            os.path.join(root, folder, f"spec-round-{number}.md"), read_text(os.path.join(root, ".workflow/spec.md"))
-        )
-    else:
-        write_text(os.path.join(root, folder, f"base-round-{number}.txt"), head(root) + "\n")
-    if number > 1:
-        before = number - 1
-        change = (
-            f"compare .workflow/spec.md with {folder}/spec-round-{before}.md"
-            if loop == "spec"
-            else f"git diff {saved(f'base-round-{before}.txt')}..HEAD"
-        )
-        return (
-            f"Round {number}: check only what changed since round {before} - {change} - "
-            f"plus every item that failed in {folder}/triage-{before}.md."
-        )
-    if loop == "spec" and saved("recheck-base.md"):
-        return (
-            "Round 1 of a recheck after the user changed the spec: check only the sections that changed - compare "
-            f".workflow/spec.md with {folder}/recheck-base.md - and the sections that depend on them."
-        )
-    if loop != "spec" and saved("recheck-base.txt"):
-        return (
-            "Round 1 of a recheck after the user's feedback: check only what changed since the feedback - "
-            f"git diff {saved('recheck-base.txt')}..HEAD - and what depends on it."
-        )
-    return "Round 1: check all of the work, every checklist item."
-
-
-def _round(root: str, loop: str, number: int, critics: int) -> int:
-    """Runs the critics and the triage. Returns the blocking findings accepted."""
-    skill, folder = SKILLS[loop], folder_of(loop)
-    if not os.path.isfile(os.path.join(root, skill)):
-        raise Failed(f"{skill} is missing.")
-    note = _scope_note(root, loop, number)
-    before = _work(root)
-    findings = [f"{folder}/round-{number}-critic-{critic}.md" for critic in range(1, critics + 1)]
-
-    def critic_run(index: int):
-        prompt = CRITIC_PROMPT.format(
-            skill=skill, loop=loop, round=number, max_rounds=MAX_ROUNDS, number=index + 1, critics=critics,
-            scope_note=note, folder=folder, findings=findings[index],
-        )  # fmt: skip
-        return run_claude(
-            root, prompt, MODEL, f"{loop}-critic-r{number}-c{index + 1}", "critic",
-            "CRITIC_DONE|NEEDS_INTERVENTION", tools="Read,Glob,Grep,Bash,Write",
-        )  # fmt: skip
-
-    with ThreadPoolExecutor(critics) as pool:
-        runs = list(pool.map(critic_run, range(critics)))
-    for run in runs:
-        if run.outcome != "Reported" or not run.marker("CRITIC_DONE"):
-            raise Failed(f"A critic run did not report CRITIC_DONE. Its last output:\n{run.tail(40)}")
-        if run.workflow_changes:
-            raise Failed(f"Workflow files changed while a critic ran: {', '.join(run.workflow_changes)}.")
-    if _work(root) != before:
-        raise Failed("A critic changed the work it was checking. Critics change nothing but their findings file.")
-    for path in findings:
-        if not os.path.isfile(os.path.join(root, path)):
-            raise Failed(f"A critic reported done but wrote no {path}.")
-
-    prompt = TRIAGE_PROMPT.format(
-        skill=skill, loop=loop, round=number, max_rounds=MAX_ROUNDS, findings=", ".join(findings), folder=folder
-    )
-    marker = r"TRIAGE_DONE accepted_blocking=(\d+)"
-    triage = run_claude(root, prompt, MODEL, f"{loop}-triage-r{number}", "critic", f"{marker}|NEEDS_INTERVENTION")
-    reported = triage.marker(marker)
-    if triage.outcome != "Reported" or not reported:
-        raise Failed(f"The triage run did not report TRIAGE_DONE. Its last output:\n{triage.tail(40)}")
-    if triage.workflow_changes:
-        raise Failed(f"Workflow files changed while the triage ran: {', '.join(triage.workflow_changes)}.")
-    if _work(root)[0] != before[0]:
-        raise Failed("The triage changed the code. It changes the spec or the tasks, and the critics' files, only.")
-    written = os.path.join(root, folder, f"triage-{number}.md")
-    if not os.path.isfile(written):
-        raise Failed(f"The triage reported done but wrote no {folder}/triage-{number}.md.")
-    if loop == "documentation":  # this log outlives the cycle, for the release check
-        kept = log_path(root, f"doc-critic/{datetime.now():%Y%m%d-%H%M}-triage-{number}.md")
+    names = ", ".join(os.path.relpath(path, root).replace("\\", "/") for path in files)
+    prompt = TRIAGE_PROMPT.format(findings=names, **shared)
+    triage = run_agent(root, prompt, "result-triage", model, f"triage-{kind}-{number}", "review")
+    _accept(triage, "triage")
+    if work_fingerprint(root) != before[0]:
+        raise ReviewFailed("The triage changed the project. It changes only the spec or the tasks.")
+    verdicts = triage.result["verdicts"]
+    written = os.path.join(folder, f"round-{number}-triage.json")
+    write_json(written, {"schema": SCHEMA_VERSION, "summary": triage.summary, "verdicts": verdicts})
+    if kind == "documentation":  # outlives the feature, for the release check
+        kept = os.path.join(root, LOGS, "documentation-reviews", f"{datetime.now():%Y%m%d-%H%M}-round-{number}.json")
         os.makedirs(os.path.dirname(kept), exist_ok=True)
         shutil.copyfile(written, kept)
-    return int(reported.group(1))
+    return verdicts
 
 
-def run_round(root: str, loop: str, critics: int = 0) -> RoundResult:
-    """Runs the next round of a loop. critics 0 leaves their number to critics_for()."""
-    desktop.keep_awake()
-    number = rounds_done(root, loop) + 1
-    if number > MAX_ROUNDS:
-        return RoundResult("max-rounds")
-    os.makedirs(os.path.join(root, folder_of(loop)), exist_ok=True)
-    update_status(
-        root, reset=True, node=f"Critic loop: {loop}", state="running",
-        current=f"round {number} of {MAX_ROUNDS}", needs_user="",
-    )  # fmt: skip
+def run_round(root: str, kind: str) -> None:
+    """Runs the next round, and ends the review when it is the last. Raises Stop when it fails."""
+    chosen = settings.load(root)
+    if not chosen.get(f"reviews.{kind}.enabled"):
+        say(f"The review of the {kind} is turned off in the settings.")
+        reviews.finish(root, kind, "skipped")
+        return
+    number, last = reviews.rounds_done(root, kind) + 1, chosen.get(f"reviews.{kind}.max_rounds")
+    if number > last:
+        reviews.finish(root, kind, "max_rounds")
+        return
+    activity.update(root, activity=f"Reviewing the {kind}, round {number} of at most {last}")
+    say(f"Review of the {kind}, round {number} started")
     try:
-        accepted = _round(root, loop, number, critics or critics_for(root, loop, number))
-    except Failed as error:
-        result = RoundResult("failed", problem=str(error))
-    else:
-        if accepted == 0:
-            result = RoundResult("clean")
-        elif number >= MAX_ROUNDS:
-            result = RoundResult("max-rounds", accepted)
-        else:
-            result = RoundResult("changes", accepted)
-    update_status(root, step=f"Critic round finished: {result.kind}")
-    return result
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--loop", required=True, choices=sorted(SKILLS))
-    parser.add_argument("--critics", type=int, choices=(1, 2, 3), default=0, help="default: 2 in round 1, then 1")
-    parser.add_argument("--root", default=os.getcwd())
-    options = parser.parse_args()
-    try:
-        with loop_lock(options.root):
-            result = run_round(options.root, options.loop, options.critics)
-    except Locked as error:
-        result = RoundResult("failed", problem=str(error))
-    if result.problem:
-        print(result.problem)
-    kind = f"changes {result.accepted}" if result.kind == "changes" else result.kind
-    calls = 0 if result.kind == "failed" else len(open_calls(options.root, options.loop))
-    print(f"CRITIC_RESULT: {kind} open_calls={calls}")
-    return {"failed": 1, "max-rounds": 3}.get(result.kind, 0)
-
-
-if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+        verdicts = _run_round(root, kind, number)
+    except ReviewFailed as error:
+        raise Stop("fix_setup", f"The review of the {kind} stopped. {error}") from error
+    count = {name: sum(one["verdict"] == name for one in verdicts) for name in ("accepted", "rejected", "question")}
+    blocking = sum(one["verdict"] == "accepted" and one["severity"] == "blocking" for one in verdicts)
+    if blocking == 0 or number >= last:
+        reviews.finish(root, kind, "max_rounds" if blocking else "clean")
+    data = {"review": kind, "round": number, **count, "blocking": blocking, "result": reviews.result(root, kind)}
+    events.emit(root, "review.completed", data)
+    found = f"{count['accepted']} accepted ({blocking} blocking), {count['rejected']} rejected"
+    say(f"Review of the {kind}, round {number}: {found}, {count['question']} for you")
