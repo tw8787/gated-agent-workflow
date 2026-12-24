@@ -135,7 +135,7 @@ class ReleaseCheck:
         if current and checks["status"] == "Passed":
             return Step("ready", "ready")
         if current and checks["status"] == "Failed":
-            directed = re.search(r"^## Fix direction from the user\s*\S", self.handoff("checks-fix"), re.MULTILINE)
+            directed = re.search(r"^## Direction from the user\s*\S", self.handoff("checks-fix"), re.MULTILINE)
             if checks["rounds"] >= MAX_CHECK_ROUNDS and not directed:
                 detail = f"the scripted checks failed {checks['rounds']} times; see {FOLDER}/checks.md."
                 return Step("broken", "checks-fix", detail=detail)
@@ -161,7 +161,7 @@ class ReleaseCheck:
             self.path("handoff-note.md"),
             f"# Handoff note - {step}\n\nStatus: Blocked - {reason}\n\n## What failed, and what was tried\n\n{reason}. "
             f"Written by the pipeline, from what it saw.\n\n{detail}\n\n## Needed from the user\n\nA fix direction for this "
-            "step, or 'retry as is'.\n\n## Fix direction from the user\n",
+            "step, or 'retry as is'.\n\n## Direction from the user\n",
         )
 
     # --- The clone ---

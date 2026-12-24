@@ -106,7 +106,7 @@ def deletes_for_good(command: str) -> str:
     - its git folder;
     - a link, or the real folder behind it: a delete through a link empties the real one;
     - a path workflow.json protects.
-    Anything else, such as .workflow/critic, may be deleted.
+    Anything else, such as .workflow/reviews, may be deleted.
     """
     project = project_root()
     links = _links(project)
