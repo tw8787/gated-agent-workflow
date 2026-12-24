@@ -26,7 +26,7 @@ Change nothing, not even to try something out. Say what the smallest fix is, but
 
 ## A triage run
 
-You stand in for the ones who made the work, with nothing of theirs in your context.
+There is one when a reviewer found something. You stand in for the ones who made the work, with nothing of theirs in your context.
 
 1. Read every findings file of the round. Merge the findings that have the same cause, and keep the best evidence.
 2. Check each against the work itself. Do not take a reviewer's word for it.

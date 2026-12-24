@@ -20,10 +20,9 @@
   "uncommitted": [],
   "handoff": [],
   "check": "",
-  "claude_runs": 4,
+  "claude_runs": 3,
   "unused_answers": 0,
   "outcomes": [
-    "succeeded",
     "succeeded",
     "succeeded",
     "succeeded"

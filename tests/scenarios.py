@@ -56,6 +56,17 @@ ONE = {".workflow/tasks.md": task_file(task(1))}
 NOT_GREEN = "# SUITEBAD\n"
 
 
+FINDING = {
+    "title": "A",
+    "severity": "blocking",
+    "category": "1",
+    "where": "a",
+    "evidence": "seen",
+    "effect": "bad",
+    "new_evidence": "",
+}
+
+
 def reviewer(kind, number, round_number, do=None, findings=()):
     return {
         "match": rf"reviewer {number} of \d+ in round {round_number} of the review of the {kind}\.",
@@ -79,8 +90,14 @@ def triage(kind, round_number, verdicts=(), do=None):
 
 
 def clean_round(kind, round_number=1, reviewers=None):
+    """A round in which nobody finds anything, so there is no triage."""
     count = reviewers or (2 if round_number == 1 else 1)
-    return [*(reviewer(kind, number, round_number) for number in range(1, count + 1)), triage(kind, round_number)]
+    return [reviewer(kind, number, round_number) for number in range(1, count + 1)]
+
+
+def round_with(kind, verdicts, do=None):
+    """A first round with a finding, and what the triage makes of it."""
+    return [reviewer(kind, 1, 1, findings=[FINDING]), reviewer(kind, 2, 1), triage(kind, 1, verdicts, do)]
 
 
 def past_rounds(kind, count, *verdicts):
@@ -309,18 +326,14 @@ SCENARIOS = {
         "review": "spec",
         "stage": "Planning",
         "files": {},
-        "claude": [
-            reviewer("spec", 1, 1),
-            reviewer("spec", 2, 1),
-            triage("spec", 1, [verdict("A"), verdict("B", "rejected"), verdict("C", "question")]),
-        ],
+        "claude": round_with("spec", [verdict("A"), verdict("B", "rejected"), verdict("C", "question")]),
     },
     "review-ends-when-only-minor-findings-are-accepted": {
         "run": "review",
         "review": "spec",
         "stage": "Planning",
         "files": {},
-        "claude": [*clean_round("spec")[:2], triage("spec", 1, [verdict("A", severity="minor")])],
+        "claude": round_with("spec", [verdict("A", severity="minor")]),
     },
     "review-rechecks-with-one-reviewer": {
         "run": "review",
@@ -393,12 +406,8 @@ SCENARIOS = {
         "stage": "User Review",
         "files": {".workflow/tasks.md": task_file(task(1, status="Done"))},
         "claude": [
-            *clean_round("build")[:2],
-            triage(
-                "build",
-                1,
-                [verdict("A")],
-                [write(".workflow/tasks.md", task_file(task(1, status="Done"), task(2)))],
+            *round_with(
+                "build", [verdict("A")], [write(".workflow/tasks.md", task_file(task(1, status="Done"), task(2)))]
             ),
             build(2),
             *clean_round("build", 2),
@@ -417,10 +426,7 @@ SCENARIOS = {
             ".workflow/tasks.md": task_file(task(1, status="Done")),
             ".workflow/reviews/documentation/verified.json": "{}\n",
         },
-        "claude": [
-            *clean_round("documentation")[:2],
-            triage("documentation", 1, [verdict("A", "question")]),
-        ],
+        "claude": round_with("documentation", [verdict("A", "question")]),
     },
     "pipeline-stops-when-a-task-is-blocked": {
         "run": "pipeline",

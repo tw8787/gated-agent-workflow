@@ -150,7 +150,7 @@
       "to": "Build",
       "by": ["skill"],
       "checks": ["tasks-exist", "a-task-to-do"],
-      "note": "feedback recorded in tasks (and the spec for a tuning value)"
+      "note": "feedback recorded in the tasks and the spec"
     },
     {
       "from": "User Review",

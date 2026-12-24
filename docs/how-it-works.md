@@ -57,7 +57,7 @@ Only then are the commits made, with your own git hooks running. A blocked task 
 The spec, the build, and the documentation are each reviewed by agents that did not make them.
 
 - **Reviewers** go through a checklist, each on its own. They have no tool for editing files, and the pipeline compares the work before and after them as well.
-- **One triage** checks every finding against the work. It accepts it, rejects it with a reason, or leaves it to you. It applies what it accepted: it edits the spec, or adds fix tasks.
+- **One triage** follows if they found something. It checks every finding against the work. It accepts it, rejects it with a reason, or leaves it to you. It applies what it accepted: it edits the spec, or adds fix tasks.
 - **Another round** follows if something serious was accepted. It looks only at what changed. Three rounds are the most.
 
 `reviews <spec | build | documentation>` shows what was found and what became of it.

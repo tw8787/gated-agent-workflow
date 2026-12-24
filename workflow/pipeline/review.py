@@ -1,8 +1,8 @@
 """Reviews the spec, the build, or the documentation, by agents that did not make it.
 
 One round: reviewers in fresh contexts check the work against a skill's
-checklist, then one fresh triage accepts each finding, rejects it with a
-reason, or leaves it for the user. The triage applies what it accepts: it edits
+checklist, then, if they found something, one fresh triage accepts each
+finding, rejects it with a reason, or leaves it for the user. The triage applies what it accepts: it edits
 the spec, or adds fix tasks. A review ends when a round accepts nothing
 blocking, or at the last round the settings allow.
 
@@ -18,7 +18,7 @@ from datetime import datetime
 from workflow import SCHEMA_VERSION
 from workflow.agents.runner import READ_TOOLS, Run, run_agent
 from workflow.core import reviews, settings
-from workflow.core.files import read_text, work_fingerprint, write_json
+from workflow.core.files import read_json, read_text, work_fingerprint, write_json
 from workflow.core.paths import LOGS, SPEC, TASKS, skill
 from workflow.pipeline.stop import Stop
 from workflow.reporting import activity, events
@@ -79,6 +79,9 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
     if not os.path.isfile(os.path.join(root, SKILLS[kind])):
         raise ReviewFailed(f"{SKILLS[kind]} is missing.")
     count, scope = reviewers_for(root, kind, number), reviews.scope_note(root, kind, number)
+    noted = read_json(os.path.join(folder, "verified.json")).get("summary", "") if number == 1 else ""
+    if noted:
+        scope += f"\nThe run that brought the documents together noted: {noted}"
     rejected = "\n".join(f"- {one['title']}: {one['reason']}" for one in reviews.rejected(root, kind)) or "None."
     shared = {"kind": kind, "round": number, "guide": GUIDE, "skill": SKILLS[kind], "rejected": rejected}
     events.emit(root, "review.started", {"review": kind, "round": number, "reviewers": count})
@@ -100,6 +103,10 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
     if (work_fingerprint(root), _plans(root)) != before:
         raise ReviewFailed("A reviewer changed the work it was checking.")
 
+    written = os.path.join(folder, f"round-{number}-triage.json")
+    if not any(run.result["findings"] for run in runs):  # nothing to decide
+        write_json(written, {"schema": SCHEMA_VERSION, "summary": "No findings.", "verdicts": []})
+        return []
     names = ", ".join(os.path.relpath(path, root).replace("\\", "/") for path in files)
     prompt = TRIAGE_PROMPT.format(findings=names, **shared)
     triage = run_agent(root, prompt, "result-triage", model, f"triage-{kind}-{number}", "review")
@@ -107,7 +114,6 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
     if work_fingerprint(root) != before[0]:
         raise ReviewFailed("The triage changed the project. It changes only the spec or the tasks.")
     verdicts = triage.result["verdicts"]
-    written = os.path.join(folder, f"round-{number}-triage.json")
     write_json(written, {"schema": SCHEMA_VERSION, "summary": triage.summary, "verdicts": verdicts})
     if kind == "documentation":  # outlives the feature, for the release check
         kept = os.path.join(root, LOGS, "documentation-reviews", f"{datetime.now():%Y%m%d-%H%M}-round-{number}.json")

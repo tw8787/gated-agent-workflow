@@ -84,7 +84,9 @@ class LockTest(Case):
 
 class ReviewTest(Case):
     def round(self, kind, do, files=None, triage_do=None):
-        claude = [s.reviewer(kind, 1, 1, do), s.reviewer(kind, 2, 1), s.triage(kind, 1, do=triage_do)]
+        found = [s.FINDING] if triage_do else []
+        triage = [s.triage(kind, 1, do=triage_do)] if triage_do else []
+        claude = [s.reviewer(kind, 1, 1, do, found), s.reviewer(kind, 2, 1), *triage]
         stage = "Planning" if kind == "spec" else "User Review"
         scenario = {"run": "review", "review": kind, "stage": stage, "files": files or {}, "claude": claude}
         return self.run_scenario(scenario)
