@@ -50,6 +50,15 @@ class PublishTest(ProjectTest):
         self.assertIsNone(self.plan("push main", "main", main="trunk"))
         self.assertEqual(self.plan("merge milestone-01-y", "trunk", main="trunk"), ["merge", "milestone-01-y"])
 
+    def test_a_tag_is_made_only_for_the_version_on_main(self):
+        self.git_project()
+        self.write("version.txt", "version=0.1.0\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "chore(version): Release 0.1.0")
+        self.assertEqual(self.plan("tag v0.1.0", "main"), ["tag", "-a", "v0.1.0", "-m", "v0.1.0"])
+        self.assertIsNone(self.plan("tag v0.2.0", "main"))
+        self.assertIsNone(self.plan("tag v0.1.0", "milestone-01-y"))
+
     def test_what_is_not_a_feature_or_a_milestone_is_never_deleted(self):
         self.assertIsNone(self.plan("delete-remote main", "main"))
         self.assertIsNone(self.plan("push-tag latest", "main"))

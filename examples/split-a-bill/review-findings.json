@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "summary": "I checked the whole build against the spec, the tasks, the conventions and the one decision. The suite is green (49 tests), lint is clean, and the code and documents match the spec. There is one minor finding: no test proves that the command checks the total before the people.",
+  "checked": [
+    {
+      "item": "1. Is every criterion proven? All criteria have tests that can fail and the suite is green with 49 tests, but the command's total-before-people order has no test.",
+      "passed": false
+    },
+    {
+      "item": "2. Does the code do what was decided? Rules, messages, check order, exact arithmetic, exit code and the leftover-cents decision all match the spec.",
+      "passed": true
+    },
+    {
+      "item": "3. Was only what was asked for built? No extra code, names or systems, and the done criterion prints 36.67, 36.67, 36.66.",
+      "passed": true
+    },
+    {
+      "item": "4. Will the next feature build well on it? Lint is clean, there are no new warnings, each message stands once, and the conventions hold.",
+      "passed": true
+    },
+    {
+      "item": "5. Do the documents say what is true? bill-splitting.md, the system map, the README version and the decision match the code.",
+      "passed": true
+    }
+  ],
+  "findings": [
+    {
+      "title": "No test proves that the command checks the total before the people",
+      "severity": "minor",
+      "category": "1. Is every criterion proven?",
+      "where": "tests/test_bill.py:240 (test_command_reports_only_the_first_problem); the behavior is at bill.py:51 and docs/documentation/bill-splitting.md:25",
+      "evidence": "The only command test with two bad values is `100.00 0 abc`, which covers people before tip. I replaced `_read_arguments` in memory with a version that reads the people before the total: all 49 tests still passed, and `abc 0 10` then printed `People must be at least 1.` instead of the correct `Total must be a number with at most two decimals, like 100.00.` The current code prints the correct line. test_split_bill_reports_only_the_first_bad_value covers this order only for `split_bill`, not for the command.",
+      "effect": "The documented order total, people, tip could break at the command with the suite still green. Someone with both values wrong would then be told about the people first. No amount would be wrong. Smallest fix: add a case with a bad total and bad people to that test.",
+      "new_evidence": ""
+    }
+  ]
+}

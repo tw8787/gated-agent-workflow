@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "summary": "The round had one finding, from reviewer 2; reviewer 1 had none. It is right but minor and only asks for a test, so it is accepted and recorded without a fix task. No files were changed.",
+  "verdicts": [
+    {
+      "title": "No test proves that the command checks the total before the people",
+      "severity": "minor",
+      "verdict": "accepted",
+      "reason": "Confirmed by reading tests/test_bill.py: every command test with a bad total uses 3 people and a tip of 10, and the only command test with two bad values is `100.00 0 abc`, which covers people before tip. test_split_bill_reports_only_the_first_bad_value covers the total first only for split_bill. The code is right today: bill.py:51 reads the total first, and `python bill.py abc 0 10` printed the total line alone with exit code 2. If the order broke, someone with two wrong values would only be told about the other one first; the input would still be refused and no amount would be wrong, so it is minor. I did not repeat the reviewer's in-memory change of the order.",
+      "question": "",
+      "applied": "No task added: reviewing.md gives no task to a minor finding that only asks for a test, so this verdict is the record.",
+      "sources": [
+        "reviewer 2 finding 1"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 """Makes the merges and pushes the workflow defines, and refuses any other.
 
-The project's permissions ask before a direct `git merge` or `git push`. This
+The project's permissions ask before a direct `git merge`, `git tag`, or `git push`. This
 command is allowed instead, because it, not the permission, decides what may happen:
 
     merge <source> [--no-ff] [--message <m>]    into the current branch:
@@ -9,6 +9,8 @@ command is allowed instead, because it, not the permission, decides what may hap
         main         -> milestone-*   milestone-* -> feature-*   (bringing a change down)
     push <branch> [--set-upstream]      main or a milestone branch; a feature
                                         branch only once, with --set-upstream
+    tag <vX.Y.Z> --message <m>          on the main branch, when the committed
+                                        version is X.Y.Z
     push-tag <vX.Y.Z>                   an annotated tag that exists locally
     delete-remote <branch>              a feature or milestone branch, once merged
 
@@ -20,7 +22,7 @@ import argparse
 import re
 import subprocess
 
-from workflow.core import settings
+from workflow.core import project, settings
 
 MILESTONE = r"milestone-\d+-[a-z0-9-]+"
 FEATURE = r"feature-\d+-[a-z0-9-]+"
@@ -78,6 +80,11 @@ def plan(root: str, options: argparse.Namespace, current: str, main: str = "main
                 "(a feature branch is pushed only once, at creation, with --set-upstream)."
             )
         return ["push", *(["-u"] if options.set_upstream else []), "origin", name]
+    if options.operation == "tag":
+        version = project.load(root).version_on(root, "HEAD")
+        if current != main or name != f"v{version}":
+            raise Refused(f"{name} is made on {main}, when its version is {name[1:]}. This is {current}, at {version}.")
+        return ["tag", "-a", name, "-m", options.message or name]
     if options.operation == "push-tag":
         if not re.fullmatch(r"v\d+\.\d+\.\d+", name):
             raise Refused(f"{name} is not a release tag (vX.Y.Z).")
@@ -93,7 +100,7 @@ def plan(root: str, options: argparse.Namespace, current: str, main: str = "main
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """The command's arguments."""
-    parser.add_argument("operation", choices=("merge", "push", "push-tag", "delete-remote"))
+    parser.add_argument("operation", choices=("merge", "push", "tag", "push-tag", "delete-remote"))
     parser.add_argument("name", help="the branch or the tag")
     parser.add_argument("--no-ff", action="store_true")
     parser.add_argument("--message", default="")
@@ -105,7 +112,7 @@ def run(root: str, options: argparse.Namespace) -> int:
     try:
         main = settings.load(root).get("main_branch")
         command = plan(root, options, output(root, "branch", "--show-current"), main)
-    except (Refused, settings.SettingsError) as error:
+    except (Refused, settings.SettingsError, project.ConfigError) as error:
         print(f"Refused: {error}")
         return 1
     if subprocess.run(["git", "-C", root, *command], check=False).returncode:

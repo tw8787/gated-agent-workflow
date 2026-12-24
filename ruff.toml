@@ -1,3 +1,4 @@
+extend-exclude = ["examples"]  # what a run left, as it left it
 target-version = "py310"
 line-length = 120
 

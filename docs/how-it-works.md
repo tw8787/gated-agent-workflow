@@ -71,7 +71,7 @@ The spec, the build, and the documentation are each reviewed by agents that did 
 | Permissions | Ask you before the workflow's own settings change, before a direct push or merge, and before the feature is accepted | `templates/settings.json` |
 | Checks after the run | Compare the result with the claim | `pipeline/task_check.py` |
 | Fingerprints | Notice a change to the workflow that git cannot see, because it went through a link | `core/files.py` |
-| `publish` | Makes only the merges and pushes the workflow defines, and never forces | `core/publish.py` |
+| `publish` | Makes only the merges, tags, and pushes the workflow defines, and never forces | `core/publish.py` |
 
 These catch mistakes. They are not a sandbox: the hooks read the text of a command, and a script that hides what it does gets past them. What you cannot lose needs a copy somewhere Claude cannot reach.
 

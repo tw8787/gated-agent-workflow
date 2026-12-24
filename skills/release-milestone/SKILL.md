@@ -21,7 +21,7 @@ The user's yes in `release-check` is the approval for every merge and push here.
 
 **5. Versioned.** Set the version file and the version line of `README.md` to `X.Y.Z`. Commit as `chore(version): Release X.Y.Z`.
 
-**6. Tagged and pushed.** `git tag -a vX.Y.Z -m "<milestone title>"` on that commit. Then `publish push-tag vX.Y.Z` and `publish push <main>`. If the tag exists on another commit, stop: a tag never moves. If a push fails, stop, and keep the branch.
+**6. Tagged and pushed.** `publish tag vX.Y.Z --message "<milestone title>"` on that commit. Then `publish push-tag vX.Y.Z` and `publish push <main>`. If the tag exists on another commit, stop: a tag never moves. If a push fails, stop, and keep the branch.
 
 **7. Cleaned up.** `git branch --unset-upstream <milestone-branch>`, `git branch -d <milestone-branch>`, and `publish delete-remote <milestone-branch>`. Never `-D`.
 

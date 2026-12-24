@@ -49,6 +49,6 @@ Claude never passes these on its own: the answers while planning; approving the 
 - Never use `--no-verify`. A hook that refuses is reported, not worked around.
 - If a step fails, stop and say so. Never repair the plan to make a step pass.
 - Commit with `commit -m "<type>(<system>): <summary>" <files>`. Documentation and code go in separate commits.
-- Merge and push only with `publish`. It makes the merges and pushes the workflow defines, feature to milestone to main, and refuses the rest. Every other push needs the user's yes.
+- Merge, tag, and push only with `publish`. It makes the ones the workflow defines, feature to milestone to main, and refuses the rest. Every other push needs the user's yes.
 - A permanent document never links into `.workflow/`, and neither code nor a commit names a task.
 - The version file carries `X.Y.Z-dev` while a milestone is worked on, and `X.Y.Z` when it is released and tagged. A tag never moves.
