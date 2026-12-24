@@ -1,216 +1,84 @@
 ---
 name: user-review
 model: opus
-description: "Takes the user's feedback after implementation — playtest, code review, or Implementation critic findings — triages each item as a Minor update, a Major update, or accepted, and applies it. Use when implementation is done and the user has feedback, at the User Review step. Not for writing a spec, creating a task list, or implementing tasks."
+description: "Takes the user's feedback on a built feature, sorts it, applies it, and starts the pipeline again, or accepts the feature. Also takes their answers to the questions a review left open. Use when the user invokes /user-review. Not for writing a spec or building."
+argument-hint: "[feedback, or accept]"
 disable-model-invocation: true
-allowed-tools:
-  - Read
-  - Glob
-  - Grep
-  - Write
-  - Edit
-  - Bash(git status *)
-  - Bash(git branch *)
-  - Bash(git log *)
-  - Bash(git rev-parse *)
-  - Bash(python scripts/run_chain.py*)
-  - Bash(mv .workflow/critic/*)
-  - Bash(mkdir -p .workflow/critic/*)
-  - Bash(cp .workflow/spec.md .workflow/critic/*)
 ---
 
 # user-review
 
-## Trigger
+The user has tried the feature. Turn what they say into work, or accept the feature. They decide; you have an opinion on everything.
 
-The user invokes this skill when the chain has stopped at User Review (all tasks built, the Implementation critic loop done) and they have feedback — playtest feedback, code review feedback, or their answers to the critic's open calls — or to accept the work as is. The user also invokes it to answer the open calls a critic loop holds at another gate (`gate calls spec` after a Major update, `gate calls documentation` at Verify Documentation). Claude never invokes it on its own.
+## 1. Collect
 
-## Objective
+Run `status`. Read the spec and `.workflow/tasks.md`, and `python .claude/workflow reviews <kind>` for the review that just ended. The feature branch must be checked out.
 
-Take the user's feedback, type what they found by playing as a defect, a gap, or a change request, triage each item as a Minor update, a Major update, or accepted, apply the Minor items directly, dispatch write-spec for the Major items, and move to the right next state. Nothing else.
+Take the feedback in any form, one thing or many. Add to it:
 
-## Context
+- every open question of the review, with a recommendation;
+- every `- Found:` line in the tasks: a fault a run saw in existing code and did not fix. Never drop one silently.
 
-The feedback is in the session context — the user just gave it. It can be one item or many at once. Read these before triaging:
+Mention the findings the review rejected, so they can overrule one.
 
-1. `.workflow/state.md` — the current node, feature, and milestone.
-2. `.workflow/spec.md` — the feature's plan, to check what the feedback changes.
-3. `.workflow/tasks.md` — the tasks, to find the task each item belongs to.
-4. `docs/decisions.md` — the index, then what a search for each item's subject finds, to check if an item changes a decision.
-5. `.workflow/critic/<loop>/open-calls.md` and `.workflow/critic/<loop>/rejected.md` for the loop the chain stopped on — the findings the critic holds for the user's call, and the findings its triage rejected, with reasons.
-6. The code the feedback is about — only for code review feedback, to understand what the code does.
+If something is too vague to act on, ask what they did, what they saw, and what they expected. Then show the whole list and ask whether that is all. Feedback comes in waves: change nothing before they say yes.
 
-## Process
+**When they simply accept,** and nothing on the list needs work, go to step 5. "Looks good so far" is not an acceptance. Ask.
 
-### 1. Guard — run first, before triaging
+## 2. Sort
 
-Verify the context, then stop and report if any of these is true:
+Search the spec, the decisions, and the documentation for each thing they found by using the feature, and name what it is:
 
-- The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. The rules allow it at `User Review`, and at `Tasks` or `Verify Documentation` only while that node's critic loop holds open calls.
-- Not on the feature branch. Derive the expected branch from the feature and milestone in `.workflow/state.md` and compare it to the actual git branch.
-- The spec does not exist (`.workflow/spec.md`). Feedback is about the feature's plan — without a spec there is nothing to change. Stop and report it.
-- The task list does not exist (`.workflow/tasks.md`). Stop and report it.
-- No feedback in context. Stop and report it — ask the user for the feedback.
+- **Defect:** it contradicts something decided, crashes, or breaks what worked. The workflow failed. Say in one line how it got through, and which test will stop it from coming back. If the same kind came back before (`git log --grep="Found by playing"`), one test is not enough: propose a lasting check to the user.
+- **Gap:** no one had decided it. The plan missed a case.
+- **Change request:** it works as decided, and they now want something else. Nothing failed.
 
-### 2. Collect the feedback items
+Never call a defect something milder.
 
-Take every feedback item the user gave, whether it is one item or a list. A batch is fine — triage each item separately. Accept feedback in any form:
+Then decide how it is applied:
 
-- A one-liner, if it is clear ("the switch cooldown feels too long").
-- A list of items from a playtest session.
-- A detailed report, in the preferred format: what was played (feature, version, commit), what happened (in observable terms), what was expected, and how it will be known fixed.
-- The critic's open calls: every line of the open-calls file is an item, with a recommendation for it. Present the rejected log too, so the user can overrule a rejection; an overruled rejection becomes an item.
+- **Minor:** a task that exists covers it: a value, a wording, a fix, a small change of behavior.
+- **Major:** it needs a new task, changes a decision, or changes what the feature is.
+- **Later:** an idea for another feature. Note it for the user, and leave it.
+- **Accepted:** no change. A question is answered from the files.
 
-Also collect every `- Found:` line in `.workflow/tasks.md`: a behavior problem a task run found in existing code and did not fix. Add each one to the list as an item, marked as found by a task run, so the user decides it with the rest — fix it (a Minor or Major update), accept it, or park it as a future idea. Never drop one silently.
+Tell the user, for each: what it is, what you think of it, and what will happen. Push back when it contradicts a decision, grows the feature, or would break something. Then go on; they can stop you.
 
-If an item is too vague to act on ("it feels off", "something is wrong with switching"), ask the user what specifically — what they did, what they saw, what they expected. Do not guess what a vague item means. Do not block on a perfect format — a clear one-liner is enough.
+## 3. Apply the minor ones
 
-Loop until the user is out of feedback. After collecting the items, present the list back to the user and ask if there is more. If the user has more, collect it and ask again. If the user says that is all, proceed to triage. Do not triage or apply anything until the user confirms the list is complete — feedback often comes in waves, and an item given after triage started would be missed.
+One at a time:
 
-### 3. Triage each item
+- Edit its task: the criterion, the tests, the value. A defect always adds its test.
+- Edit the spec to match, in Design details and Constants. If it changes a pick, or replaces a line of the feature document, change or add the pick. The feature document itself is never edited.
+- Add `- Feedback (<n>): <what they said, in one line>`, where n counts how often this same thing came up. For a defect, end it with `Got through: <why>`.
+- Set the task's Status to `To do`.
+- Do not touch the code. The run needs to see its new test fail first.
 
-For each item, decide which of these it is:
+## 4. Apply the major ones
 
-- **Minor update** — a tuning value, a small behavior tweak, a wording fix, a code-quality fix that does not change behavior. The change is small and the task already exists.
-- **Major update** — a new mechanic, a locked-decision change, a new system, a scope change, or anything that needs a new task. The change is large or the spec needs re-deriving.
-- **Accepted** — the work is fine as is. No change.
-- **Future idea** — an idea for a later feature, not this one. Note it, do not apply it to this feature.
-- **Question** — the user is asking why something works this way, or whether an alternative is possible. Answer it from the spec, the code, and the decisions log. If the answer leads to a change, triage that change as Minor or Major.
+1. If one changes a decision, invoke `record-decision`, and commit the files it changed as `docs(decisions): Replace <the old title>`.
+2. `python .claude/workflow reviews spec recheck`
+3. Update the picks, and invoke `write-spec` once for all of them.
 
-**Type each item the user found by playing.** The type says whose miss it was; Minor or Major says how big the change is. Every combination is possible. The user describes what they saw in their own words and is never asked to pick a type.
+The pipeline reviews the changed sections, and then brings the tasks in line.
 
-- **Defect** — the game contradicts something already decided (the spec, `docs/decisions.md`, the Documentation), crashes, or breaks something that worked before. Name what it contradicts, or the crash, or what used to work. The workflow failed.
-- **Gap** — the game does something nobody decided: no document covers the case. Name the case. The plan missed it.
-- **Change request** — the game does what was decided, and the user wants something different. Name where it was decided. Nothing failed: this is design.
+## 5. Go on
 
-Look it up before typing it: search the spec, the decisions, and the Documentation for the behavior. When a document covers it, it is never a gap. When two documents contradict each other, it is a defect. A critic's open call, a `- Found:` line, a question, and a future idea get no type: the user did not find them by playing.
+Record the answer to each open question: `reviews <kind> answer <id> "<answer>"`.
 
-For each defect, also state in one line how it got through (the check or test that should have caught it, and why it did not), and what stops it coming back:
+| What happened | Before | Move to |
+|---|---|---|
+| Something major | | `stage --to "Tasks"` |
+| Only minor things | `reviews build recheck` | `stage --to "Build"` |
+| All accepted | | `stage --to "Documentation"` |
+| Only questions answered, at Tasks or Documentation | | stay |
 
-- A test that fails while the defect is there, added to the task's Tests. This is the default.
-- When no test can see it (a look, a feel), say so.
-- When the same kind of defect came back (search the earlier ones: `git log --grep="Found by playing"`), one test is not enough: propose to the user, in the report, one permanent check for the whole kind. It is a workflow change, so it is never made here: the user approves it, and it is made on `main`.
+With something major, also run `reviews build recheck`. Moving to Documentation asks the user to confirm: that is their acceptance, so never look for a way around it.
 
-Give an opinion on every item, with the evidence for it, before stating the triage. Agree when the item is right. Push back when it is not — it contradicts a locked decision, expands the feature, asks for a behavior the spec rules out, would break something already built, or the work already does what it asks — and say what to do instead. Never add an item to the list by default just because it was raised; a growing list with no judgement is not a triage. The user decides.
-
-State the triage to the user before applying it — each item, its type, the opinion on it, its category, and the exit it leads to — so the user can correct a wrong triage before anything is applied. Then proceed. The user is in the session and can stop or correct the skill at any point.
-
-Triage rules:
-
-- If a new task is needed, that is a Major update. A Minor update never adds a task.
-- A tuning value is Minor. A mechanic change is Major.
-- A code-quality fix that does not change behavior (a refactor, a rename, splitting a long function) is Minor — it edits the task, not the spec (the behavior, and therefore the acceptance criteria, did not change). Its Feedback note is marked `refactor (no behavior change)`.
-- If the item contradicts a locked decision in `docs/decisions.md`, it is a Major update (the decision is being changed), unless it is only a tuning value — a tunable value is not a decision, so changing it does not change the decision.
-
-### 4. Apply the Minor items
-
-For each Minor item, one at a time — each item gets its own focused edit, not a bundled mega-edit:
-
-- Find the task the item belongs to. If no task covers it, the item is a Major update (it needs a new task) — re-triage it.
-- Edit the task in place: the value, the Acceptance, or the Tests — whatever the item changes. A defect always adds its test to the Tests line, unless no test can see it. The task's Acceptance must match the spec's updated acceptance criteria, so the later re-derive reads them as unchanged.
-- If the item changes a behavior or a value, edit the spec in place too: the Design details value and the Constants table. Do not regenerate the spec. When it changes an answer in the spec's `## Picks`, or replaces a line of the feature document, edit or add that pick. The feature document itself is never edited.
-- Return the task to To do, so the loop re-implements it. A Done task is reopened by a Minor edit. A To do task stays To do.
-- Do not edit code. For a tuning value, the constants file is updated when the task is re-implemented — the code must still hold the old value when the test is written, or the TDD red step cannot happen. The spec, the constants file, and the task list task are one logical change, delivered in two parts: this skill edits the plan (spec + task list), and the re-implementation edits the code.
-- Record the item on the task, as a Feedback note: the item in one line, and the iteration count. For a defect, add `Got through: <why no check caught it>`: the task run puts both in the body of its fix commit, after the words `Found by playing:`, which is the only record of them that lasts. For a code-quality item that does not change behavior, start the note with `refactor (no behavior change)`. If every item on the task this round is such a refactor, the task run proves the suite green before and after the change instead of writing a failing test first, because a behavior-preserving change cannot make a test fail. If the task also gets a behavior change, the whole task follows normal TDD. Each time the same item comes back, increment the count. The count is information only, so the user can see an item that keeps returning; it never stops anything. There is no iteration cap: take the item as many times as the user brings it. The user alone decides when an item is done — accept it, park it, or escalate it to a design change.
-
-### 5. Apply the Major items
-
-If there are any Major items, do these in order:
-
-- **First, record and commit any locked-decision change.** If a Major item changes a locked decision, invoke the `update-decisions` skill before dispatching write-spec, with the decision in context (title, the decision, why, the rejected options a future session could re-propose, and the decision it replaces — the old entry is deleted and its links repointed). Then invoke the `commit` skill with only `docs/decisions.md` and the files under `docs/` whose links were repointed, on the feature branch, as `docs(decisions): Record Decision NNN replacing Decision MMM`. If the commit fails, stop and report it — do not dispatch write-spec. A tuning value does not need this — it is not a decision.
-- **Then, seed the spec recheck.** Rename `.workflow/critic/spec/` to `.workflow/critic/spec-pass-<n>/` (the next free n), create a new `.workflow/critic/spec/`, and copy the spec as it is now into `.workflow/critic/spec/recheck-base.md`. The chain runs one critic pass on the sections the Major update changes, before the task list follows them.
-- **Then, dispatch write-spec once for all Major items.** Invoke the `write-spec` skill, in this session, to update the spec from the feedback. One dispatch covers all Major items — write-spec updates the spec as a whole. Do not dispatch it once per item. Do not edit the spec or the task list directly for a Major item.
-- The Major update's changed spec sections get a critic round (the chain runs it, from `recheck-base.md`). The task list is re-derived only after it.
-
-### 6. Determine the exit, update the state, and relaunch the chain
-
-Before any exit that changes code (a Minor or a Major item), seed the implementation recheck, so the Implementation critic checks the changed code on the way back to User Review: rename `.workflow/critic/implementation/` to `.workflow/critic/implementation-pass-<n>/` (the next free n), create a new `.workflow/critic/implementation/`, and write the current commit (`git rev-parse HEAD`) into `.workflow/critic/implementation/recheck-base.txt`.
-
-At `gate calls documentation`: an answered open call that needs a change becomes a fix task (a Minor item at the end of the task list, Status To do); move every answered line from `.workflow/critic/documentation/open-calls.md` to `.workflow/critic/documentation/answered.md`. The state stays `Verify Documentation`; the chain builds the fix tasks and closes the step.
-
-The exit is set by the largest change in the batch. Invoke the `update-state` skill with the destination as the argument. That argument is the destination node — the one piece of information only this skill knows, because it triaged the feedback and knows the exit.
-
-- **Any Major item → Task list.** Invoke the `update-state` skill with the argument `Tasks`. The chain runs the spec recheck, then re-derives the task list from the updated spec. The Minor tasks are already consistent (their Acceptance matches the spec), so the re-derive keeps them; the Major tasks are updated or created.
-- **Only Minor items → Implement Tasks.** Invoke the `update-state` skill with the argument `Implement Tasks`. The loop re-implements the reopened tasks.
-- **All items accepted, or only future ideas and answered questions → Verify Documentation.** Invoke the `update-state` skill with the argument `Verify Documentation`. Nothing changed, so there is nothing to re-implement.
-
-Then launch the chain with the Bash tool's background option (`run_in_background: true`), from the repo root: `python scripts/run_chain.py`. From the new state it runs on its own: the rechecks, the tasks, the critic loops, and it stops at the next gate.
-
-### 7. Report the outcome
-
-Report what was done: each item, its type, the opinion on it, its category, and the exit. Give the defect count next to the previous playtests' counts from the log, so the user sees the trend in one line. Plain words: the user plays the game and does not read the code. The user reads this to confirm the triage was right. Tell the user the chain is running, that a status window opens by itself and closes when it ends, and that a notification says when it next needs them. Tell them the session stays open until the chain exits: the chain runs in its background, and closing the session stops it (the work resumes from disk when the user invokes the skill for the Current node in `.workflow/state.md`).
-
-## Rules
-
-- This skill triages and applies feedback. It does not implement tasks, write a spec from scratch, or create a task list.
-- A Minor update never adds a task. If a new task is needed, that is a Major update.
-- A Major update always goes through write-spec, then the task list is re-derived. user-review never updates the spec directly or the task list directly for a Major update.
-- A Minor update edits the spec and the task list task manually, in place. It never dispatches a skill.
-- user-review does not edit code. The constants file is updated when the task is re-implemented.
-- user-review does not create tasks. New tasks are created when the task list is re-derived from the updated spec.
-- The smallest change that fixes the item. One item at a time. No iteration cap: an item gets as many rounds of fix-and-review as the user wants; the iteration count on the Feedback note is information only.
-- Feedback is stated in observable terms: what was played, what happened, what was expected, how it will be known fixed. A clear one-liner is enough; a vague item gets a clarifying question, not a guess.
-- A Done task is reopened by a Minor edit (returned to To do). A Done task is never edited silently — the reopening is the record.
-- A Major update's changed spec sections get a critic round before the task list follows them. Planning Session is never involved in a Major update.
-- Every item the user found by playing is typed. Only a defect counts against the workflow; a gap or a change request is never reported as a failure. A defect is never typed as a gap or a change request to keep the count low.
-- The skill has opinions: it pushes back on an item on the merits, never adds one by default, and the user decides.
-- This skill is self-contained. It inlines the rules it needs and references only committed files plus `.workflow/state.md`, `.workflow/spec.md`, `.workflow/tasks.md`, `.workflow/critic/`, and `scripts/run_chain.py`.
-- If a step fails, stop and report it, and wait for the user to direct the fix.
-
-## Output
-
-Report exactly this, in this shape, when the skill succeeds:
+Then start the pipeline with the Bash tool in the background (`run_in_background: true`):
 
 ```
-Feedback: <count> items (<minor> Minor, <major> Major, <accepted> accepted)
-Playtest: <defects> defects, <gaps> gaps, <changes> change requests | not a playtest
-Permanent check proposed: <the kind of defect, and the check | none>
-Minor: <task IDs edited, or none>
-Major: <spec updated via write-spec | none>
-State: <Implement Tasks | Task list | Verify Documentation>, last completed User Review
-Chain: running in the background — next stop: <User Review | the end of Verify Documentation>
-Next: keep this session open; closing it stops the chain.
+python .claude/workflow run
 ```
 
-## Edges
-
-| Scenario | Action |
-| --- | --- |
-| Refused by the state hook (`.claude/hooks/enforce-state.py`) | Stop. Report the hook's reason; never work around it |
-| Not on the feature branch | Stop, report it |
-| Spec does not exist | Stop. Feedback is about the feature's plan — report it |
-| Task list does not exist | Stop, report it |
-| No feedback in context | Stop. Ask the user for the feedback |
-| Feedback is too vague to act on | Ask what specifically — what they did, what they saw, what they expected. Do not guess |
-| A Minor item has no task covering it | Re-triage it as Major — it needs a new task |
-| A Major item changes a locked decision | Record it via update-decisions, commit `docs/decisions.md` via commit, then dispatch write-spec |
-| A Major item is only a tuning value | It is Minor, not Major — a tunable value is not a decision |
-| The same item comes back again, any number of times | Increment its iteration count and handle it as usual. No cap — the user decides when it is done (accept, park, or escalate) |
-| The user disagrees with a triage | Correct the triage and re-apply that item. The user is in the session |
-| It is unclear whether a document covers the behavior | Search the spec, the decisions, and the Documentation. Nothing covers it: a gap |
-| The user played and reports nothing wrong | Exit as all accepted |
-| The user disagrees with a type | Correct it |
-| Feedback is a future idea, not for this feature | Note it, do not apply it to this feature |
-| Feedback is a question | Answer it from the spec, the code, and the decisions log. If the answer leads to a change, triage that change |
-| All items accepted | Exit to Verify Documentation. Nothing to re-implement |
-
-## Template
-
-The preferred feedback format (a clear one-liner is enough if it is unambiguous):
-
-```
-What was played: [feature, version, commit]
-What happened: [in observable terms — what was seen]
-What was expected: [what should have happened]
-How it will be known fixed: [the observable check]
-```
-
-The triage report (stated before applying):
-
-```
-Triage:
-- [Item, one line] — Defect, Minor → task-[nn]-[slug], returned to To do
-- [Item, one line] — Change request, Major → write-spec, then the task list is re-derived
-- [Item, one line] — Accepted, no change
-Exit: [Implement Tasks | Task list | Verify Documentation]
-```
+Report what was found (defects, gaps, change requests), what happens to each, and what they will be asked next. Say that the session must stay open.
