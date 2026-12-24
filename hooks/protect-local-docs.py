@@ -1,4 +1,4 @@
-"""PreToolUse hook: keep .local-docs/ read-only for Claude.
+"""PreToolUse hook: keep .local-docs/ read-only for Claude, and refuse a delete git cannot undo.
 
 Permission rules (Edit(...) deny) stop the file tools, but not shell
 commands. This hook reads the shell command Claude is about to run and
@@ -7,7 +7,9 @@ blocks it (exit 2, reason on stderr) when it would change .local-docs/:
 - it names local-docs and contains a write operation (a redirect, sed -i,
   rm, mv, cp, tee, touch, PowerShell write cmdlets, git rm/mv/checkout/...);
 - or it runs `git clean` with -x/-X, which deletes gitignored files,
-  .local-docs/ included.
+  .local-docs/ included;
+- or it deletes, recursively, the project or a folder above it, .git, or a
+  folder linked to the workflow repository. Other folders may be deleted.
 
 Reading .local-docs/ (cat, grep, the Read tool) is never blocked. The check
 is a guard against accidents, not a sandbox: it matches text, so it errs on
@@ -21,7 +23,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from shell_patterns import WRITE_RE  # noqa: E402 - the hook folder is not a package
+from shell_patterns import WRITE_RE, deletes_a_protected_folder  # noqa: E402 - the hook folder is not a package
 
 GIT_CLEAN_IGNORED_RE = re.compile(r"\bgit\b[^|;&\n]*\bclean\b[^|;&\n]*\s-[A-Za-z]*[xX]", re.IGNORECASE)
 
@@ -44,6 +46,12 @@ def main() -> None:
             "Blocked by .claude/hooks/protect-local-docs.py: `git clean -x/-X` "
             "deletes gitignored files, which would wipe .local-docs/. "
             "Ask the user to run it themselves if it is really needed."
+        )
+    target = deletes_a_protected_folder(command)
+    if target:
+        block(
+            f"Blocked by .claude/hooks/protect-local-docs.py: deleting {target} would take the project, its git "
+            "history, or the linked workflow with it. Name the folder inside the project to delete."
         )
     # The folder name with its leading dot, so a file that merely contains
     # "local-docs" in its name (like this hook) does not trigger the block.

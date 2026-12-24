@@ -113,6 +113,43 @@ class HookTest(LinkedProject):
         self.assertEqual(subprocess.run(command, capture_output=True, check=False).returncode, 2)
 
 
+class DeleteTest(LinkedProject):
+    def allowed(self, command):
+        return self.hook("protect-local-docs.py", "Bash", {"command": command}, unattended=False)
+
+    def test_a_folder_inside_the_project_may_be_deleted(self):
+        for command in (
+            "rm -rf .workflow/critic",
+            "rm -f .workflow/spec.md && rm -rf .workflow/critic artifacts/*",
+            f'rm -rf "{self.base}/copy"',
+            'rm -rf "$S/copy"; mkdir "$S/copy"',
+            "rm -rf scripts/__pycache__",
+            "rm notes.md",
+        ):
+            with self.subTest(command):
+                self.assertTrue(self.allowed(command))
+
+    def test_a_delete_git_cannot_undo_is_blocked(self):
+        for command in (
+            "rm -rf .",
+            "rm -rf ./*",
+            "rm -rf *",
+            "cd src && rm -fr ..",
+            "rm -r -f /",
+            "rm -rf ~",
+            "rm -rf .git",
+            "rm -rf .claude",
+            "rm -rf scripts/",
+            "rm -rf .claude/skills/*",
+            "rm -rf .local-docs",
+            f"rm -rf '{self.project}'",
+            f"rm -rf {self.kit}",
+            "Remove-Item -Recurse -Force scripts",
+        ):
+            with self.subTest(command):
+                self.assertFalse(self.allowed(command))
+
+
 class FingerprintTest(LinkedProject):
     def test_an_edit_git_cannot_see_is_found(self):
         before = files.workflow_files(self.project)

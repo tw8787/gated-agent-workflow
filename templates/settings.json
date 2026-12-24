@@ -29,8 +29,6 @@
       "Bash(git commit --no-verify)",
       "Bash(git commit --no-verify *)",
       "Bash(git commit * --no-verify *)",
-      "Bash(rm -rf)",
-      "Bash(rm -rf *)",
       "Edit(docs/brainstorm.md)",
       "Edit(.local-docs/**)",
       "Edit(/.local-docs/**)"

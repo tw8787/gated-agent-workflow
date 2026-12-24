@@ -22,6 +22,9 @@ WRITE_PATTERNS = [
 WRITE_RE = re.compile("|".join(WRITE_PATTERNS), re.IGNORECASE)
 NO_VERIFY_RE = re.compile(r"\bgit\b[^|;&\n]*--no-verify\b", re.IGNORECASE)
 
+DELETE_RE = re.compile(r"(?:\S*/)?(rm|rmdir|rd|Remove-Item|ri|del)", re.IGNORECASE)
+RECURSIVE_RE = re.compile(r"-[A-Za-z]*[rR][A-Za-z]*|--recursive|/s", re.IGNORECASE)
+
 FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
 
@@ -65,6 +68,34 @@ def relative_to_project(path: str) -> str:
         if (real + "/").lower().startswith(target.lower() + "/"):
             return folder + real[len(target) :]
     return normalized
+
+
+def deletes_a_protected_folder(command: str) -> str:
+    """The target of a recursive delete that git could not undo, or "".
+
+    That is the project itself or a folder above it, .git, .local-docs, the linked
+    folders, and the workflow repository: a delete through a link empties the
+    real folder. A folder inside the project, such as .workflow/critic, is fine.
+    """
+    project = os.path.normpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    protected = [project, *(os.path.join(project, name) for name in (".git", ".local-docs", *LINKED_FOLDERS))]
+    protected += linked_targets(project).values()
+    protected = [_slashes(path).lower() + "/" for path in protected]
+    for part in re.split(r"[;&|\n()]+", command):
+        words = [word.strip("\"'") for word in part.split()]
+        verb = next((i for i, word in enumerate(words) if DELETE_RE.fullmatch(word)), None)
+        if verb is None or not any(RECURSIVE_RE.fullmatch(word) for word in words[verb + 1 :]):
+            continue
+        for word in words[verb + 1 :]:
+            if word.startswith("-"):
+                continue
+            path = re.sub(r"^/([A-Za-z])(?=/|$)", r"\1:", word)  # as Git Bash writes a drive
+            path = re.sub(r"^(~|\$HOME|\$\{HOME\})(?=/|$)", lambda _: os.path.expanduser("~"), path)
+            path = re.sub(r"(^|/)\*$", r"\1.", path.replace("\\", "/"))  # all of a folder is the folder
+            target = _slashes(os.path.normpath(os.path.join(project, path + "/"))).lower() + "/"
+            if any(folder.startswith(target) for folder in protected):
+                return word
+    return ""
 
 
 def names_workflow_repository(command: str) -> bool:
