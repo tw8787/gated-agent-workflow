@@ -27,7 +27,7 @@ The user invokes this skill when the chain has stopped at User Review (all tasks
 
 ## Objective
 
-Take the user's feedback, type what they found by playing as a defect, a gap, or a change request and log it, triage each item as a Minor update, a Major update, or accepted, apply the Minor items directly, dispatch write-spec for the Major items, and move to the right next state. Nothing else.
+Take the user's feedback, type what they found by playing as a defect, a gap, or a change request, triage each item as a Minor update, a Major update, or accepted, apply the Minor items directly, dispatch write-spec for the Major items, and move to the right next state. Nothing else.
 
 ## Context
 
@@ -38,8 +38,7 @@ The feedback is in the session context — the user just gave it. It can be one 
 3. `.workflow/tasks.md` — the tasks, to find the task each item belongs to.
 4. `docs/decisions.md` — the locked decisions, to check if an item changes one.
 5. `.workflow/critic/<loop>/open-calls.md` and `.workflow/critic/<loop>/rejected.md` for the loop the chain stopped on — the findings the critic holds for the user's call, and the findings its triage rejected, with reasons.
-6. `docs/playtest-log.md` — the three types and the earlier entries, to type each item and to see whether a kind of defect came back.
-7. The code the feedback is about — only for code review feedback, to understand what the code does.
+6. The code the feedback is about — only for code review feedback, to understand what the code does.
 
 ## Process
 
@@ -90,7 +89,7 @@ For each defect, also state in one line how it got through (the check or test th
 
 - A test that fails while the defect is there, added to the task's Tests. This is the default.
 - When no test can see it (a look, a feel), say so.
-- When the log already holds a defect of the same kind, one test is not enough: propose to the user, in the report, one permanent check for the whole kind. It is a workflow change, so it is never made here: the user approves it, and it is made on `main`.
+- When the same kind of defect came back (search the earlier ones: `git log --grep="Found by playing"`), one test is not enough: propose to the user, in the report, one permanent check for the whole kind. It is a workflow change, so it is never made here: the user approves it, and it is made on `main`.
 
 Give an opinion on every item, with the evidence for it, before stating the triage. Agree when the item is right. Push back when it is not — it contradicts a locked decision, expands the feature, asks for a behavior the spec rules out, would break something already built, or the work already does what it asks — and say what to do instead. Never add an item to the list by default just because it was raised; a growing list with no judgement is not a triage. The user decides.
 
@@ -103,12 +102,6 @@ Triage rules:
 - A code-quality fix that does not change behavior (a refactor, a rename, splitting a long function) is Minor — it edits the task, not the spec (the behavior, and therefore the acceptance criteria, did not change). Its Feedback note is marked `refactor (no behavior change)`.
 - If the item contradicts a locked decision in `docs/decisions.md`, it is a Major update (the decision is being changed), unless it is only a tuning value — a tunable value is not a decision, so changing it does not change the decision.
 
-### 3b. Log the playtest
-
-Once the triage stands, add one entry at the top of `## Entries` in `docs/playtest-log.md`, also when the user played and found nothing. Skip it only when the user did not play (answers to open calls, or code review feedback alone). Use the Template's log entry: the counts, then one line per typed item. An item that comes back because its fix did not work is a new defect. The log names no task and links nothing in `.workflow/`.
-
-Invoke the `commit` skill with only `docs/playtest-log.md`, on the feature branch, as `docs(playtest): Log the Feature [nn] playtest`. If the commit fails, stop and report it.
-
 ### 4. Apply the Minor items
 
 For each Minor item, one at a time — each item gets its own focused edit, not a bundled mega-edit:
@@ -118,7 +111,7 @@ For each Minor item, one at a time — each item gets its own focused edit, not 
 - If the item changes a behavior or a value, edit the spec in place too: the Design details value and the Constants table. Do not regenerate the spec.
 - Return the task to To do, so the loop re-implements it. A Done task is reopened by a Minor edit. A To do task stays To do.
 - Do not edit code. For a tuning value, the constants file is updated when the task is re-implemented — the code must still hold the old value when the test is written, or the TDD red step cannot happen. The spec, the constants file, and the task list task are one logical change, delivered in two parts: this skill edits the plan (spec + task list), and the re-implementation edits the code.
-- Record the item on the task, as a Feedback note: the item in one line, and the iteration count. For a code-quality item that does not change behavior, start the note with `refactor (no behavior change)`. If every item on the task this round is such a refactor, the task run proves the suite green before and after the change instead of writing a failing test first, because a behavior-preserving change cannot make a test fail. If the task also gets a behavior change, the whole task follows normal TDD. Each time the same item comes back, increment the count. The count is information only, so the user can see an item that keeps returning; it never stops anything. There is no iteration cap: take the item as many times as the user brings it. The user alone decides when an item is done — accept it, park it, or escalate it to a design change.
+- Record the item on the task, as a Feedback note: the item in one line, and the iteration count. For a defect, add `Got through: <why no check caught it>`: the task run puts both in the body of its fix commit, after the words `Found by playing:`, which is the only record of them that lasts. For a code-quality item that does not change behavior, start the note with `refactor (no behavior change)`. If every item on the task this round is such a refactor, the task run proves the suite green before and after the change instead of writing a failing test first, because a behavior-preserving change cannot make a test fail. If the task also gets a behavior change, the whole task follows normal TDD. Each time the same item comes back, increment the count. The count is information only, so the user can see an item that keeps returning; it never stops anything. There is no iteration cap: take the item as many times as the user brings it. The user alone decides when an item is done — accept it, park it, or escalate it to a design change.
 
 ### 5. Apply the Major items
 
@@ -159,7 +152,7 @@ Report what was done: each item, its type, the opinion on it, its category, and 
 - Feedback is stated in observable terms: what was played, what happened, what was expected, how it will be known fixed. A clear one-liner is enough; a vague item gets a clarifying question, not a guess.
 - A Done task is reopened by a Minor edit (returned to To do). A Done task is never edited silently — the reopening is the record.
 - A Major update's changed spec sections get a critic round before the task list follows them. Planning Session is never involved in a Major update.
-- Every item the user found by playing is typed and logged. Only a defect counts against the workflow; a gap or a change request is never reported as a failure. A defect is never typed as a gap or a change request to keep the count low.
+- Every item the user found by playing is typed. Only a defect counts against the workflow; a gap or a change request is never reported as a failure. A defect is never typed as a gap or a change request to keep the count low.
 - The skill has opinions: it pushes back on an item on the merits, never adds one by default, and the user decides.
 - This skill is self-contained. It inlines the rules it needs and references only committed files plus `.workflow/state.md`, `.workflow/spec.md`, `.workflow/tasks.md`, `.workflow/critic/`, and `scripts/run_chain.py`.
 - If a step fails, stop and report it, and wait for the user to direct the fix.
@@ -170,7 +163,7 @@ Report exactly this, in this shape, when the skill succeeds:
 
 ```
 Feedback: <count> items (<minor> Minor, <major> Major, <accepted> accepted)
-Playtest: <defects> defects, <gaps> gaps, <changes> change requests (last playtests' defects: <n, n, n>) | not a playtest
+Playtest: <defects> defects, <gaps> gaps, <changes> change requests | not a playtest
 Permanent check proposed: <the kind of defect, and the check | none>
 Minor: <task IDs edited, or none>
 Major: <spec updated via write-spec | none>
@@ -195,8 +188,8 @@ Next: keep this session open; closing it stops the chain.
 | The same item comes back again, any number of times | Increment its iteration count and handle it as usual. No cap — the user decides when it is done (accept, park, or escalate) |
 | The user disagrees with a triage | Correct the triage and re-apply that item. The user is in the session |
 | It is unclear whether a document covers the behavior | Search the spec, the decisions, and the Documentation. Nothing covers it: a gap |
-| The user played and reports nothing wrong | Log the playtest with zero counts, then exit as all accepted |
-| The user disagrees with a type | Correct it, in the log too |
+| The user played and reports nothing wrong | Exit as all accepted |
+| The user disagrees with a type | Correct it |
 | Feedback is a future idea, not for this feature | Note it, do not apply it to this feature |
 | Feedback is a question | Answer it from the spec, the code, and the decisions log. If the answer leads to a change, triage that change |
 | All items accepted | Exit to Verify Documentation. Nothing to re-implement |
@@ -220,16 +213,4 @@ Triage:
 - [Item, one line] — Change request, Major → write-spec, then the task list is re-derived
 - [Item, one line] — Accepted, no change
 Exit: [Implement Tasks | Task list | Verify Documentation]
-```
-
-The log entry:
-
-```
-### YYYY-MM-DD — Feature [nn]: [title], at [commit]
-
-Defects: <n> | Gaps: <n> | Change requests: <n>
-
-- Defect: [what the user saw]. Contradicts: [what was decided, or "crash", or "worked before"]. Got through: [why no check caught it]. Stopped by: [the test, or "judged in playtest"].
-- Gap: [what the user saw]. Undecided case: [the case].
-- Change request: [what the user wants instead].
 ```

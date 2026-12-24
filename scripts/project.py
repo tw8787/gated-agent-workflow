@@ -37,6 +37,7 @@ class Project:
     conventions: str
     version_file: str
     version_pattern: str
+    protected: tuple = ()
 
     def version_on(self, root: str, ref: str) -> str:
         """The version the version file holds on a branch or tag, or ""."""
@@ -67,6 +68,7 @@ def load(root: str) -> Project:
             conventions=config["conventions"],
             version_file=version["file"],
             version_pattern=version["pattern"],
+            protected=tuple(path.replace("\\", "/").rstrip("/") for path in config.get("protected", [])),
         )
     except ModuleNotFoundError as error:
         raise ConfigError(f"{CONFIG_FILE}: there is no adapter '{kind}'.") from error

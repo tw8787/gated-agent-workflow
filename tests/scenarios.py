@@ -149,6 +149,12 @@ SCENARIOS = {
             )
         ],
     },
+    "loop-blocks-a-path-the-project-protects": {
+        "run": "loop",
+        "files": ONE,
+        "protected": ["src"],
+        "claude": [build(1)],
+    },
     "loop-allows-a-change-to-a-listed-test": {
         "run": "loop",
         "files": {".workflow/tasks.md": task_file(task(1, tests="test_other, test_new"))},

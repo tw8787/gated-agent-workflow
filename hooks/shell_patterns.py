@@ -5,6 +5,7 @@ would change a file it names. They match text, so they err on the side of
 blocking. One copy of the patterns lives here so the two hooks never drift.
 """
 
+import json
 import os
 import re
 
@@ -70,16 +71,59 @@ def relative_to_project(path: str) -> str:
     return normalized
 
 
+def project_root() -> str:
+    """The project the session runs in."""
+    return os.path.normpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+
+
+def protected_paths() -> list[str]:
+    """The paths workflow.json lists under "protected": Claude reads them and never changes them.
+
+    Raises ValueError when the file cannot be read, so a typing mistake never lifts the protection.
+    """
+    try:
+        with open(os.path.join(project_root(), "workflow.json"), encoding="utf-8-sig") as handle:
+            paths = json.load(handle).get("protected", [])
+    except FileNotFoundError:
+        return []
+    if not isinstance(paths, list) or not all(isinstance(path, str) and path.strip("./\\ ") for path in paths):
+        raise ValueError('"protected" in workflow.json must be a list of paths')
+    return [_slashes(path) for path in paths]
+
+
+def protected_path_re(paths: list[str]):
+    """Matches a command or a path that names one of the paths, or None when there are none."""
+    names = "|".join(re.escape(path).replace("/", r"[/\\]+") for path in paths)
+    return re.compile(rf"(^|[\s\"'=/\\])({names})(?![\w-])", re.IGNORECASE) if paths else None
+
+
+def _links(project: str) -> dict:
+    """Every link in the project's root and in .claude, with the real folder behind it."""
+    found = {}
+    for parent in (project, os.path.join(project, ".claude")):
+        for name in os.listdir(parent) if os.path.isdir(parent) else ():
+            path = os.path.join(parent, name)
+            expected = os.path.join(os.path.realpath(parent), name)
+            real = os.path.realpath(path)
+            if os.path.isdir(path) and os.path.normcase(real) != os.path.normcase(expected):
+                found[path] = real
+    return found
+
+
 def deletes_a_protected_folder(command: str) -> str:
     """The target of a recursive delete that git could not undo, or "".
 
-    That is the project itself or a folder above it, .git, .local-docs, the linked
-    folders, and the workflow repository: a delete through a link empties the
-    real folder. A folder inside the project, such as .workflow/critic, is fine.
+    A delete is refused when its target is, or holds, one of these:
+    - the project itself;
+    - its git folder;
+    - a link, or the real folder behind it: a delete through a link empties the real one;
+    - a path workflow.json protects.
+    Anything else, such as .workflow/critic, may be deleted.
     """
-    project = os.path.normpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
-    protected = [project, *(os.path.join(project, name) for name in (".git", ".local-docs", *LINKED_FOLDERS))]
-    protected += linked_targets(project).values()
+    project = project_root()
+    links = _links(project)
+    protected = [project, os.path.join(project, ".git"), *links, *links.values()]
+    protected += [os.path.join(project, path) for path in protected_paths()]
     protected = [_slashes(path).lower() + "/" for path in protected]
     for part in re.split(r"[;&|\n()]+", command):
         words = [word.strip("\"'") for word in part.split()]

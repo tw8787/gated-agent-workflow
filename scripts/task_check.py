@@ -8,13 +8,14 @@ import json
 import os
 import re
 
+import project
 from adapters.base import BaseAdapter
 from files import GitError, changed_paths, current_branch, git, head, read_text, remove, write_text
 from task_list import Task
 
 COMMIT_PLAN = ".workflow/commit-plan.json"
 # The hook blocks these during the run, by matching text; this checks the diff.
-PROTECTED = re.compile(r"\.local-docs/|\.workflow/state\.md$|scripts/|\.claude/|CLAUDE\.md$|workflow\.json$")
+PROTECTED = re.compile(r"\.workflow/state\.md$|scripts/|\.claude/|CLAUDE\.md$|workflow\.json$")
 SUBJECT = re.compile(r"(feat|fix|test|docs|refactor|chore)\([a-z0-9-]+\): \S.*")
 # A run that commits hides its changes from every check below: they compare with HEAD.
 COMMITTED = "the run changed the commit history itself; only the loop commits, after its checks. Read git log first"
@@ -142,7 +143,12 @@ def check_done(root: str, adapter: BaseAdapter, task: Task, branch: str, start: 
     changed = changed_paths(root)
     if not changed:
         return fail("the run reported done but changed nothing")
-    protected = [path for path in changed if PROTECTED.match(path)]
+    listed = project.load(root).protected
+    protected = [
+        path
+        for path in changed
+        if PROTECTED.match(path) or any((path + "/").lower().startswith(name.lower() + "/") for name in listed)
+    ]
     if protected:
         return fail(f"the run changed protected paths: {', '.join(protected)}")
     tests = protected_test_changes(root, adapter, task, changed)

@@ -119,7 +119,7 @@ What was built traces to the feature, the decisions, and the spec. The plan docu
 - A Done task's Acceptance contradicts the current spec, or contradicts a later task that superseded it. Example: a later task rewrote the counts and the earlier task still states the old ones.
 - A `- Feedback:` note's change is missing from the code, the spec, or the task's Acceptance.
 - A `- Found:` line has no recorded outcome (accepted, fixed, or parked).
-- A file in the feature diff belongs to no task's Code files, or a task's Code files names a file the diff never touched. Report only real gaps, not a generated file that sits next to a listed one, nor `docs/playtest-log.md`, which user-review commits.
+- A file in the feature diff belongs to no task's Code files, or a task's Code files names a file the diff never touched. Report only real gaps, not a generated file that sits next to a listed one.
 - A Done criterion in the feature has no spec subsection and no task that builds it. Or the code meets it only through a tuned number that differs from the feature's number. In that case, if the feature's Numbers section makes that number a placeholder, it is a note, not a failure.
 
 ### 7. Question 4 — Code quality

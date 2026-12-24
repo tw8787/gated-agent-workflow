@@ -135,6 +135,7 @@ class Sandbox:
             "conventions": "docs/conventions.md",
             "version": {"file": "project.godot", "pattern": '^config/version="([^"]+)"'},
             "godot": godot,
+            "protected": self.scenario.get("protected", []),
         }
 
     def environment(self):

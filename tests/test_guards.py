@@ -113,9 +113,47 @@ class HookTest(LinkedProject):
         self.assertEqual(subprocess.run(command, capture_output=True, check=False).returncode, 2)
 
 
+class ProtectedPathTest(LinkedProject):
+    """The paths a project protects come from workflow.json, by whatever name it gives them."""
+
+    def setUp(self):
+        super().setUp()
+        harness.write(self.project, "workflow.json", '{"protected": ["my-notes", "docs/ideas.md"]}')
+
+    def allowed(self, tool, **tool_input):
+        return self.hook("protect-folders.py", tool, tool_input, unattended=False)
+
+    def test_a_listed_path_is_read_only(self):
+        for path in ("my-notes/a.md", "docs/ideas.md"):
+            with self.subTest(path):
+                self.assertFalse(self.allowed("Edit", file_path=os.path.join(self.project, path)))
+                self.assertFalse(self.allowed("Bash", command=f"echo x > {path}"))
+                self.assertTrue(self.allowed("Bash", command=f"cat {path}"))
+        self.assertFalse(self.allowed("Bash", command="rm -rf my-notes"))
+
+    def test_a_path_that_is_not_listed_may_change(self):
+        for path in ("my-notes-2/a.md", "docs/ideas.md.bak.txt/../b.md", "src/my-notes/a.md"):
+            with self.subTest(path):
+                self.assertTrue(self.allowed("Edit", file_path=os.path.join(self.project, path)))
+
+    def test_a_broken_settings_file_does_not_lift_the_protection(self):
+        for text in ("{", '{"protected": "my-notes"}', '{"protected": ["."]}'):
+            with self.subTest(text):
+                harness.write(self.project, "workflow.json", text)
+                self.assertFalse(self.allowed("Bash", command="echo x > src/a.py"))
+
+    def test_a_renamed_link_is_still_covered(self):
+        files_link = os.path.join(self.project, "tools-link")
+        harness.link_folder(os.path.join(self.kit, "skills"), files_link)
+        self.addCleanup(
+            lambda: os.path.lexists(files_link) and (os.rmdir if os.name == "nt" else os.remove)(files_link)
+        )
+        self.assertFalse(self.allowed("Bash", command="rm -rf tools-link"))
+
+
 class DeleteTest(LinkedProject):
     def allowed(self, command):
-        return self.hook("protect-local-docs.py", "Bash", {"command": command}, unattended=False)
+        return self.hook("protect-folders.py", "Bash", {"command": command}, unattended=False)
 
     def test_a_folder_inside_the_project_may_be_deleted(self):
         for command in (
@@ -141,7 +179,6 @@ class DeleteTest(LinkedProject):
             "rm -rf .claude",
             "rm -rf scripts/",
             "rm -rf .claude/skills/*",
-            "rm -rf .local-docs",
             f"rm -rf '{self.project}'",
             f"rm -rf {self.kit}",
             "Remove-Item -Recurse -Force scripts",

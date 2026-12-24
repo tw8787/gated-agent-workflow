@@ -113,7 +113,7 @@ The loop runs at the nodes the state rules list under `loops`: `agentic` (Implem
    - the branch is still the feature branch;
    - the run made no commit of its own, which would hide its changes from every check below;
    - something changed;
-   - no protected path changed (`.local-docs/`, `.workflow/state.md`, `scripts/`, `.claude/`, `CLAUDE.md`);
+   - no protected path changed (`.workflow/state.md`, `scripts/`, `.claude/`, `CLAUDE.md`, `workflow.json`, and the paths it protects);
    - no protected test changed: for every test file that existed at HEAD, each `test_` function that changed or was deleted must be on the task's Tests line, and a changed helper must not be used by an unlisted test;
    - lint and format are clean on the changed files, by the tools the adapter names;
    - the full suite is green, with more than zero tests run (log in `artifacts/loop-suite.log`);
@@ -182,11 +182,11 @@ It never forces, never moves a tag, and never skips a hook. A refused operation 
 ## The guards
 
 - **`.claude/hooks/protect-unattended.py`** (a PreToolUse hook). For a run with `CLAUDE_UNATTENDED=1`, it blocks an edit or write of a protected path, a shell command that names a protected path and writes, and `--no-verify`. An interactive session passes untouched.
-- **`.claude/hooks/protect-local-docs.py`** (a PreToolUse hook). For every session, it blocks a shell command that would change `.local-docs/`, and `git clean -x` or `-X`.
+- **`.claude/hooks/protect-folders.py`** (a PreToolUse hook). For every session, it keeps the paths `workflow.json` lists under `"protected"` read-only, and it blocks a delete git cannot undo: `git clean -x`, and a recursive delete of the project, its git folder, a linked folder, or a protected path. It finds the links on disk, so a renamed folder stays covered. Any other folder may be deleted.
 - **`.claude/hooks/enforce-state.py`** (a PreToolUse and UserPromptExpansion hook). For every session, it enforces the state rules: it refuses a project skill Claude starts (the Skill tool) or the user types (a slash command) at a node the rules do not allow, and, for an unattended run, a read of a skill's folder at such a node (the scripts tell a run to read a skill, not to start it). It refuses every direct write to `.workflow/state.md`, and `set_state.py` to an unattended run.
 - **`.claude/hooks/load-workflow.py`** (a SessionStart hook). Puts `workflow/WORKFLOW.md`, without its diagram, into the session's context. It must stay under 10,000 characters: past that, Claude Code shows the session only the start.
 - **`.claude/hooks/shell_patterns.py`** — the shell-write patterns the hooks share, in one place.
-- **`.claude/settings.json`** denies `--no-verify`, `rm -rf`, and edits of `.local-docs/` and `docs/brainstorm.md`, and asks before a direct merge, push, or tag, and before `set_state.py --manual`.
+- **`.claude/settings.json`** denies `--no-verify`, and asks before a direct merge, push, or tag, and before `set_state.py --manual`.
 - The hooks' shell checks match text, so they err on the side of blocking: a command that names `.workflow/state.md` and writes any file is refused, even when the write is elsewhere. A run blocked by a hook sees the reason and reports it, never works around it.
 
 ## The files the machinery keeps

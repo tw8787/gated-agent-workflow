@@ -35,15 +35,15 @@ planning-session, user-review, and implement-tasks launch the chain in the backg
 - **Critic loops** (spec, implementation, Documentation): each round runs critics in fresh contexts against a checklist (2 in the first round, 1 when only changes are checked), with evidence required and "no findings" a valid result. A fresh triage accepts, rejects with a reason (rejected stays rejected), or holds a finding for the user's call. At most 3 rounds.
 - **Tasks**: a task run writes code, tests, Documentation, and a commit plan, and never commits. The loop checks the task itself — branch, protected paths, protected tests (a task changes only the tests it lists), lint, full suite, plan coverage — then commits. Same failure twice, 3 failed fixes, or the turn cap: the task is Blocked, with its reason in `.workflow/handoff-note.md`.
 - **Release check**: looks for duplication across features and contradicting documents, hunts for bugs in the riskiest systems, and breaks the code on purpose to prove the tests notice. A finding must name the harm it does; anything else is dropped.
-- **Playtest feedback**: `user-review` types what the user found — a **defect** (contradicts something decided, crashes, or breaks what worked: the workflow failed), a **gap** (nobody decided it: the plan missed a case), or a **change request** (works as decided, the user wants different) — and logs it in `docs/playtest-log.md`. Defects per playtest measure the workflow. A defect gets a test; a second defect of the same kind gets a permanent check, proposed to the user.
-- **Unattended runs** (`CLAUDE_UNATTENDED=1`) cannot change `scripts/`, `.claude/`, `CLAUDE.md`, `workflow.json`, `.workflow/state.md`, or `.local-docs/`, and never use `--no-verify` (a hook blocks it).
+- **Playtest feedback**: `user-review` types what the user found — a **defect** (contradicts something decided, crashes, or breaks what worked: the workflow failed), a **gap** (nobody decided it: the plan missed a case), or a **change request** (works as decided, the user wants different). A defect gets a test, and its fix commit says how it got through; a second defect of the same kind gets a permanent check, proposed to the user.
+- **Unattended runs** (`CLAUDE_UNATTENDED=1`) cannot change `scripts/`, `.claude/`, `CLAUDE.md`, `workflow.json`, `.workflow/state.md`, or a path `workflow.json` protects, and never use `--no-verify` (a hook blocks it).
 - **Recovery**: everything resumes from disk. After a shutdown or a closed session, invoke the skill for the Current node in `.workflow/state.md`.
 
 ## Files
 
-- `workflow.json` — the project's settings: its adapter (how it tests and lints), its conventions file, its version file.
+- `workflow.json` — the project's settings: its adapter (how it tests and lints), its conventions file, its version file, and the paths Claude never changes.
 - `.workflow/` — gitignored working files: `state.md`; the feature's `spec.md`, `tasks.md`, and `critic/`, which finish-feature deletes; `logs/`, kept across features.
-- `docs/` — permanent: `milestones/`, `features/`, `documentation/`, the decisions log (`decisions.md`), the System Map (`system-map.md`), the playtest log.
+- `docs/` — permanent: `milestones/`, `features/`, `documentation/`, the decisions log (`decisions.md`), the System Map (`system-map.md`).
 - `.claude/skills`, `.claude/hooks`, `.claude/workflow`, `scripts` — links to the workflow repository, gitignored. An edit there is an edit of that repository, live in every branch: commit it there.
 
 ## State and sessions

@@ -72,6 +72,7 @@ You need Python 3.10 or later, git, and Claude Code. There is nothing to install
      "adapter": "command",
      "conventions": "docs/conventions.md",
      "version": {"file": "pyproject.toml", "pattern": "^version = \"([^\"]+)\""},
+     "protected": ["notes"],
      "command": {
        "test": ["pytest", "--junitxml={junit}"],
        "test_name": ["-k", "{name}"],
@@ -82,6 +83,8 @@ You need Python 3.10 or later, git, and Claude Code. There is nothing to install
      }
    }
    ```
+
+   `protected` is optional: files Claude may read and never change, such as your own notes.
 
 3. Copy [`templates/settings.json`](templates/settings.json) to `.claude/settings.json`. Its hooks load the map into each session and enforce the rules.
 4. Run `python link.py <your project>`. The project now uses this checkout directly, so an edit here is live on all of its branches.
@@ -103,7 +106,7 @@ The skills run only as a set. They rely on the hooks, the state rules, and the s
 python tests/run_all.py
 ```
 
-39 scenarios run the real scripts in throwaway repositories. The expected results were recorded from the PowerShell scripts these replaced, so the port could be held to what the old ones really did.
+41 scenarios run the real scripts in throwaway repositories. The expected results were recorded from the PowerShell scripts these replaced, so the port could be held to what the old ones really did.
 
 ## Who wrote it
 

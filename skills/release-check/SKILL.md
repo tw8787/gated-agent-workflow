@@ -76,7 +76,7 @@ A feature merged after the record commit changes other files, so the check runs 
 In the session.
 
 1. **Guard.** The node is not checked here: the state hook (`.claude/hooks/enforce-state.py`) refuses this skill, before it starts, at any node `.claude/workflow/state-rules.json` does not allow for it. Stop and report if any is true: the checked-out branch is not the milestone branch; a feature branch exists locally or on the remote; `.workflow/spec.md` or `.workflow/tasks.md` exists; `git status` shows changes or a merge in progress. Then `git pull --ff-only origin <milestone-branch>`; a branch that cannot fast-forward is a stop.
-2. **Find what to hunt.** `git diff --stat main...HEAD` shows what the milestone changed. From the System Map, pick the systems where a bug costs the player something they care about (hp, gold, energy, a run, or a saved setting) and that the milestone changed, or that depend on one it changed. Add every system with a defect in `docs/playtest-log.md` since the last release. Group systems that work together (for example damage, shields, and healing) into one hunt, small enough that one run can read all of its code. A system that fits neither rule is not hunted.
+2. **Find what to hunt.** `git diff --stat main...HEAD` shows what the milestone changed. From the System Map, pick the systems where a bug costs the player something they care about (hp, gold, energy, a run, or a saved setting) and that the milestone changed, or that depend on one it changed. Add every system with a defect the user found since the last release: `git log main..HEAD --grep="Found by playing"`. Group systems that work together (for example damage, shields, and healing) into one hunt, small enough that one run can read all of its code. A system that fits neither rule is not hunted.
 3. **Write `plan.md`** from the template: `duplication`, `docs`, then one `hunt-<name>` per group.
 4. Go on to The loop. Do not ask the user about the plan.
 
@@ -144,7 +144,7 @@ In the session. The user plays the game and does not read code or findings files
 3. **What was proved,** in one line: how many rules were broken on purpose, and how many the tests noticed before and after the fixes.
 4. **The release question,** once nothing above is left: "Release Milestone [nn] as vX.Y.Z: merge it into `main`, tag, push, and delete the milestone branch?" The yes is the approval for every merge and push to the end of the release. Without it, stop.
 
-If the user finds something wrong when trying a fix, type and log it as `user-review` does (`docs/playtest-log.md`, committed on the milestone branch), add it as an `open` finding to the look's file, untick the fix, and launch the loop again. If something is missing, the user picks: carry it forward as an open item, or add a feature (`/add-feature`); after that feature closes, this check runs again from Setup, so delete `.workflow/release-check/` first.
+If the user finds something wrong when trying a fix, type it as `user-review` does, add it as an `open` finding to the look's file, untick the fix, and launch the loop again. If something is missing, the user picks: carry it forward as an open item, or add a feature (`/add-feature`); after that feature closes, this check runs again from Setup, so delete `.workflow/release-check/` first.
 
 After the yes:
 

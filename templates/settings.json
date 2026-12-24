@@ -28,23 +28,20 @@
     "deny": [
       "Bash(git commit --no-verify)",
       "Bash(git commit --no-verify *)",
-      "Bash(git commit * --no-verify *)",
-      "Edit(docs/brainstorm.md)",
-      "Edit(.local-docs/**)",
-      "Edit(/.local-docs/**)"
+      "Bash(git commit * --no-verify *)"
     ]
   },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-local-docs.py\"",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-folders.py\"",
             "shell": "bash",
             "timeout": 10,
-            "statusMessage": "Checking .local-docs protection"
+            "statusMessage": "Checking protected paths"
           }
         ]
       },
