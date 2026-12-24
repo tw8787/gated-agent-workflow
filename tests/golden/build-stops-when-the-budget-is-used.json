@@ -1,0 +1,39 @@
+{
+  "exit": 1,
+  "request": "unblock_task",
+  "stage": "Build",
+  "reviews": {},
+  "events": [
+    "task.started",
+    "task.completed",
+    "task.started",
+    "task.blocked",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "Done",
+    "task-02-thing": "Blocked - token budget used, retry as is"
+  },
+  "commits": [
+    [
+      "feat(thing): Add thing 1",
+      [
+        "A\tsrc/new_1.gd"
+      ]
+    ]
+  ],
+  "uncommitted": [],
+  "handoff": [
+    "Stopped: token budget used, retry as is",
+    "Needed from the user",
+    "Changes left in the working tree",
+    "The last lines the run printed"
+  ],
+  "check": "",
+  "claude_runs": 1,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded"
+  ],
+  "lock_left": false
+}

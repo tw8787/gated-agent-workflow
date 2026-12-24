@@ -1,7 +1,6 @@
-"""What the loops must do, as data: a repository, scripted Claude answers, and one command.
+"""What the pipeline must do, as data: a repository, scripted Claude answers, and one piece of work.
 
-Each scenario is run by tests/harness.py. tests/golden/ holds what the original
-PowerShell scripts did with every one of them; the tests hold the code to that.
+Each scenario is run by tests/harness.py, and tests/golden/ holds how it must end.
 """
 
 import json
@@ -27,63 +26,78 @@ def task_file(*tasks):
     return "# Task list\n\n" + "".join(tasks)
 
 
-def plan(*commits):
-    return json.dumps({"commits": [{"message": m, "files": f} for m, f in commits]})
-
-
 def write(path, text):
     return {"write": path, "text": text}
 
 
+def said(outcome="succeeded", summary="Did it.", needs="", tried="", **more):
+    """What every run reports, and what this kind of run adds."""
+    return {"outcome": outcome, "summary": summary, "needs": needs, "tried": tried, **more}
+
+
+def built(*commits, already_done=False, found=()):
+    named = [{"message": message, "files": files} for message, files in commits]
+    return said(already_done=already_done, commits=named, found=list(found))
+
+
+def stuck(needs, outcome="blocked"):
+    return said(outcome, "It could not be done.", needs, "One thing.", already_done=False, commits=[], found=[])
+
+
 def build(number, commits=None, files=None, result=None):
-    """A task run that writes one script and plans one commit for it."""
+    """A task run that writes one script and names one commit for it."""
     path = f"src/new_{number}.gd"
     files = files if files is not None else [write(path, GAME)]
     commits = commits if commits is not None else [(f"feat(thing): Add thing {number}", [path])]
-    return {
-        "match": f"Task: task-{number:02d}-thing",
-        "do": files + [write(".workflow/commit-plan.json", plan(*commits))],
-        "result": result or f"Built it.\nTASK_DONE task-{number:02d}-thing",
-    }
+    return {"match": f"Task: task-{number:02d}-thing", "do": files, "result": result or built(*commits)}
 
 
 ONE = {".workflow/tasks.md": task_file(task(1))}
-NODE_DONE = "All written.\nNODE_DONE"
-CRITIC = "CRITIC_DONE"
+NOT_GREEN = "# SUITEBAD\n"
 
 
-def critic(loop, round_number, number, do=None):
-    path = f".workflow/critic/{loop}/round-{round_number}-critic-{number}.md"
+def reviewer(kind, number, round_number, do=None, findings=()):
     return {
-        "match": f"write the findings to {path}",
-        "do": [write(path, "No findings.\n")] + (do or []),
-        "result": CRITIC,
+        "match": rf"reviewer {number} of \d+ in round {round_number} of the review of the {kind}\.",
+        "do": do or [],
+        "result": said(checked=[{"item": "all of it", "passed": not findings}], findings=list(findings)),
     }
 
 
-def triage(loop, round_number, accepted=0, do=None):
-    path = f".workflow/critic/{loop}/triage-{round_number}.md"
+def verdict(title, verdict="accepted", severity="blocking"):
+    question = "Which one?" if verdict == "question" else ""
+    given = {"title": title, "severity": severity, "verdict": verdict, "reason": "Seen.", "question": question}
+    return {**given, "applied": "", "sources": ["reviewer 1 finding 1"]}
+
+
+def triage(kind, round_number, verdicts=(), do=None):
     return {
-        "match": f"Write the triage to {path}",
-        "do": [write(path, "Triage.\n")] + (do or []),
-        "result": f"TRIAGE_DONE accepted_blocking={accepted}",
+        "match": rf"the triage of round {round_number} of the review of the {kind}\.",
+        "do": do or [],
+        "result": said(verdicts=list(verdicts)),
     }
 
 
-def clean_round(loop, round_number=1):
-    critics = [critic(loop, round_number, number) for number in ((1, 2) if round_number == 1 else (1,))]
-    return [*critics, triage(loop, round_number)]
+def clean_round(kind, round_number=1, reviewers=None):
+    count = reviewers or (2 if round_number == 1 else 1)
+    return [*(reviewer(kind, number, round_number) for number in range(1, count + 1)), triage(kind, round_number)]
+
+
+def past_rounds(kind, count, *verdicts):
+    """Rounds already on disk."""
+    text = json.dumps({"schema": 1, "summary": "", "verdicts": list(verdicts)})
+    return {f".workflow/reviews/{kind}/round-{number}-triage.json": text for number in range(1, count + 1)}
 
 
 SCENARIOS = {
-    # --- The task loop ---
-    "loop-builds-tasks-in-dependency-order": {
-        "run": "loop",
+    # --- Building tasks ---
+    "build-builds-tasks-in-dependency-order": {
+        "run": "build",
         "files": {".workflow/tasks.md": task_file(task(1, depends="task-02-thing"), task(2))},
         "claude": [build(2), build(1)],
     },
-    "loop-commits-code-and-docs-apart-and-attaches-sidecars": {
-        "run": "loop",
+    "build-commits-code-and-docs-apart-and-attaches-sidecars": {
+        "run": "build",
         "files": ONE,
         "claude": [
             build(
@@ -102,8 +116,8 @@ SCENARIOS = {
             )
         ],
     },
-    "loop-commits-a-deletion-the-run-staged": {
-        "run": "loop",
+    "build-commits-a-deletion-the-run-staged": {
+        "run": "build",
         "files": ONE,
         "claude": [
             build(
@@ -116,8 +130,8 @@ SCENARIOS = {
             )
         ],
     },
-    "loop-blocks-a-protected-path": {
-        "run": "loop",
+    "build-blocks-a-protected-path": {
+        "run": "build",
         "files": ONE,
         "claude": [
             build(
@@ -127,8 +141,8 @@ SCENARIOS = {
             )
         ],
     },
-    "loop-blocks-a-change-to-an-unlisted-test": {
-        "run": "loop",
+    "build-blocks-a-change-to-an-unlisted-test": {
+        "run": "build",
         "files": ONE,
         "claude": [
             build(
@@ -138,8 +152,8 @@ SCENARIOS = {
             )
         ],
     },
-    "loop-blocks-a-change-to-a-helper-of-an-unlisted-test": {
-        "run": "loop",
+    "build-blocks-a-change-to-a-helper-of-an-unlisted-test": {
+        "run": "build",
         "files": ONE,
         "claude": [
             build(
@@ -149,14 +163,14 @@ SCENARIOS = {
             )
         ],
     },
-    "loop-blocks-a-path-the-project-protects": {
-        "run": "loop",
+    "build-blocks-a-path-the-project-protects": {
+        "run": "build",
         "files": ONE,
         "protected": ["src"],
         "claude": [build(1)],
     },
-    "loop-allows-a-change-to-a-listed-test": {
-        "run": "loop",
+    "build-allows-a-change-to-a-listed-test": {
+        "run": "build",
         "files": {".workflow/tasks.md": task_file(task(1, tests="test_other, test_new"))},
         "claude": [
             build(
@@ -168,33 +182,33 @@ SCENARIOS = {
             )
         ],
     },
-    "loop-blocks-lint": {
-        "run": "loop",
+    "build-blocks-lint": {
+        "run": "build",
         "files": ONE,
         "claude": [build(1, files=[write("src/new_1.gd", "# LINTBAD\n")])],
     },
-    "loop-blocks-a-red-suite": {
-        "run": "loop",
+    "build-blocks-a-red-suite": {
+        "run": "build",
         "files": ONE,
-        "claude": [build(1, files=[write("src/new_1.gd", "# SUITEBAD\n")])],
+        "claude": [build(1, files=[write("src/new_1.gd", NOT_GREEN)])],
     },
-    "loop-blocks-a-plan-that-leaves-a-file-out": {
-        "run": "loop",
+    "build-blocks-a-plan-that-leaves-a-file-out": {
+        "run": "build",
         "files": ONE,
         "claude": [build(1, files=[write("src/new_1.gd", GAME), write("src/extra.gd", GAME)])],
     },
-    "loop-blocks-a-plan-that-names-an-unchanged-file": {
-        "run": "loop",
+    "build-blocks-a-plan-that-names-an-unchanged-file": {
+        "run": "build",
         "files": ONE,
         "claude": [build(1, commits=[("feat(thing): Add", ["src/new_1.gd", "src/a.gd"])])],
     },
-    "loop-blocks-a-bad-commit-subject": {
-        "run": "loop",
+    "build-blocks-a-bad-commit-subject": {
+        "run": "build",
         "files": ONE,
         "claude": [build(1, commits=[("added a thing", ["src/new_1.gd"])])],
     },
-    "loop-blocks-docs-in-a-code-commit": {
-        "run": "loop",
+    "build-blocks-docs-in-a-code-commit": {
+        "run": "build",
         "files": ONE,
         "claude": [
             build(
@@ -204,203 +218,227 @@ SCENARIOS = {
             )
         ],
     },
-    "loop-blocks-done-with-no-change": {
-        "run": "loop",
+    "build-blocks-done-with-no-change": {
+        "run": "build",
         "files": ONE,
         "claude": [build(1, files=[])],
     },
-    "loop-blocks-the-wrong-task-marker": {
-        "run": "loop",
+    "build-blocks-the-turn-cap": {
+        "run": "build",
         "files": ONE,
-        "claude": [build(1, result="TASK_DONE task-09-other")],
+        "claude": [{"match": "task-01", "terminal_reason": "max_turns"}],
     },
-    "loop-blocks-the-turn-cap": {
-        "run": "loop",
+    "build-blocks-a-task-the-run-cannot-do": {
+        "run": "build",
         "files": ONE,
-        "claude": [{"match": "task-01", "result": "still going", "terminal_reason": "max_turns"}],
+        "claude": [{"match": "task-01", "result": stuck("Say which class owns it.")}],
     },
-    "loop-stops-on-an-intervention-with-a-note": {
-        "run": "loop",
+    "build-blocks-a-task-that-needs-a-decision": {
+        "run": "build",
         "files": ONE,
-        "claude": [
-            {
-                "match": "task-01",
-                "do": [write(".workflow/handoff-note.md", "# Handoff note - task-01-thing\n\nStuck.\n")],
-                "result": "NEEDS_INTERVENTION",
-            }
-        ],
+        "claude": [{"match": "task-01", "result": stuck("Red or blue?", "needs_input")}],
     },
-    "loop-blocks-an-intervention-without-a-note": {
-        "run": "loop",
+    "build-blocks-already-done-on-a-first-pass": {
+        "run": "build",
         "files": ONE,
-        "claude": [{"match": "task-01", "result": "NEEDS_INTERVENTION"}],
+        "claude": [{"match": "task-01", "result": built(already_done=True)}],
     },
-    "loop-blocks-already-done-on-a-first-pass": {
-        "run": "loop",
-        "files": ONE,
-        "claude": [{"match": "task-01", "result": "TASK_ALREADY_DONE task-01-thing"}],
-    },
-    "loop-closes-already-done-on-a-feedback-pass": {
-        "run": "loop",
+    "build-closes-already-done-on-a-feedback-pass": {
+        "run": "build",
         "files": {".workflow/tasks.md": task_file(task(1, extra="- Feedback (1): make it blue\n"))},
-        "claude": [{"match": "make it blue", "result": "TASK_ALREADY_DONE task-01-thing"}],
+        "claude": [{"match": "make it blue", "result": built(already_done=True)}],
     },
-    "loop-recovers-a-task-left-in-progress": {
-        "run": "loop",
+    "build-recovers-a-task-left-in-progress": {
+        "run": "build",
         "files": {".workflow/tasks.md": task_file(task(1, status="In progress")), "src/new_1.gd": "# half\n"},
-        "claude": [dict(build(1), match="Partial attempt in the working tree")],
+        "claude": [dict(build(1), match="Partial work in the working tree")],
     },
-    "loop-clears-the-lock-of-a-dead-loop": {
-        "run": "loop",
-        "files": dict(ONE, **{".workflow/loop.lock": "pid=999999\nstarted=2026-01-01T00:00:00\n"}),
+    "build-clears-the-lock-of-a-dead-process": {
+        "run": "build",
+        "files": dict(ONE, **{".workflow/pipeline.lock": "999999\n"}),
         "claude": [build(1)],
     },
-    "loop-refuses-a-lock-with-no-process": {
-        "run": "loop",
-        "files": dict(ONE, **{".workflow/loop.lock": "garbage\n"}),
+    "build-refuses-a-lock-with-no-process": {
+        "run": "build",
+        "files": dict(ONE, **{".workflow/pipeline.lock": "garbage\n"}),
         "claude": [],
     },
-    "loop-refuses-the-wrong-branch": {
-        "run": "loop",
+    "build-refuses-the-wrong-branch": {
+        "run": "build",
         "files": ONE,
         "branch": "milestone-01-y",
         "claude": [],
     },
-    "loop-refuses-the-wrong-node": {
-        "run": "loop",
+    "build-refuses-the-wrong-stage": {
+        "run": "build",
         "files": ONE,
-        "node": "User Review",
+        "stage": "User Review",
         "claude": [],
     },
-    "loop-refuses-an-unknown-status": {
-        "run": "loop",
+    "build-refuses-an-unknown-status": {
+        "run": "build",
         "files": {".workflow/tasks.md": task_file(task(1, status="Maybe"))},
         "claude": [],
     },
-    "loop-stops-when-only-blocked-tasks-are-left": {
-        "run": "loop",
+    "build-stops-when-only-blocked-tasks-are-left": {
+        "run": "build",
         "files": {".workflow/tasks.md": task_file(task(1, status="Blocked (x)"), task(2, depends="task-01-thing"))},
         "claude": [],
     },
-    # --- The critic loop ---
-    "critic-clean": {
-        "run": "critic",
-        "loop": "spec",
-        "node": "Planning Session",
+    "build-records-the-faults-a-run-saw": {
+        "run": "build",
+        "files": ONE,
+        "claude": [build(1, result=built(("feat(thing): Add", ["src/new_1.gd"]), found=["src/a.gd: it\nleaks"]))],
+    },
+    "build-stops-when-the-budget-is-used": {
+        "run": "build",
+        "files": {".workflow/tasks.md": task_file(task(1), task(2))},
+        "settings": {"budget": {"tokens_per_feature": 100}},
+        "claude": [build(1)],
+    },
+    # --- One round of a review ---
+    "review-clean": {
+        "run": "review",
+        "review": "spec",
+        "stage": "Planning",
         "files": {},
         "claude": clean_round("spec"),
     },
-    "critic-changes": {
-        "run": "critic",
-        "loop": "spec",
-        "node": "Planning Session",
+    "review-accepts-rejects-and-asks": {
+        "run": "review",
+        "review": "spec",
+        "stage": "Planning",
         "files": {},
         "claude": [
-            critic("spec", 1, 1),
-            critic("spec", 1, 2),
-            triage("spec", 1, 2, [write(".workflow/critic/spec/open-calls.md", "# Open calls\n\n- one?\n")]),
+            reviewer("spec", 1, 1),
+            reviewer("spec", 2, 1),
+            triage("spec", 1, [verdict("A"), verdict("B", "rejected"), verdict("C", "question")]),
         ],
     },
-    "critic-rechecks-with-one-critic": {
-        "run": "critic",
-        "loop": "implementation",
-        "node": "User Review",
-        "files": {**ONE, ".workflow/critic/implementation/recheck-base.txt": "abc\n"},
-        "claude": [critic("implementation", 1, 1), triage("implementation", 1)],
+    "review-ends-when-only-minor-findings-are-accepted": {
+        "run": "review",
+        "review": "spec",
+        "stage": "Planning",
+        "files": {},
+        "claude": [*clean_round("spec")[:2], triage("spec", 1, [verdict("A", severity="minor")])],
     },
-    "critic-stops-at-three-rounds": {
-        "run": "critic",
-        "loop": "spec",
-        "node": "Planning Session",
-        "files": {f".workflow/critic/spec/triage-{n}.md": "t\n" for n in (1, 2, 3)},
+    "review-rechecks-with-one-reviewer": {
+        "run": "review",
+        "review": "build",
+        "stage": "User Review",
+        "files": {**ONE, ".workflow/reviews/build/recheck.txt": "abc\n"},
+        "claude": clean_round("build", 1, reviewers=1),
+    },
+    "review-stops-at-the-last-round": {
+        "run": "review",
+        "review": "spec",
+        "stage": "Planning",
+        "files": past_rounds("spec", 3),
         "claude": [],
     },
-    "critic-fails-when-a-critic-edits-the-work": {
-        "run": "critic",
-        "loop": "spec",
-        "node": "Planning Session",
+    "review-turned-off-runs-nothing": {
+        "run": "review",
+        "review": "spec",
+        "stage": "Planning",
         "files": {},
-        "claude": [critic("spec", 1, 1, [write(".workflow/spec.md", "# Rewritten\n")]), critic("spec", 1, 2)],
+        "settings": {"reviews": {"spec": {"enabled": False}}},
+        "claude": [],
     },
-    "critic-fails-without-a-findings-file": {
-        "run": "critic",
-        "loop": "implementation",
-        "node": "User Review",
+    "review-fails-when-a-reviewer-edits-the-work": {
+        "run": "review",
+        "review": "spec",
+        "stage": "Planning",
+        "files": {},
+        "claude": [reviewer("spec", 1, 1, [write(".workflow/spec.md", "# Rewritten\n")]), reviewer("spec", 2, 1)],
+    },
+    "review-fails-when-a-reviewer-cannot-work": {
+        "run": "review",
+        "review": "build",
+        "stage": "User Review",
         "files": ONE,
-        "claude": [critic("implementation", 1, 1), {"match": "Critic 2 of 2", "result": CRITIC}],
+        "claude": [
+            reviewer("build", 1, 1),
+            {**reviewer("build", 2, 1), "result": said("blocked", "No spec.", "Write one.", checked=[], findings=[])},
+        ],
     },
-    # --- The chain ---
-    "chain-stops-at-the-spec-gate": {
-        "run": "chain",
-        "node": "Planning Session",
+    # --- The pipeline ---
+    "pipeline-stops-at-the-spec-gate": {
+        "run": "pipeline",
+        "stage": "Planning",
         "files": {},
         "claude": clean_round("spec"),
     },
-    "chain-refuses-a-draft-spec": {
-        "run": "chain",
-        "node": "Planning Session",
+    "pipeline-refuses-a-draft-spec": {
+        "run": "pipeline",
+        "stage": "Planning",
         "files": {".workflow/spec.md": "# Spec\n\nStatus: draft\n\n## Picks\n- a: b\n"},
         "claude": [],
     },
-    "chain-runs-from-the-tasks-to-user-review": {
-        "run": "chain",
-        "node": "Tasks",
+    "pipeline-runs-from-the-tasks-to-user-review": {
+        "run": "pipeline",
+        "stage": "Tasks",
         "files": {},
         "claude": [
             {
                 "match": "create-tasks/SKILL.md",
                 "do": [write(".workflow/tasks.md", task_file(task(1)))],
-                "result": NODE_DONE,
+                "result": said(),
             },
             build(1),
-            *clean_round("implementation"),
+            *clean_round("build"),
         ],
     },
-    "chain-builds-a-fix-task-then-checks-again": {
-        "run": "chain",
-        "node": "User Review",
+    "pipeline-builds-a-fix-task-then-checks-again": {
+        "run": "pipeline",
+        "stage": "User Review",
         "files": {".workflow/tasks.md": task_file(task(1, status="Done"))},
         "claude": [
-            critic("implementation", 1, 1),
-            critic("implementation", 1, 2),
+            *clean_round("build")[:2],
             triage(
-                "implementation",
+                "build",
                 1,
-                1,
+                [verdict("A")],
                 [write(".workflow/tasks.md", task_file(task(1, status="Done"), task(2)))],
             ),
             build(2),
-            *clean_round("implementation", 2),
+            *clean_round("build", 2),
         ],
     },
-    "chain-verifies-documentation-to-the-end": {
-        "run": "chain",
-        "node": "Verify Documentation",
+    "pipeline-verifies-documentation-to-the-end": {
+        "run": "pipeline",
+        "stage": "Documentation",
         "files": {".workflow/tasks.md": task_file(task(1, status="Done"))},
+        "claude": [{"match": "verify-documentation/SKILL.md", "result": said()}, *clean_round("documentation")],
+    },
+    "pipeline-asks-what-the-documentation-review-left-open": {
+        "run": "pipeline",
+        "stage": "Documentation",
+        "files": {
+            ".workflow/tasks.md": task_file(task(1, status="Done")),
+            ".workflow/reviews/documentation/verified.json": "{}\n",
+        },
         "claude": [
-            {
-                "match": "verify-documentation/SKILL.md",
-                "do": [write(".workflow/critic/documentation/verified", "yes\n")],
-                "result": NODE_DONE,
-            },
-            *clean_round("documentation"),
+            *clean_round("documentation")[:2],
+            triage("documentation", 1, [verdict("A", "question")]),
         ],
     },
-    "chain-stops-when-a-task-is-blocked": {
-        "run": "chain",
-        "node": "Implement Tasks",
+    "pipeline-stops-when-a-task-is-blocked": {
+        "run": "pipeline",
+        "stage": "Build",
         "files": ONE,
-        "claude": [build(1, files=[write("src/new_1.gd", "# SUITEBAD\n")])],
+        "claude": [build(1, files=[write("src/new_1.gd", NOT_GREEN)])],
     },
-    "chain-stops-when-a-node-needs-the-user": {
-        "run": "chain",
-        "node": "Tasks",
+    "pipeline-stops-when-a-step-needs-the-user": {
+        "run": "pipeline",
+        "stage": "Tasks",
         "files": {},
-        "claude": [{"match": "create-tasks/SKILL.md", "result": "NEEDS_INTERVENTION"}],
+        "claude": [
+            {"match": "create-tasks/SKILL.md", "result": said("needs_input", "The spec is unclear.", "Split it.")}
+        ],
     },
-    "chain-has-nothing-to-run-after-the-close": {
-        "run": "chain",
-        "node": "Implementation Done",
+    "pipeline-has-nothing-to-run-after-the-close": {
+        "run": "pipeline",
+        "stage": "Feature Closed",
         "files": {},
         "claude": [],
     },

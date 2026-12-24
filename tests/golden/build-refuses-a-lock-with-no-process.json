@@ -1,0 +1,18 @@
+{
+  "exit": 1,
+  "request": "",
+  "stage": "Build",
+  "reviews": {},
+  "events": [],
+  "tasks": {
+    "task-01-thing": "To do"
+  },
+  "commits": [],
+  "uncommitted": [],
+  "handoff": [],
+  "check": "",
+  "claude_runs": 0,
+  "unused_answers": 0,
+  "outcomes": [],
+  "lock_left": true
+}

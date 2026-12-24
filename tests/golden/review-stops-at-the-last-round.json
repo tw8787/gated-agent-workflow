@@ -1,0 +1,18 @@
+{
+  "exit": 0,
+  "request": "",
+  "stage": "Planning",
+  "reviews": {
+    "spec": "max_rounds"
+  },
+  "events": [],
+  "tasks": {},
+  "commits": [],
+  "uncommitted": [],
+  "handoff": [],
+  "check": "",
+  "claude_runs": 0,
+  "unused_answers": 0,
+  "outcomes": [],
+  "lock_left": false
+}

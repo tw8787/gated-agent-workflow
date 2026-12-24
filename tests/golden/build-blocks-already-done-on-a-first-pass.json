@@ -1,0 +1,28 @@
+{
+  "exit": 1,
+  "request": "unblock_task",
+  "stage": "Build",
+  "reviews": {},
+  "events": [
+    "task.started",
+    "task.blocked",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "Blocked - failed the check"
+  },
+  "commits": [],
+  "uncommitted": [],
+  "handoff": [
+    "Stopped: failed the check",
+    "Needed from the user",
+    "Changes left in the working tree"
+  ],
+  "check": "a first pass with nothing to commit; the task may not belong in the task list",
+  "claude_runs": 1,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded"
+  ],
+  "lock_left": false
+}

@@ -1,0 +1,43 @@
+{
+  "exit": 0,
+  "request": "",
+  "stage": "Build",
+  "reviews": {},
+  "events": [
+    "task.started",
+    "task.completed"
+  ],
+  "tasks": {
+    "task-01-thing": "Done"
+  },
+  "commits": [
+    [
+      "test(thing): Pin the thing",
+      [
+        "M\ttests/test_a.gd"
+      ]
+    ],
+    [
+      "feat(thing): Add the thing",
+      [
+        "A\tsrc/new_1.gd",
+        "A\tsrc/new_1.gd.uid"
+      ]
+    ],
+    [
+      "docs(thing): Document the thing",
+      [
+        "A\tdocs/documentation/thing.md"
+      ]
+    ]
+  ],
+  "uncommitted": [],
+  "handoff": [],
+  "check": "",
+  "claude_runs": 1,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded"
+  ],
+  "lock_left": false
+}

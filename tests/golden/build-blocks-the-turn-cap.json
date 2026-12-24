@@ -1,0 +1,29 @@
+{
+  "exit": 1,
+  "request": "unblock_task",
+  "stage": "Build",
+  "reviews": {},
+  "events": [
+    "task.started",
+    "task.blocked",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "Blocked - used all its turns"
+  },
+  "commits": [],
+  "uncommitted": [],
+  "handoff": [
+    "Stopped: used all its turns",
+    "Needed from the user",
+    "Changes left in the working tree",
+    "The last lines the run printed"
+  ],
+  "check": "",
+  "claude_runs": 1,
+  "unused_answers": 0,
+  "outcomes": [
+    "failed (turn_limit)"
+  ],
+  "lock_left": false
+}

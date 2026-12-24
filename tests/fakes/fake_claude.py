@@ -1,7 +1,7 @@
-"""A stand-in for the `claude` CLI: plays scripted answers, so the loops run offline and free.
+"""A stand-in for the `claude` CLI: plays scripted answers, so the pipeline runs offline.
 
 Reads the prompt on stdin, takes the first unused answer in FAKE_CLAUDE_PLAN
-whose "match" is in the prompt, does its actions in the working directory, and
+whose "match" pattern is in the prompt, does its actions in the working directory, and
 prints the stream-json events the runner reads. Parallel runs claim answers
 atomically. A prompt nothing matches is an error, so a test never passes by
 accident.
@@ -9,6 +9,7 @@ accident.
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -17,7 +18,7 @@ def claim(plan_path: str, prompt: str) -> dict:
     with open(plan_path, encoding="utf-8") as handle:
         answers = json.load(handle)
     for index, answer in enumerate(answers):
-        if answer["match"] not in prompt:
+        if not re.search(answer["match"], prompt):
             continue
         try:
             os.mkdir(f"{plan_path}.used-{index}")
@@ -48,6 +49,9 @@ def main() -> None:
     if os.environ.get("CLAUDE_UNATTENDED") != "1":
         print("fake claude: the run is not marked unattended", file=sys.stderr)
         sys.exit(8)
+    if "--json-schema" not in sys.argv or not json.loads(sys.argv[sys.argv.index("--json-schema") + 1]):
+        print("fake claude: the run asks for no schema", file=sys.stderr)
+        sys.exit(7)
     answer = claim(os.environ["FAKE_CLAUDE_PLAN"], prompt)
     with open(os.environ["FAKE_CLAUDE_PLAN"] + ".prompts", "a", encoding="utf-8") as handle:
         handle.write(json.dumps(prompt) + "\n")
@@ -62,8 +66,10 @@ def main() -> None:
         json.dumps(
             {
                 "type": "result",
-                "result": answer.get("result", ""),
+                "result": json.dumps(answer.get("result", "")),
+                "structured_output": answer.get("result"),
                 "num_turns": 3,
+                "usage": {"input_tokens": 90, "output_tokens": 10},
                 "terminal_reason": answer.get("terminal_reason", "completed"),
             }
         )

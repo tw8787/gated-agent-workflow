@@ -1,0 +1,32 @@
+{
+  "exit": 1,
+  "request": "unblock_task",
+  "stage": "Build",
+  "reviews": {},
+  "events": [
+    "pipeline.started",
+    "task.started",
+    "task.blocked",
+    "pipeline.stopped",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "Blocked - failed the check"
+  },
+  "commits": [],
+  "uncommitted": [
+    "?? src/new_1.gd"
+  ],
+  "handoff": [
+    "Stopped: failed the check",
+    "Needed from the user",
+    "Changes left in the working tree"
+  ],
+  "check": "the full suite is not green: Failing: s :: test_one",
+  "claude_runs": 1,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded"
+  ],
+  "lock_left": false
+}

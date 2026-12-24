@@ -1,0 +1,43 @@
+{
+  "exit": 0,
+  "request": "review_feature",
+  "stage": "User Review",
+  "reviews": {
+    "build": "clean"
+  },
+  "events": [
+    "pipeline.started",
+    "stage.changed",
+    "task.started",
+    "task.completed",
+    "stage.changed",
+    "review.started",
+    "review.completed",
+    "pipeline.stopped",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "Done"
+  },
+  "commits": [
+    [
+      "feat(thing): Add thing 1",
+      [
+        "A\tsrc/new_1.gd"
+      ]
+    ]
+  ],
+  "uncommitted": [],
+  "handoff": [],
+  "check": "",
+  "claude_runs": 5,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded",
+    "succeeded",
+    "succeeded",
+    "succeeded",
+    "succeeded"
+  ],
+  "lock_left": false
+}

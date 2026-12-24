@@ -1,0 +1,24 @@
+{
+  "exit": 1,
+  "request": "fix_setup",
+  "stage": "User Review",
+  "reviews": {},
+  "events": [
+    "review.started",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "To do"
+  },
+  "commits": [],
+  "uncommitted": [],
+  "handoff": [],
+  "check": "",
+  "claude_runs": 2,
+  "unused_answers": 0,
+  "outcomes": [
+    "blocked",
+    "succeeded"
+  ],
+  "lock_left": false
+}

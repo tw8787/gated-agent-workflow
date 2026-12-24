@@ -1,0 +1,23 @@
+{
+  "exit": 0,
+  "request": "",
+  "stage": "Planning",
+  "reviews": {},
+  "events": [
+    "review.started",
+    "review.completed"
+  ],
+  "tasks": {},
+  "commits": [],
+  "uncommitted": [],
+  "handoff": [],
+  "check": "",
+  "claude_runs": 3,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded",
+    "succeeded",
+    "succeeded"
+  ],
+  "lock_left": false
+}

@@ -1,0 +1,22 @@
+{
+  "exit": 1,
+  "request": "fix_setup",
+  "stage": "Tasks",
+  "reviews": {},
+  "events": [
+    "pipeline.started",
+    "pipeline.stopped",
+    "request.opened"
+  ],
+  "tasks": {},
+  "commits": [],
+  "uncommitted": [],
+  "handoff": [],
+  "check": "",
+  "claude_runs": 1,
+  "unused_answers": 0,
+  "outcomes": [
+    "needs_input"
+  ],
+  "lock_left": false
+}

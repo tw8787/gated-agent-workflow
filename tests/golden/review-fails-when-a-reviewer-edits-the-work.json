@@ -1,0 +1,22 @@
+{
+  "exit": 1,
+  "request": "fix_setup",
+  "stage": "Planning",
+  "reviews": {},
+  "events": [
+    "review.started",
+    "request.opened"
+  ],
+  "tasks": {},
+  "commits": [],
+  "uncommitted": [],
+  "handoff": [],
+  "check": "",
+  "claude_runs": 2,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded",
+    "succeeded"
+  ],
+  "lock_left": false
+}

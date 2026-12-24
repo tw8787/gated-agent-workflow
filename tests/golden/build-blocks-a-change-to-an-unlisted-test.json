@@ -1,0 +1,30 @@
+{
+  "exit": 1,
+  "request": "unblock_task",
+  "stage": "Build",
+  "reviews": {},
+  "events": [
+    "task.started",
+    "task.blocked",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "Blocked - failed the check"
+  },
+  "commits": [],
+  "uncommitted": [
+    " M tests/test_a.gd"
+  ],
+  "handoff": [
+    "Stopped: failed the check",
+    "Needed from the user",
+    "Changes left in the working tree"
+  ],
+  "check": "the run changed tests the task does not list: tests/test_a.gd: test_old (not on the task)",
+  "claude_runs": 1,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded"
+  ],
+  "lock_left": false
+}

@@ -1,0 +1,29 @@
+{
+  "exit": 1,
+  "request": "unblock_task",
+  "stage": "Build",
+  "reviews": {},
+  "events": [
+    "task.started",
+    "task.blocked",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "Blocked - needs a decision"
+  },
+  "commits": [],
+  "uncommitted": [],
+  "handoff": [
+    "Stopped: needs a decision",
+    "Needed from the user",
+    "What was tried",
+    "Changes left in the working tree"
+  ],
+  "check": "",
+  "claude_runs": 1,
+  "unused_answers": 0,
+  "outcomes": [
+    "needs_input"
+  ],
+  "lock_left": false
+}

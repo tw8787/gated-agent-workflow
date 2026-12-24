@@ -1,0 +1,31 @@
+{
+  "exit": 1,
+  "request": "unblock_task",
+  "stage": "Build",
+  "reviews": {},
+  "events": [
+    "task.started",
+    "task.blocked",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "Blocked - failed the check"
+  },
+  "commits": [],
+  "uncommitted": [
+    "?? docs/documentation/",
+    "?? src/new_1.gd"
+  ],
+  "handoff": [
+    "Stopped: failed the check",
+    "Needed from the user",
+    "Changes left in the working tree"
+  ],
+  "check": "its commits are wrong: The code commit 'feat(thing): Add' holds docs/documentation/thing.md. Documentation goes in its own commit.",
+  "claude_runs": 1,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded"
+  ],
+  "lock_left": false
+}

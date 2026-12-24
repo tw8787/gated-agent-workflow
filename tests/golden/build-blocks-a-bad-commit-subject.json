@@ -1,0 +1,30 @@
+{
+  "exit": 1,
+  "request": "unblock_task",
+  "stage": "Build",
+  "reviews": {},
+  "events": [
+    "task.started",
+    "task.blocked",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "Blocked - failed the check"
+  },
+  "commits": [],
+  "uncommitted": [
+    "?? src/new_1.gd"
+  ],
+  "handoff": [
+    "Stopped: failed the check",
+    "Needed from the user",
+    "Changes left in the working tree"
+  ],
+  "check": "its commits are wrong: 'added a thing' is not <type>(<system>): <summary>, with feat, fix, test, docs, refactor, or chore.",
+  "claude_runs": 1,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded"
+  ],
+  "lock_left": false
+}

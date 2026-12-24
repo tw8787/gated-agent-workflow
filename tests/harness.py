@@ -13,7 +13,8 @@ import scenarios
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(TESTS_DIR)
 FAKES = os.path.join(TESTS_DIR, "fakes")
-SKILLS = sorted(os.listdir(os.path.join(KIT, "skills")))
+WORKFLOW = os.path.join(KIT, "workflow")
+sys.path.insert(0, KIT)
 
 
 def write(root, relative, text):
@@ -51,7 +52,7 @@ def fake_command(folder, name, script):
 
 
 def link_folder(target, link):
-    """Links a folder the way link.py does."""
+    """Links a folder the way install does."""
     if os.name == "nt":
         subprocess.run(["cmd", "/c", "mklink", "/J", link, target], check=True, capture_output=True)
     else:
@@ -65,13 +66,11 @@ def unlink_folder(link):
 
 
 def command_for(box):
-    """The command that runs a scenario."""
+    """The command that runs a scenario. The parts of the pipeline are started by drive.py."""
     run = box.scenario["run"]
-    if run == "critic":
-        arguments = ["run_critic_loop.py", "--loop", box.scenario["loop"]]
-    else:
-        arguments = [{"loop": "run_task_loop.py", "chain": "run_chain.py"}[run]]
-    return [sys.executable, os.path.join(box.root, "scripts", arguments[0]), *arguments[1:]]
+    if run == "pipeline":
+        return [sys.executable, WORKFLOW, "run"]
+    return [sys.executable, os.path.join(TESTS_DIR, "drive.py"), run, box.scenario.get("review", "")]
 
 
 class Sandbox:
@@ -91,7 +90,7 @@ class Sandbox:
 
     def repository(self):
         root = self.root
-        write(root, ".gitignore", "/.workflow/\n/artifacts/\n/tools/\n/.claude/\n/scripts\n")
+        write(root, ".gitignore", "/.workflow/\n/artifacts/\n/tools/\n/.claude/\n/reviewing.md\n")
         write(root, "docs/features/feature-01-x.md", "# Feature\n")
         write(root, "docs/milestones/milestone-01-y.md", "# Milestone\n")
         write(root, "docs/decisions.md", "# Decisions\n")
@@ -107,18 +106,14 @@ class Sandbox:
         git(root, "branch", "milestone-01-y")
         git(root, "checkout", "-q", "-b", "feature-01-x")
         self.start = git(root, "rev-parse", "HEAD").strip()
-        for name in SKILLS:
-            write(root, f".claude/skills/{name}/SKILL.md", "stub\n")
-        write(root, ".claude/skills/implement-tasks/TASK-RUN.md", "stub\n")
-        write(root, ".claude/workflow/state-rules.json", read(KIT, "workflow/state-rules.json"))
-        link_folder(os.path.join(KIT, "scripts"), os.path.join(root, "scripts"))
-        node = self.scenario.get("node", "Implement Tasks")
-        write(
-            root,
-            ".workflow/state.md",
-            f"# State\n\nCurrent node: {node}\nFeature: feature-01-x.md\nMilestone: milestone-01-y.md\n\n"
-            "Spec: exists\nTasks: exists\n\nLast completed: Task list\n  - done\n",
-        )
+        # Copies, not links: a scenario that writes through one must not reach this repository.
+        shutil.copytree(os.path.join(KIT, "skills"), os.path.join(root, ".claude", "skills"))
+        shutil.copy(os.path.join(KIT, "workflow", "reviewing.md"), root)
+        state = {
+            "schema": 1, "stage": self.scenario.get("stage", "Build"), "feature": "feature-01-x.md",
+            "milestone": "milestone-01-y.md", "last_completed": "Tasks", "note": "",
+        }  # fmt: skip
+        write(root, ".workflow/state.json", json.dumps(state))
         write(root, ".workflow/spec.md", "# Spec\n")
         for path, text in self.scenario["files"].items():
             write(root, path, text)
@@ -136,6 +131,7 @@ class Sandbox:
             "version": {"file": "project.godot", "pattern": '^config/version="([^"]+)"'},
             "godot": godot,
             "protected": self.scenario.get("protected", []),
+            "settings": self.scenario.get("settings", {}),
         }
 
     def environment(self):
@@ -155,24 +151,31 @@ class Sandbox:
             subject, *files = git(self.root, "show", "--format=%s", "--name-status", sha).strip().split("\n")
             commits.append([subject, sorted(f for f in files if f)])
         handoff = read(self.root, ".workflow/handoff-note.md")
-        reasons = re.findall(r"^## (.+)$", handoff, re.MULTILINE)
-        found = re.search(r"own check found: (.+)", handoff)
+        found = re.search(r"the check found: (.+)", handoff)
         used = [name for name in os.listdir(self.base) if ".used-" in name]
-        results = re.findall(r"^(?:CHAIN|CRITIC)_RESULT: .*$", process.stdout, re.MULTILINE)
-        outcomes = [row.split(",")[4].strip('"') for row in read(self.root, ".workflow/logs/runs.csv").splitlines()[1:]]
+        events = [json.loads(line) for line in read(self.root, ".workflow/logs/events.jsonl").splitlines()]
+        runs = [event["data"] for event in events if event["type"] == "run.finished"]
+        request = json.loads(read(self.root, ".workflow/request.json") or "{}")
+        reviews = {}
+        for kind in ("spec", "build", "documentation"):
+            text = read(self.root, f".workflow/reviews/{kind}/result.json")
+            if text:
+                reviews[kind] = json.loads(text)["result"]
         return {
             "exit": process.returncode,
-            "result": results,
-            "node": re.search(r"^Current node: (.+)$", read(self.root, ".workflow/state.md"), re.MULTILINE).group(1),
+            "request": request.get("kind", ""),
+            "stage": json.loads(read(self.root, ".workflow/state.json"))["stage"],
+            "reviews": reviews,
+            "events": [event["type"] for event in events if not event["type"].startswith("run.")],
             "tasks": dict(re.findall(r"^### (task-\S+):.*?^- Status: ([^\n]+)", tasks, re.MULTILINE | re.DOTALL)),
             "commits": commits,
             "uncommitted": git(self.root, "status", "--porcelain").splitlines(),
-            "handoff": reasons,
+            "handoff": re.findall(r"^## (.+)$", handoff, re.MULTILINE),
             "check": found.group(1).strip() if found else "",
             "claude_runs": len(used),
             "unused_answers": len(self.scenario["claude"]) - len(used),
-            "outcomes": sorted(re.sub(r"\d+", "N", o) for o in outcomes),
-            "lock_left": os.path.exists(os.path.join(self.root, ".workflow/loop.lock")),
+            "outcomes": sorted(run["outcome"] + (f" ({run['reason']})" if run["reason"] else "") for run in runs),
+            "lock_left": os.path.exists(os.path.join(self.root, ".workflow/pipeline.lock")),
         }
 
     def close(self):
@@ -180,7 +183,6 @@ class Sandbox:
             os.chmod(path, 0o700)
             function(path)
 
-        unlink_folder(os.path.join(self.root, "scripts"))
         shutil.rmtree(self.base, onerror=writable)
 
 
