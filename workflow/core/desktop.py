@@ -1,7 +1,7 @@
 """What differs between Windows, macOS and Linux: staying awake, notifying, processes, windows.
 
 Every function here is a courtesy except process_name: when the system cannot
-do it, the work carries on. WORKFLOW_QUIET=1 turns notifications and the watch
+do it, the work carries on. WORKFLOW_QUIET=1 turns notifications and the status
 window off (the tests, a server).
 """
 
@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import sys
 from xml.sax.saxutils import escape
+
+from workflow import PACKAGE
 
 QUIET = os.environ.get("WORKFLOW_QUIET") == "1"
 WINDOWS = os.name == "nt"
@@ -100,18 +102,15 @@ def process_name(pid: int) -> str:
         kernel.CloseHandle(handle)
 
 
-def open_watcher(root: str) -> None:
-    """Opens watch_loop.py in its own window, tied to this process."""
+def open_window(root: str) -> None:
+    """Opens the status window, tied to this process. Elsewhere than on Windows, says how to watch."""
     if QUIET:
         return
-    watcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_loop.py")
+    command = [sys.executable, PACKAGE, "status", "--watch", "--root", root]
     if not WINDOWS:
-        print(f"Watch it live: {sys.executable} {watcher} --root {root}")
+        print(f"Watch it live: {' '.join(command)}")
         return
     try:
-        subprocess.Popen(
-            [sys.executable, watcher, "--root", root, "--owner", str(os.getpid())],
-            creationflags=subprocess.CREATE_NEW_CONSOLE,
-        )
+        subprocess.Popen([*command, "--owner", str(os.getpid())], creationflags=subprocess.CREATE_NEW_CONSOLE)
     except OSError as error:
-        print(f"The watch window did not open: {error}")
+        print(f"The status window did not open: {error}")

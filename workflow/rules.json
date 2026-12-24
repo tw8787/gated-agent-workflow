@@ -1,191 +1,214 @@
 {
-  "about": "The workflow's state rules, as data. The only list of where each project skill may run, where each loop may run, and which state moves are allowed. Read by .claude/hooks/enforce-state.py (skills), scripts/state.py (moves and loops), and tested by tests/test_state_rules.py. A skill folder in .claude/skills/ with no entry here is refused everywhere. A condition the code does not know is refused.",
-  "nodes": [
+  "about": "Where each skill may run, where each unattended command may run, and which stage moves are allowed. The only list of these: workflow/core/rules.py reads it for the hooks, workflow/core/state.py for the moves, and tests/test_rules.py pins it. A workflow skill with no entry here is refused everywhere.",
+  "stages": [
     "Milestone",
     "Feature",
-    "Planning Session",
+    "Planning",
     "Tasks",
-    "Implement Tasks",
+    "Build",
     "User Review",
-    "Verify Documentation",
-    "Close Feature",
-    "Implementation Done"
+    "Documentation",
+    "Close",
+    "Feature Closed"
   ],
   "conditions": {
-    "blocked-task": ".workflow/tasks.md has a task whose Status is Blocked",
-    "open-calls:spec": ".workflow/critic/spec/open-calls.md lists at least one '- ' item",
-    "open-calls:documentation": ".workflow/critic/documentation/open-calls.md lists at least one '- ' item",
-    "spec-recheck": ".workflow/critic/spec/recheck-base.md exists and .workflow/critic/spec/done does not",
-    "last-completed:<node>": ".workflow/state.md's Last completed is <node>"
+    "blocked-task": "a task in .workflow/tasks.md is Blocked",
+    "open-questions:<review>": "the review holds a finding only the user can decide, and it is not answered",
+    "spec-recheck": "a changed spec waits for its review",
+    "last-completed:<stage>": "the last completed stage is <stage>"
   },
-  "state_missing_allows": ["update-state"],
+  "allowed_without_state": ["move-stage"],
   "skills": {
     "add-milestone": {
-      "invoke": [{ "nodes": ["Milestone"] }],
+      "invoke": [{ "stages": ["Milestone"] }],
       "unattended": []
     },
     "add-feature": {
-      "invoke": [{ "nodes": ["Feature", "Implementation Done"] }],
+      "invoke": [{ "stages": ["Feature", "Feature Closed"] }],
       "unattended": []
     },
-    "planning-session": {
-      "invoke": [{ "nodes": ["Planning Session"] }],
+    "plan-feature": {
+      "invoke": [{ "stages": ["Planning"] }],
       "unattended": []
     },
     "write-spec": {
-      "invoke": [{ "nodes": ["Planning Session", "User Review"] }],
+      "invoke": [{ "stages": ["Planning", "User Review"] }],
       "unattended": []
     },
-    "update-decisions": {
-      "invoke": [{ "nodes": ["Planning Session", "User Review"] }],
+    "record-decision": {
+      "invoke": [{ "stages": ["Planning", "User Review"] }],
       "unattended": []
     },
-    "spec-critic": {
+    "review-spec": {
       "invoke": [],
       "unattended": [
-        { "nodes": ["Planning Session"] },
-        { "nodes": ["Tasks"], "when": "spec-recheck" }
+        { "stages": ["Planning"] },
+        { "stages": ["Tasks"], "when": "spec-recheck" }
       ]
     },
     "create-tasks": {
       "invoke": [
-        { "nodes": ["Tasks"] },
-        { "nodes": ["Implement Tasks"], "when": "last-completed:User Review", "why": "its spec-vs-tasks stop report after a Minor update" }
+        { "stages": ["Tasks"] },
+        { "stages": ["Build"], "when": "last-completed:User Review", "why": "its spec-vs-tasks stop report after a Minor update" }
       ],
-      "unattended": [{ "nodes": ["Tasks"] }]
+      "unattended": [{ "stages": ["Tasks"] }]
     },
-    "implement-tasks": {
+    "build-tasks": {
       "invoke": [
-        { "nodes": ["Implement Tasks"] },
-        { "nodes": ["User Review", "Verify Documentation"], "when": "blocked-task", "why": "resuming a Blocked critic fix task" }
+        { "stages": ["Build"] },
+        { "stages": ["User Review", "Documentation"], "when": "blocked-task", "why": "resuming a Blocked fix task" }
       ],
       "unattended": [
-        { "nodes": ["Implement Tasks", "User Review", "Verify Documentation"], "why": "task runs, and critic fix tasks" },
-        { "nodes": ["Implementation Done"], "why": "a release check fix step reads its coding conventions" }
+        { "stages": ["Build", "User Review", "Documentation"], "why": "task runs, and fix tasks" },
+        { "stages": ["Feature Closed"], "why": "a release check fix step reads its coding conventions" }
       ]
     },
-    "implementation-critic": {
+    "review-build": {
       "invoke": [],
-      "unattended": [{ "nodes": ["User Review"] }]
+      "unattended": [{ "stages": ["User Review"] }]
     },
     "user-review": {
       "invoke": [
-        { "nodes": ["User Review"] },
-        { "nodes": ["Tasks"], "when": "open-calls:spec" },
-        { "nodes": ["Verify Documentation"], "when": "open-calls:documentation" }
+        { "stages": ["User Review"] },
+        { "stages": ["Tasks"], "when": "open-questions:spec" },
+        { "stages": ["Documentation"], "when": "open-questions:documentation" }
       ],
       "unattended": []
     },
     "verify-documentation": {
       "invoke": [],
-      "unattended": [{ "nodes": ["Verify Documentation"] }]
+      "unattended": [{ "stages": ["Documentation"] }]
     },
-    "documentation-critic": {
+    "review-documentation": {
       "invoke": [],
-      "unattended": [{ "nodes": ["Verify Documentation"] }]
+      "unattended": [{ "stages": ["Documentation"] }]
     },
     "write-documentation": {
       "invoke": [],
       "unattended": [
-        { "nodes": ["Implement Tasks", "User Review", "Verify Documentation"], "why": "task runs, and critic fix tasks" },
-        { "nodes": ["Implementation Done"], "why": "a release check fix step reads its Documentation format" }
+        { "stages": ["Build", "User Review", "Documentation"], "why": "task runs, and fix tasks" },
+        { "stages": ["Feature Closed"], "why": "a release check fix step reads its Documentation format" }
       ]
     },
     "run-tests": {
-      "invoke": [{ "nodes": ["Close Feature", "Implementation Done"], "why": "the merge checks of finish-feature and release-milestone" }],
-      "unattended": [{ "nodes": ["Implement Tasks", "User Review", "Verify Documentation"], "why": "task runs, and critic fix tasks" }]
+      "invoke": [{ "stages": ["Close", "Feature Closed"], "why": "the merge checks of close-feature and release-milestone" }],
+      "unattended": [{ "stages": ["Build", "User Review", "Documentation"], "why": "task runs, and fix tasks" }]
     },
-    "finish-feature": {
-      "invoke": [{ "nodes": ["Close Feature"] }],
+    "close-feature": {
+      "invoke": [{ "stages": ["Close"] }],
       "unattended": []
     },
     "release-check": {
-      "invoke": [{ "nodes": ["Implementation Done"] }],
-      "unattended": [{ "nodes": ["Implementation Done"] }]
+      "invoke": [{ "stages": ["Feature Closed"] }],
+      "unattended": [{ "stages": ["Feature Closed"] }]
     },
     "release-milestone": {
-      "invoke": [{ "nodes": ["Implementation Done"] }],
+      "invoke": [{ "stages": ["Feature Closed"] }],
       "unattended": []
     },
     "commit": {
-      "invoke": [{ "nodes": ["*"], "why": "it has its own branch and type guards" }],
-      "unattended": [{ "nodes": ["Verify Documentation", "Implementation Done"], "why": "verify-documentation and release check fix steps; task runs never commit" }]
+      "invoke": [{ "stages": ["*"], "why": "it has its own branch and type guards" }],
+      "unattended": [{ "stages": ["Documentation", "Feature Closed"], "why": "verify-documentation and release check fix steps; task runs never commit" }]
     },
-    "update-state": {
-      "invoke": [{ "nodes": ["*"], "why": "scripts/set_state.py refuses any move not listed under moves" }],
+    "move-stage": {
+      "invoke": [{ "stages": ["*"], "why": "the stage command refuses any move not listed under moves" }],
       "unattended": []
     }
   },
-  "loops": {
-    "task-loop": ["Implement Tasks"],
-    "task-loop-fixes": ["Implement Tasks", "User Review", "Verify Documentation"],
-    "release-check": ["Implementation Done"]
+  "commands": {
+    "build": ["Build"],
+    "build-fixes": ["Build", "User Review", "Documentation"],
+    "release-check": ["Feature Closed"]
   },
   "moves": [
     {
-      "from": "Milestone", "to": "Feature", "by": ["skill"],
-      "sub_line": "milestone added, committed on the milestone branch, branch pushed",
+      "from": "Milestone",
+      "to": "Feature",
+      "by": ["skill"],
       "set": "milestone-from-branch",
-      "checks": ["milestone-file", "milestone-branch"]
+      "checks": ["milestone-file", "milestone-branch"],
+      "note": "milestone added, committed on the milestone branch, branch pushed"
     },
     {
-      "from": "Feature", "to": "Planning Session", "by": ["skill"],
-      "sub_line": "feature added, committed on the feature branch, branch pushed",
+      "from": "Feature",
+      "to": "Planning",
+      "by": ["skill"],
       "set": "feature-from-branch",
-      "checks": ["feature-file", "feature-branch"]
+      "checks": ["feature-file", "feature-branch"],
+      "note": "feature added, committed on the feature branch, branch pushed"
     },
     {
-      "from": "Planning Session", "to": "Tasks", "by": ["skill"],
-      "sub_line": "Spec written, spec critic loop done, user approved the spec, decisions committed in docs/decisions.md",
-      "checks": ["spec-exists", "spec-loop-done", "docs-committed"]
+      "from": "Planning",
+      "to": "Tasks",
+      "by": ["skill"],
+      "checks": ["spec-exists", "spec-reviewed", "docs-committed"],
+      "note": "spec written, spec reviewed, user approved the spec, decisions committed in docs/decisions.md"
     },
     {
-      "from": "Tasks", "to": "Implement Tasks", "by": ["chain"],
-      "sub_line": "task list created",
-      "checks": ["spec-exists", "tasks-exist", "constants-in-tasks"]
+      "from": "Tasks",
+      "to": "Build",
+      "by": ["pipeline"],
+      "checks": ["spec-exists", "tasks-exist", "constants-in-tasks"],
+      "note": "task list created"
     },
     {
-      "from": "Implement Tasks", "to": "User Review", "by": ["chain", "skill"],
-      "sub_line": "all tasks done and committed, full suite green",
-      "checks": ["tasks-exist", "all-tasks-done"]
+      "from": "Build",
+      "to": "User Review",
+      "by": ["pipeline", "skill"],
+      "checks": ["tasks-exist", "all-tasks-done"],
+      "note": "all tasks done and committed, full suite green"
     },
     {
-      "from": "User Review", "to": "Implement Tasks", "by": ["skill"],
-      "sub_line": "feedback recorded in tasks (and the spec for a tuning value)",
-      "checks": ["tasks-exist", "a-task-to-do"]
+      "from": "User Review",
+      "to": "Build",
+      "by": ["skill"],
+      "checks": ["tasks-exist", "a-task-to-do"],
+      "note": "feedback recorded in tasks (and the spec for a tuning value)"
     },
     {
-      "from": "User Review", "to": "Tasks", "by": ["skill"],
-      "sub_line": "Spec updated via write-spec for a Major update",
-      "checks": ["spec-exists", "spec-recheck-seeded"]
+      "from": "User Review",
+      "to": "Tasks",
+      "by": ["skill"],
+      "checks": ["spec-exists", "spec-recheck-started"],
+      "note": "spec updated for a Major update"
     },
     {
-      "from": "User Review", "to": "Verify Documentation", "by": ["skill"],
-      "sub_line": "accepted unchanged",
-      "checks": ["tasks-exist", "all-tasks-done", "implementation-loop-done"]
+      "from": "User Review",
+      "to": "Documentation",
+      "by": ["skill"],
+      "checks": ["tasks-exist", "all-tasks-done", "build-reviewed"],
+      "note": "accepted unchanged"
     },
     {
-      "from": "Verify Documentation", "to": "Close Feature", "by": ["chain"],
-      "sub_line": "Documentation verified and committed, Documentation critic loop done",
-      "checks": ["documentation-verified", "documentation-loop-done", "no-open-calls-documentation", "all-tasks-done"]
+      "from": "Documentation",
+      "to": "Close",
+      "by": ["pipeline"],
+      "checks": ["documentation-verified", "documentation-reviewed", "no-open-questions-documentation", "all-tasks-done"],
+      "note": "Documentation verified, committed, and reviewed"
     },
     {
-      "from": "Close Feature", "to": "Implementation Done", "by": ["skill"],
-      "sub_line": "spec and task list deleted, feature merged into the milestone branch, feature branch deleted",
-      "checks": ["spec-and-tasks-deleted", "feature-branch-merged"]
+      "from": "Close",
+      "to": "Feature Closed",
+      "by": ["skill"],
+      "checks": ["spec-and-tasks-deleted", "feature-branch-merged"],
+      "note": "spec and task list deleted, feature merged into the milestone branch, feature branch deleted"
     },
     {
-      "from": "Implementation Done", "to": "Planning Session", "by": ["skill"],
+      "from": "Feature Closed",
+      "to": "Planning",
+      "by": ["skill"],
       "last_completed": "Feature",
-      "sub_line": "feature added, committed on the feature branch, branch pushed",
       "set": "feature-from-branch",
-      "checks": ["feature-file", "feature-branch"]
+      "checks": ["feature-file", "feature-branch"],
+      "note": "feature added, committed on the feature branch, branch pushed"
     },
     {
-      "from": "Implementation Done", "to": "Milestone", "by": ["skill"],
-      "sub_line": "milestone released, merged into main, version set to the release version and tagged",
+      "from": "Feature Closed",
+      "to": "Milestone",
+      "by": ["skill"],
       "set": "reset",
-      "checks": ["milestone-merged-to-main", "release-tag"]
+      "checks": ["milestone-merged-to-main", "release-tag"],
+      "note": "milestone released, merged into main, version set to the release version and tagged"
     }
   ]
 }

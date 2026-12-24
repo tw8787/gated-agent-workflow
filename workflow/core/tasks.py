@@ -4,9 +4,9 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from files import read_text, write_text
+from workflow.core.files import read_text, write_text
+from workflow.core.paths import TASKS
 
-FILE = ".workflow/tasks.md"
 STATUSES = ("To do", "In progress", "Done")
 
 
@@ -51,7 +51,7 @@ def read_tasks(root: str) -> list[Task]:
     """Every task, in build order."""
     tasks = []
     pattern = r"^### (task-\d+-[a-z0-9-]+): (.+?)$\n(.*?)(?=^### |\Z)"
-    for name, goal, body in re.findall(pattern, read_text(os.path.join(root, FILE)), re.MULTILINE | re.DOTALL):
+    for name, goal, body in re.findall(pattern, read_text(os.path.join(root, TASKS)), re.MULTILINE | re.DOTALL):
 
         def line(label: str, body: str = body) -> str:
             found = re.search(rf"^- {label}: (.+)$", body, re.MULTILINE)
@@ -79,7 +79,7 @@ def read_tasks(root: str) -> list[Task]:
 
 def set_status(root: str, task: str, status: str) -> None:
     """Sets one task's Status line; no other line changes. Raises KeyError when there is none."""
-    path = os.path.join(root, FILE)
+    path = os.path.join(root, TASKS)
     text = read_text(path)
     pattern = rf"(^### {re.escape(task)}:(?:(?!^### ).)*?^- Status: )[^\n]*"
     updated, count = re.subn(
@@ -96,6 +96,6 @@ def next_task(tasks: list[Task]) -> Task | None:
     return next((task for task in tasks if task.status == "To do" and done.issuperset(task.depends_on)), None)
 
 
-def has_task_to_do(root: str) -> bool:
+def has_work(root: str) -> bool:
     """True when a task is To do, such as a fix task a triage added."""
     return any(task.status == "To do" for task in read_tasks(root))

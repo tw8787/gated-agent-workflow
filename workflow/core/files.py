@@ -1,14 +1,16 @@
-"""File access, git, and locking shared by every script."""
+"""File access, git, and locking, shared by every module."""
 
 import contextlib
 import hashlib
+import json
 import os
 import subprocess
 import time
 
-# The folders a project links to the workflow repository. git sees neither an
-# edit made through a link nor one made in the repository behind it.
-LINKED_FOLDERS = (".claude/skills", ".claude/hooks", ".claude/workflow", "scripts")
+from workflow import REPOSITORY
+
+# What a project links to. git sees neither an edit made through a link nor one made here.
+LINKED_SOURCES = ("workflow", "skills")
 
 
 def read_text(path: str) -> str:
@@ -35,6 +37,20 @@ def write_text(path: str, text: str) -> None:
                 os.remove(temporary)
                 raise
             time.sleep(0.05)
+
+
+def read_json(path: str) -> dict:
+    """Returns a JSON file's object, or {} when it is missing or half written."""
+    try:
+        found = json.loads(read_text(path) or "{}")
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def write_json(path: str, value: dict) -> None:
+    """Writes a JSON file whole, in a readable layout."""
+    write_text(path, json.dumps(value, indent=2, ensure_ascii=False) + "\n")
 
 
 def remove(path: str) -> None:
@@ -124,17 +140,17 @@ def work_fingerprint(root: str) -> str:
     return digest.hexdigest()
 
 
-def workflow_files(root: str) -> dict[str, str]:
-    """A hash of every workflow file the project uses, read through its links."""
+def workflow_files() -> dict[str, str]:
+    """A hash of every workflow file a project uses, read where it really is."""
     hashes = {}
-    for folder in LINKED_FOLDERS:
-        for current, folders, names in os.walk(os.path.join(root, folder)):
+    for folder in LINKED_SOURCES:
+        for current, folders, names in os.walk(os.path.join(REPOSITORY, folder)):
             folders[:] = [name for name in folders if name != "__pycache__"]
             for name in names:
                 path = os.path.join(current, name)
                 with open(path, "rb") as handle:
                     digest = hashlib.sha256(handle.read()).hexdigest()
-                hashes[os.path.relpath(path, root).replace("\\", "/")] = digest
+                hashes[os.path.relpath(path, REPOSITORY).replace("\\", "/")] = digest
     return hashes
 
 

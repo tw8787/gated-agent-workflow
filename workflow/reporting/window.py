@@ -1,99 +1,75 @@
-"""Shows the unattended work live, from .workflow/logs/status.json.
+"""The status for a person: one screen of text, redrawn until the work ends.
 
-The chain and the release check open it in its own window, which closes itself
-when they end. Run by hand, it stays until Ctrl+C.
-
-    python scripts/watch_loop.py
+The first reader of the status API. It knows nothing the snapshot does not say.
 """
 
-import argparse
-import json
 import os
 import sys
+import textwrap
 import time
-from datetime import datetime
 
-from desktop import process_name
-from files import read_text
-from loop_log import format_estimate, log_path
+from workflow.core.desktop import process_name
+from workflow.reporting.estimate import format_duration
+from workflow.reporting.status import seconds_since, snapshot
 
 BAR_WIDTH = 30
+TEXT_WIDTH = 76
 CLOSE_AFTER_SECONDS = 10
 
 
-def elapsed(since: str) -> str:
-    """ "2m 10s" since a time, or "" when there is none."""
-    if not since:
-        return ""
-    seconds = int((datetime.now() - datetime.fromisoformat(since)).total_seconds())
+def _ago(since: str | None) -> str:
+    seconds = int(max(seconds_since(since), 0)) if since else 0
     if seconds >= 3600:
         return f"{seconds // 3600}h {seconds % 3600 // 60}m"
     return f"{seconds // 60}m {seconds % 60:02d}s"
 
 
-def frame(status: dict, owned: bool) -> str:
-    """One screen of the status."""
-    if not status:
-        return "No status yet. It appears when a loop starts (.workflow/logs/status.json)."
-    running = status.get("state") == "running"
-    lines = [f"{status.get('node') or 'Unattended work'} - {status.get('state', '')}"]
-    total = status.get("progress_total") or 0
-    if total:
-        percent = status.get("progress_percent", 0)
-        filled = BAR_WIDTH * percent // 100
+def as_text(status: dict) -> str:
+    """The snapshot as a short text."""
+    title = " / ".join(part for part in (status["project"], status["feature"]) if part)
+    lines = [title, f"{status['stage'] or 'Not started'} - {status['state']}"]
+    progress = status["progress"]
+    if progress:
+        filled = BAR_WIDTH * progress["percent"] // 100
         bar = "#" * filled + "." * (BAR_WIDTH - filled)
-        lines.append(f"[{bar}] {percent}%   {status.get('progress_done')} of {total} {status.get('progress_unit', '')}")
-        if running and status.get("eta_from"):
-            since = (datetime.now() - datetime.fromisoformat(status["eta_from"])).total_seconds()
-            left = max(status["eta_seconds"] - since, status["eta_floor_seconds"])
-            lines.append(f"Left:  {format_estimate(left)} on a clean run, {status.get('eta_note', '')}")
-    if running and status.get("current"):
-        attempt = status.get("run_attempt", 1)
-        again = f"  (attempt {attempt})" if attempt > 1 else ""
-        lines += [
-            "",
-            f"Now:   {status['current']}   {elapsed(status.get('run_started', ''))}{again}",
-            f"       {status.get('step', '')}",
-        ]
-    if status.get("last_result"):
+        lines.append(f"[{bar}] {progress['done']} of {progress['total']} tasks")
+    if status["state"] == "running":
+        if status["estimate"]:
+            left = status["estimate"]
+            about, low, high = (format_duration(left[name]) for name in ("seconds", "low", "high"))
+            lines.append(f"Left:  about {about} ({low} to {high}) for {left['covers']}")
+        lines += ["", f"Now:   {status['activity']}"]
+        run = status["run"]
+        if run:
+            again = f", attempt {run['attempt']}" if (run["attempt"] or 1) > 1 else ""
+            lines.append(f"       {status['step']}   ({_ago(run['started'])}{again})")
+    if status["last_result"]:
         lines += ["", f"Last:  {status['last_result']}"]
-    closing = "Closes by itself when the loop ends." if owned else "Ctrl+C to close; the loop keeps running."
-    lines += [
-        "",
-        f"Needs attention: {status.get('needs_user') or 'nothing'}",
-        "",
-        f"Updated {elapsed(status['updated'])} ago. {closing}",
-    ]
+    request = status["request"]
+    if request:
+        lines += ["", f"You are next: {request['title']}"]
+        lines += textwrap.wrap(request["message"], TEXT_WIDTH, initial_indent="  ", subsequent_indent="  ")
+        if request["command"]:
+            lines.append(f"  Then: {request['command']}")
+    elif status["state"] == "running":
+        lines += ["", "Nothing needs you."]
     return "\n".join(lines)
 
 
-def show(root: str, owned: bool) -> None:
-    """Draws the current status."""
-    try:
-        status = json.loads(read_text(log_path(root, "status.json")) or "{}")
-    except ValueError:
-        return  # being replaced; the next frame has it
+def _draw(root: str, footer: str) -> None:
+    text = as_text(snapshot(root))
     os.system("cls" if os.name == "nt" else "clear")
-    print(frame(status, owned), flush=True)
+    print(f"{text}\n\n{footer}", flush=True)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--root", default=os.getcwd())
-    parser.add_argument("--interval", type=int, default=3, help="seconds between redraws")
-    parser.add_argument("--owner", type=int, default=0, help="close once this process has ended")
-    options = parser.parse_args()
-    while not options.owner or process_name(options.owner):
-        show(options.root, bool(options.owner))
-        time.sleep(options.interval)
-    show(options.root, True)
-    print(f"\nThe loop has ended. This window closes in {CLOSE_AFTER_SECONDS} s.")
-    time.sleep(CLOSE_AFTER_SECONDS)
-
-
-if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
+def watch(root: str, interval: float = 3.0, owner: int = 0) -> None:
+    """Redraws the status until Ctrl+C, or until the process that opened the window ends."""
+    footer = "This window closes when the work ends." if owner else "Ctrl+C closes this; the work goes on."
     try:
-        main()
+        while not owner or process_name(owner):
+            _draw(root, footer)
+            time.sleep(interval)
+        _draw(root, f"The work has stopped. This window closes in {CLOSE_AFTER_SECONDS} s.")
+        time.sleep(CLOSE_AFTER_SECONDS)
     except KeyboardInterrupt:
         sys.exit(0)

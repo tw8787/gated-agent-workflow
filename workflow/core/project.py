@@ -3,13 +3,13 @@
     {
       "name": "My Game",
       "adapter": "godot",
-      "conventions": ".claude/workflow/godot/conventions.md",
+      "conventions": ".claude/workflow/conventions/godot.md",
       "version": {"file": "project.godot", "pattern": "^config/version=\\"([^\\"]+)\\""},
       "godot": {"executable": "tools/godot/Godot_console.exe"}
     }
 
-Everything the scripts need to know about a kind of project is behind the
-adapter (adapters/base.py); no other script names an engine or a language.
+Everything the workflow needs to know about a kind of project is behind the
+adapter (adapters/base.py); no other module names an engine or a language.
 """
 
 import functools
@@ -19,9 +19,8 @@ import os
 import re
 from dataclasses import dataclass
 
-from files import GitError, git, read_text
-
-CONFIG_FILE = "workflow.json"
+from workflow.core.files import GitError, git, read_text
+from workflow.core.paths import PROJECT_FILE
 
 
 class ConfigError(Exception):
@@ -52,16 +51,16 @@ class Project:
 @functools.cache
 def load(root: str) -> Project:
     """Reads workflow.json. Raises ConfigError with the reason when it cannot be used."""
-    text = read_text(os.path.join(root, CONFIG_FILE))
+    text = read_text(os.path.join(root, PROJECT_FILE))
     if not text:
-        raise ConfigError(f"{CONFIG_FILE} is missing from the project root.")
+        raise ConfigError(f"{PROJECT_FILE} is missing from the project root.")
     try:
         config = json.loads(text)
         kind = config["adapter"]
         version = config["version"]
         if not re.fullmatch(r"[a-z_]+", kind):
-            raise ConfigError(f"{CONFIG_FILE} names a bad adapter: {kind!r}.")
-        module = importlib.import_module(f"adapters.{kind}")
+            raise ConfigError(f"{PROJECT_FILE} names a bad adapter: {kind!r}.")
+        module = importlib.import_module(f"workflow.adapters.{kind}")
         return Project(
             name=config["name"],
             adapter=module.Adapter(root, config.get(kind, {})),
@@ -71,6 +70,6 @@ def load(root: str) -> Project:
             protected=tuple(path.replace("\\", "/").rstrip("/") for path in config.get("protected", [])),
         )
     except ModuleNotFoundError as error:
-        raise ConfigError(f"{CONFIG_FILE}: there is no adapter '{kind}'.") from error
+        raise ConfigError(f"{PROJECT_FILE}: there is no adapter '{kind}'.") from error
     except (ValueError, KeyError, TypeError) as error:
-        raise ConfigError(f"{CONFIG_FILE} is wrong: {type(error).__name__}: {error}") from error
+        raise ConfigError(f"{PROJECT_FILE} is wrong: {type(error).__name__}: {error}") from error
