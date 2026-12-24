@@ -9,3 +9,4 @@ Why the workflow is the way it is. Each record says what was decided, what else 
 5. [Link the workflow into projects](0005-link-the-workflow-into-projects.md)
 6. [Replace the milestone cleanup with a release check](0006-replace-the-cleanup-with-a-release-check.md)
 7. [Python scripts and project adapters](0007-python-and-project-adapters.md)
+8. [Spend review where it finds something](0008-spend-review-where-it-finds-something.md)

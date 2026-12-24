@@ -3,7 +3,7 @@
   "check": "",
   "claude_runs": 3,
   "commits": [],
-  "exit": 2,
+  "exit": 0,
   "handoff": [],
   "lock_left": false,
   "node": "Planning Session",

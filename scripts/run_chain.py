@@ -12,7 +12,7 @@ It derives every step from disk, so it resumes after any stop. The chain moves
 the state itself, by the moves the state rules list for it; no Claude run may.
 
 The last line printed is "CHAIN_RESULT: <gate spec | gate review | gate calls
-<loop> | done | intervention>". Exit codes: 0 done, 2 a gate, 1 intervention.
+<loop> | done | intervention>". Exit codes: 0 done or a gate, 1 intervention.
 
     python scripts/run_chain.py [--no-watch]
 """
@@ -244,7 +244,7 @@ def main() -> int:
         update_status(options.root, state="waiting for the user" if waiting else "stopped", needs_user=needs, step="")
         desktop.notify("The chain needs attention", str(stop))
         print(f"CHAIN_RESULT: {stop.result}")
-        return 2 if waiting else 0 if stop.result == "done" else 1
+        return 0 if waiting or stop.result == "done" else 1
 
 
 if __name__ == "__main__":

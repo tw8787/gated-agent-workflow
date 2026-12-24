@@ -38,7 +38,7 @@ Read these, in this order. Load only what the check needs.
 1. `.workflow/state.md` — the current node, feature, and milestone.
 2. `.workflow/tasks.md` — the cycle's tasks and their Documentation to update fields: the files the cycle changed.
 3. `docs/system-map.md` — its Relationships: the systems that depend on a changed system. A change to one system can make a file that depends on it wrong without touching that file, so those files are in feature too.
-4. The Documentation files in scope: the ones the cycle changed, and the ones of every system that depends on a changed system.
+4. The Documentation files the cycle changed. A file of a system that only depends on a changed one is searched, not read (step 2).
 5. For each file: the code files its Files section lists, and the test files its Tests section lists — only those.
 6. `docs/decisions.md` — only to understand a behavior a file links a decision for. Never to judge the Documentation against the decisions: the code is the truth.
 
@@ -57,7 +57,10 @@ Stop and report the state, if any of these is true:
 
 ### 2. Build the feature
 
-List the Documentation files in scope: every file a task names in its Documentation to update field, and every file of a system that, in the System Map's Relationships, depends on one of those systems. That list is the checklist: one item per file, and inside each file, one item per Behavior bullet.
+Two lists make the checklist:
+
+- **Changed files:** every file a task names in its Documentation to update field. One item per file, and inside each file, one item per Behavior bullet. Steps 3 to 5 apply in full.
+- **Lines elsewhere that name a change:** from the feature diff, list the names the cycle changed or removed (classes, methods, signals, constants, items) and the values it changed. Grep the rest of `docs/documentation/` for them. Each matching Behavior bullet is one item, and only step 4 applies: is it still true? Do not read those files whole, nor the code behind their other lines: nothing there changed.
 
 ### 3. Missing
 
@@ -71,6 +74,13 @@ For each Behavior bullet, find the code that implements it. A bullet the code co
 
 For each Behavior bullet, find the test that proves it, in the files the Tests section lists. A bullet with no test that would fail if the behavior broke is untested. A test that only restates a constant's value does not prove a behavior.
 
+Rank it by what a break would cost, not by how it reads:
+
+- **blocking** — a break would lose the player something (an item, gold, energy, progress, a run, a setting), change a combat number, leave the player stuck, or break a rule in a decision. Example: "a drop the game cannot place leaves the item in its slot". If that breaks, the item is gone.
+- **minor** — a break would only look or read a little different. Example: "the panel has a 1 px border". It gets a line in the triage, and no test and no round of its own.
+
+When unsure, name the worst thing a player would notice. If that is hard to name, it is minor.
+
 ### 6. Not in this check
 
 - The Files, Tests, and Constants lists and every relative link: a docs-sync test, where the project has one, checks them at every commit; where it has none, check them here.
@@ -79,12 +89,12 @@ For each Behavior bullet, find the test that proves it, in the files the Tests s
 
 ## Critic run (one critic in a critic loop)
 
-The loop starts 2 or 3 of these in parallel, each in a fresh context, and names in the prompt the round, this critic's number, what to check this round, the rejected log, and the findings file to write. Follow the Process above, with these rules:
+The loop starts these in parallel, each in a fresh context (2 in round 1, then 1), and names in the prompt the round, this critic's number, what to check this round, the rejected log, and the findings file to write. Follow the Process above, with these rules:
 
-- **A checklist, not a hunt.** Give every file, and every Behavior bullet in it, a verdict: `pass`, or a finding. "No findings" is a valid result; a critic is not expected to find something.
-- **This round's feature.** Round 1 checks every file in scope. A later round checks only what changed since the round before (the prompt names how to see it) plus every item that failed in the previous triage.
+- **A checklist, not a hunt.** Give every item on the checklist a verdict: `pass`, or a finding. "No findings" is a valid result; a critic is not expected to find something.
+- **This round's feature.** Round 1 checks the whole checklist. A later round checks only what changed since the round before (the prompt names how to see it) plus every item that failed in the previous triage.
 - **Evidence, or it is not a finding.** Each finding names the Documentation file and bullet (or, for missing, the file), the code or test file and line that shows the problem, and what is missing, wrong, or untested.
-- **Severity.** Missing, wrong, and untested are `blocking`. Wording is `minor`.
+- **Severity.** Missing and wrong are `blocking`: a later plan or build trusts the file. Untested is `blocking` or `minor` by step 5. Wording is `minor`.
 - **The rejected log.** Read it first. Do not raise a finding it lists again unless the finding brings evidence the log did not have; say what is new.
 - **Change nothing** but the findings file.
 
@@ -100,7 +110,7 @@ Write the findings file in this format, then print the marker the prompt asks fo
 
 ## Findings
 
-### F1 — blocking — <missing | wrong | untested>: <one-line title>
+### F1 — <blocking | minor> — <missing | wrong | untested>: <one-line title>
 
 Where: docs/documentation/<system>.md > <section or bullet>
 Code or test: <file:line>
@@ -117,7 +127,7 @@ After the critics, the loop starts one triage run in a fresh context, standing i
    - **accept** — it is right;
    - **reject** — it is wrong, out of scope (a list, a link, or style), already handled, or a duplicate of a rejected finding with no new evidence. Push back on the merits; never accept by default;
    - **needs the user's call** — an untested behavior whose test would fail against the code as it is: the code does not do what the file states, and the user decides whether the code or the Documentation is wrong.
-3. Apply every accepted finding: add one fix task per Documentation file to `.workflow/tasks.md`, at the end, with the next task number and Status `To do`. Its Acceptance states the observable fix (the statement the file must make, or the behavior a new test must prove); its Tests name any new test; its Documentation to update names the file; and it carries a `- Feedback (1): documentation critic, round <n>: <finding titles>` line. A missing or wrong statement is fixed in the Documentation, because the code is the truth. An untested behavior gets a test, which must pass against the code as it is.
+3. Apply the accepted findings as fix tasks in `.workflow/tasks.md`, at the end, with the next task number and Status `To do`. A minor untested finding gets no task: its line in the triage file is the record. A finding that needs a test goes in one task per Documentation file, with that file's other findings. **Every finding that changes only documents goes in one task together**, whatever files it touches: each task costs a full run of the suite, which proves nothing about a list entry. A task's Acceptance states the observable fix (the statement the file must make, or the behavior a new test must prove); its Tests name any new test; its Documentation to update names the files; and it carries a `- Feedback (1): documentation critic, round <n>: <finding titles>` line. A missing or wrong statement is fixed in the Documentation, because the code is the truth. An untested behavior gets a test, which must pass against the code as it is.
 4. Append each rejected finding to the rejected log (`- <title> — rejected: <reason>`), and each needs-call finding to the open-calls file (`- <title> — <the question for the user>`). Never delete a line from either.
 5. Write the triage file: one line per merged finding — its system, its title, its severity, its verdict, and the reason. End with `Accepted blocking: <k>`.
 6. Print `TRIAGE_DONE accepted_blocking=<k>`.
@@ -134,7 +144,7 @@ After the critics, the loop starts one triage run in a fresh context, standing i
 
 | Scenario | Action |
 |---|---|
-| No Documentation file changed this cycle | The checklist is the files of systems that depend on a changed system only; if none, the run is a pass |
+| No Documentation file changed this cycle | The checklist is the lines elsewhere that name a change; if none, the run is a pass |
 | A behavior belongs in another system's file | Not missing here; if that file is in scope, it is missing there |
 | A bullet's test exists but would pass if the behavior broke | Untested |
 | An untested behavior's test would fail against the code | Needs the user's call: the code or the Documentation is wrong |

@@ -3,10 +3,10 @@
 A critic checks work it did not produce. There are three loops: spec,
 implementation, and documentation, each with its own skill. In one round:
 
-  1. Two or three fresh critics check the same work against the skill's
-     checklist. Each writes one findings file and changes nothing else; the
-     round checks that. A later round checks only what changed since the round
-     before, plus the items that failed.
+  1. Fresh critics check the work against the skill's checklist: two in the
+     first round, one in a later round or a recheck after the user's feedback,
+     which check only what changed and the items that failed. Each writes one
+     findings file and changes nothing else; the round checks that.
   2. One fresh triage reads every finding, and accepts it, rejects it with a
      reason, or holds it for the user's call. It applies the accepted ones.
 
@@ -98,6 +98,13 @@ def open_calls(root: str, loop: str) -> list[str]:
 def rounds_done(root: str, loop: str) -> int:
     """How many rounds have a triage on disk."""
     return len(glob.glob(os.path.join(glob.escape(os.path.join(root, folder_of(loop))), "triage-*.md")))
+
+
+def critics_for(root: str, loop: str, number: int) -> int:
+    """Two critics for a first look at all of the work, one for a look at what changed."""
+    folder = os.path.join(root, folder_of(loop))
+    recheck = any(os.path.isfile(os.path.join(folder, f"recheck-base.{end}")) for end in ("md", "txt"))
+    return 1 if number > 1 or recheck else 2
 
 
 def _work(root: str) -> tuple[str, str]:
@@ -197,8 +204,8 @@ def _round(root: str, loop: str, number: int, critics: int) -> int:
     return int(reported.group(1))
 
 
-def run_round(root: str, loop: str, critics: int = 2) -> RoundResult:
-    """Runs the next round of a loop."""
+def run_round(root: str, loop: str, critics: int = 0) -> RoundResult:
+    """Runs the next round of a loop. critics 0 leaves their number to critics_for()."""
     desktop.keep_awake()
     number = rounds_done(root, loop) + 1
     if number > MAX_ROUNDS:
@@ -209,7 +216,7 @@ def run_round(root: str, loop: str, critics: int = 2) -> RoundResult:
         current=f"round {number} of {MAX_ROUNDS}", needs_user="",
     )  # fmt: skip
     try:
-        accepted = _round(root, loop, number, critics)
+        accepted = _round(root, loop, number, critics or critics_for(root, loop, number))
     except Failed as error:
         result = RoundResult("failed", problem=str(error))
     else:
@@ -226,7 +233,7 @@ def run_round(root: str, loop: str, critics: int = 2) -> RoundResult:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--loop", required=True, choices=sorted(SKILLS))
-    parser.add_argument("--critics", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--critics", type=int, choices=(1, 2, 3), default=0, help="default: 2 in round 1, then 1")
     parser.add_argument("--root", default=os.getcwd())
     options = parser.parse_args()
     try:

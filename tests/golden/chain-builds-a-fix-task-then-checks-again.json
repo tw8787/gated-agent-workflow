@@ -4,7 +4,7 @@
     "task-02-thing": "Done"
   },
   "check": "",
-  "claude_runs": 7,
+  "claude_runs": 6,
   "commits": [
     [
       "feat(thing): Add thing 2",
@@ -13,12 +13,11 @@
       ]
     ]
   ],
-  "exit": 2,
+  "exit": 0,
   "handoff": [],
   "lock_left": false,
   "node": "User Review",
   "outcomes": [
-    "Reported",
     "Reported",
     "Reported",
     "Reported",

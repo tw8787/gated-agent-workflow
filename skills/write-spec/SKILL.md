@@ -96,7 +96,7 @@ Link to the source. If a decision lives in decisions.md, link to it. If a rule l
 
 ### 5. Self-check the spec, then hand it back
 
-This check is not the spec critic. The spec critic loop runs separately: the chain (`scripts/run_chain.py`) runs 2–3 critics per round in fresh contexts, covering contradictions with locked decisions, scope expansion, testability, and length, and a triage run applies the accepted findings. It never runs in this session.
+This check is not the spec critic. The spec critic loop runs separately: the chain (`scripts/run_chain.py`) runs critics in fresh contexts (2 in the first round, then 1), covering contradictions with locked decisions, scope expansion, testability, and length, and a triage run applies the accepted findings. It never runs in this session.
 
 Before handing the spec back to the dispatching skill, check it and fix anything that fails:
 

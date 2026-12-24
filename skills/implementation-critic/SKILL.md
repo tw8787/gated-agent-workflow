@@ -89,6 +89,7 @@ Map each piece of the plan to the code and tests. Keep the trace in context. Do 
 Every criterion is proven by a test that would fail if the behavior broke. Fail the question for each of these, with evidence:
 
 - The suite has a failed or errored test, or zero tests ran.
+- Behavior the feature added beyond the criteria has no test: a guard, a refusal, a second class that needs the same rule. Read each new branch in the diff, and each Behavior line the Documentation gained, and find the test that fails without it. Rank it as `.claude/skills/documentation-critic/SKILL.md` step 5 does: blocking when a break would cost the player something, change a combat number, or leave them stuck; minor when it would only look different.
 - A criterion has no test: the task's named test does not exist, or no test checks that criterion.
 - A test exists but does not prove its criterion. It asserts something weaker (a count but not the value, "less than" where the criterion says "exactly"). Or it never reaches the When. Or it only passes because of its setup (it asserts a value the test set itself).
 - A `(no-change)` criterion has no assertion that could fail.
@@ -219,7 +220,7 @@ After the critics, `scripts/run_critic_loop.py` starts one triage run in a fresh
    - **accept** — it is right, and it is in this loop's remit;
    - **reject** — it is wrong, out of scope, already handled, or a duplicate of a rejected finding with no new evidence. Rejecting is expected when a finding is wrong: push back on the merits, never accept by default to make the list shorter;
    - **needs the user's call** — it needs a design decision, or a change to a locked decision or the feature.
-3. Apply every accepted finding: add one fix task per accepted finding (or per group of findings in one system) to `.workflow/tasks.md`, at the end, with the next task number, Status `To do`, Depends on `none` unless it needs another fix task, an Acceptance that states the observable fix, the Tests that prove it, and a `- Feedback (1): critic, round <n>: <finding title>` line. A fix task is a Minor change: it never changes a spec section.
+3. Apply every accepted finding: add one fix task per accepted finding (or per group of findings in one system; every finding that changes only documents goes in one task together) to `.workflow/tasks.md`, at the end, with the next task number, Status `To do`, Depends on `none` unless it needs another fix task, an Acceptance that states the observable fix, the Tests that prove it, and a `- Feedback (1): critic, round <n>: <finding title>` line. A fix task is a Minor change: it never changes a spec section. A minor finding that only asks for a test gets no task: its line in the triage file is the record.
 4. Append each rejected finding to the rejected log (`- <title> — rejected: <reason>`), and each needs-call finding to the open-calls file (`- <title> — <the question for the user>`). Never delete a line from either.
 5. Write the triage file: one line per merged finding — its title, its severity, its verdict, and the reason. End with `Accepted blocking: <k>`.
 6. Print `TRIAGE_DONE accepted_blocking=<k>`, where k counts the accepted `blocking` findings. Accepted `minor` findings are applied but do not count: they do not start another round.

@@ -92,7 +92,7 @@ The chain keeps nothing in memory: on every pass it reads Current node from `.wo
 
 - **The state moves the chain makes.** Tasks to Implement Tasks, Implement Tasks to User Review, and Verify Documentation to Close Feature: the moves the state rules list with `chain`, through `state.move()`, and only when their checks hold on disk. Any other move, or a failed check, is refused, and the chain stops with the reason.
 - **A chain node.** create-tasks and verify-documentation run as one Opus run each. The prompt tells the run it is unattended and that there is no user to ask: where the skill would ask, the run writes what it needs to `.workflow/chain-handoff.md` and prints `NEEDS_INTERVENTION`. A finished node prints `NODE_DONE`.
-- **How it ends.** The last line printed is `CHAIN_RESULT: <result>`. Exit code 0 is `done`; 2 is a gate (`gate spec`, `gate review`, `gate calls spec`, `gate calls documentation`); 1 is `intervention`. Every stop writes the status file and shows a notification with the message.
+- **How it ends.** The last line printed is `CHAIN_RESULT: <result>`. Exit code 0 is `done` or a gate (`gate spec`, `gate review`, `gate calls spec`, `gate calls documentation`): the chain did its work, and the line says who is next. 1 is `intervention`. Every stop writes the status file and shows a notification with the message.
 
 ## The task loop: run_task_loop.py
 
@@ -151,7 +151,7 @@ The user gives a fix direction in implement-tasks, which appends it to the note 
 
 One call runs one round of one loop, `--loop spec`, `implementation`, or `documentation`, with the skill spec-critic, implementation-critic, or documentation-critic. The chain calls it round after round until the loop is done.
 
-- **A round.** 2 Opus critics (3 with `--critics 3`), in parallel, each writing `round-<n>-critic-<m>.md`. Then one Opus triage, which writes `triage-<n>.md`, applies the accepted findings (the spec loop edits the spec; the others add fix tasks to the task list), and updates `rejected.md` and `open-calls.md`.
+- **A round.** 2 Opus critics in round 1, and 1 in a later round or a recheck after feedback, which look only at what changed (`--critics <n>` overrides both). They run in parallel, each writing `round-<n>-critic-<m>.md`. Then one Opus triage, which writes `triage-<n>.md`, applies the accepted findings (the spec loop edits the spec; the others add fix tasks to the task list), and updates `rejected.md` and `open-calls.md`.
 - **Counting rounds.** The round number is the count of `triage-*.md` files plus 1. A fourth round is never started.
 - **What a later round checks.** For the spec, the changes since `spec-round-<n>.md`. For the others, `git diff` since the commit in `base-round-<n>.txt`. Plus every item that failed in the last triage.
 - **Critics change nothing.** The round fingerprints the work before the critics run (the commit, every changed file, the spec, and the tasks) and fails if it changed.

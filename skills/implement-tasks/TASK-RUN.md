@@ -42,6 +42,8 @@ Exception — a behavior-preserving task. Only when all of the task's changes fo
 
 Write the smallest code that makes the test pass, following the conventions file. Then make a targeted run of the task's test files and see green. When a test fails, find out why before changing anything: state the cause, then fix the code, not the test. A test this task wrote this round may be corrected when the cause shows the test was wrong. A test the task does not list in its Tests field is protected: never edit, delete, or weaken it, even in a file the task edits, and never change a helper method an unlisted test calls. If the cause shows a protected test is wrong, stop and print NEEDS_INTERVENTION, naming the test and the cause. The loop checks this from the diff, test function by test function. The same failure twice in a row is no progress: stop instead of trying a third time the same way. Then refactor, keeping them green (a targeted run again). Do not run the full suite here: it runs once per task, at step 7, after lint, the conventions review, and the Documentation, so that one run covers all of them. An attempt in the step 7 budget counts from the first red run after code is written, targeted or full. Search first when a change crosses files: list every use of a changed public method or signal, and change them all in the same commit.
 
+No behavior without a failing test covers what the criteria did not name too. When the code needs a branch no listed test reaches (a guard, a refusal, the same rule in a second class that does not call the first), write that test and see it fail before writing the branch. Name it in the commit message body, since the Tests line does not hold it. Example: a task tests that an unarmed DPS cannot fire, and the Shielder fires through its own code. The Shielder's check needs its own test. If the branch is not worth a test, it is not worth writing.
+
 If the task needs a system that does not exist in the spec, or a change the spec does not describe, stop and print NEEDS_INTERVENTION — that is invention or scope creep, not this task. Do not invent a system. Do not expand the scope. Do not add a task.
 
 Create and change files with the Write and Edit tools, never with shell redirection (`cat > file`, `echo >>`, `sed -i`) or an inline script (`python -`, `Set-Content`). On Windows those can save non-ASCII characters (an em dash, an arrow) in the wrong encoding; the Write and Edit tools always save UTF-8. This applies to code, tests, Documentation, the System Map, and `.workflow/tasks.md`.
@@ -59,6 +61,8 @@ Then review the full content of every file the task changed, not only the diff, 
 ### 6. Documentation — no test run
 
 If the task changed behaviour, dispatch `write-documentation` for the task's Documentation to update field (once per file named). If the task changed no behaviour, no Documentation churn. The Documentation is written before the full run so that a docs-sync test, where the project has one, checks it.
+
+Then match each Behavior line the task added or changed to the test that fails if it breaks. When there is none, the line is one of two things. A behavior: add the test, and prove it with the break check (step 3), since the code is already there. An internal detail: take the line out. The look of a thing that no test can see stays, without a test.
 
 ### 7. Run the full suite once — at most 3 fix attempts — then the commit plan
 

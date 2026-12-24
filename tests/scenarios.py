@@ -71,7 +71,8 @@ def triage(loop, round_number, accepted=0, do=None):
 
 
 def clean_round(loop, round_number=1):
-    return [critic(loop, round_number, 1), critic(loop, round_number, 2), triage(loop, round_number)]
+    critics = [critic(loop, round_number, number) for number in ((1, 2) if round_number == 1 else (1,))]
+    return [*critics, triage(loop, round_number)]
 
 
 SCENARIOS = {
@@ -293,6 +294,13 @@ SCENARIOS = {
             critic("spec", 1, 2),
             triage("spec", 1, 2, [write(".workflow/critic/spec/open-calls.md", "# Open calls\n\n- one?\n")]),
         ],
+    },
+    "critic-rechecks-with-one-critic": {
+        "run": "critic",
+        "loop": "implementation",
+        "node": "User Review",
+        "files": {**ONE, ".workflow/critic/implementation/recheck-base.txt": "abc\n"},
+        "claude": [critic("implementation", 1, 1), triage("implementation", 1)],
     },
     "critic-stops-at-three-rounds": {
         "run": "critic",
