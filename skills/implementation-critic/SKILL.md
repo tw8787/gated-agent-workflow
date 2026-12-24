@@ -141,6 +141,7 @@ The Documentation and the System Map describe the code as it is now. Fail the qu
 
 - A Documentation file states a value, behavior, or count the code no longer has. Grep `docs/` for every symbol the feature removed or renamed, every old value named in a `- Feedback:` note (the "X → Y" pairs), and every class whose base type changed.
 - A "Limitations", "Stubs", or "not yet" line describes something this feature has since built.
+- A "Limitations" line this feature added describes behavior that the spec or a decision in `docs/decisions.md` rules out. Read every added line, and search both for the thing it names (for example, an arrow that "keeps the angle it was fired at" against a decision on how arrows are drawn). The fault is in the code, not the line: report it under Question 2.
 - A Documentation file's Files list or Tests list leaves out a file the feature added for that system, or lists one that is gone.
 - `docs/system-map.md` leaves out a Documentation file that exists, describes a system in terms this feature made false, or has Relationships that leave out a dependency the code now has.
 - A Documentation file says a system has no Documentation, or points to the wrong file, when the system's Documentation exists.
