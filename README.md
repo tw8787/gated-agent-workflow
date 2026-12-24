@@ -1,113 +1,76 @@
 # Gated agent workflow
 
-A development workflow for Claude Code in which agents work unattended **between** human gates, and scripts, not agents, decide whether the work is done.
-
-I built it while making a Godot game, inside that game's repository. This is the workflow on its own, with its history.
-
-## The idea
-
-Three rules do most of the work:
-
-1. **An agent never grades its own work.** A run that says "done" has made a claim. A script then checks the branch, the files it may not touch, the tests it may not weaken, lint, the full suite, and the commit plan, and only then makes the commits. [Why](docs/adr/0002-the-loop-makes-the-commits.md)
-2. **Rules live in code, not in prompts.** One [data file](workflow/state-rules.json) says where each skill may run and which moves are allowed. A hook refuses everything else, so no skill can talk its way past it. [Why](docs/adr/0001-enforce-state-in-code.md)
-3. **People decide what only people can.** What to build, whether the spec is right, and whether it is any good to play. The chain stops there and nowhere else.
+A workflow for building software with Claude Code. Agents work unattended **between** the decisions a person makes, and code, not an agent, decides whether the work is done.
 
 ```mermaid
 flowchart LR
     classDef gate stroke-dasharray: 5 5;
-    P[Planning session] --> S[Spec] --> SC[[Spec critics]] --> A[Approve the spec]
-    A --> T[[Tasks]] --> L[[Task loop]] --> IC[[Implementation critics]] --> R[Review and playtest]
-    R -->|changes| T
-    R -->|accepted| D[[Documentation + critics]] --> C[Close the feature]
-    class P,A,R,C gate;
+    P[Plan with Claude] --> RS[[Review the spec]] --> A[Approve it]
+    A --> T[[Write the tasks]] --> B[[Build them]] --> RB[[Review the build]] --> U[Try the feature]
+    U -->|feedback| B
+    U -->|accept| D[[Check the documentation]] --> C[Close it]
+    class P,A,U,C gate;
 ```
 
-Dashed boxes are gates. Double boxes run unattended. The full map is in [workflow/WORKFLOW.md](workflow/WORKFLOW.md), and [examples/](examples/) follows one feature from spec to commits.
+Dashed boxes are yours. Double boxes run by themselves, for minutes or hours, and stop when they need you.
 
-## What it has done
+I built it while making a game, over a few hundred agent runs. This is the workflow on its own, with its history.
 
-From the game's own logs, 14–23 December 2026:
+## Three rules
 
-| Work | Runs | Run time |
-|---|---|---|
-| Building tasks (Sonnet) | 64 | 2.0 h |
-| Critics and triage (Opus) | 56 | 1.6 h |
-| The milestone cleanup, since replaced | 176 | 6.4 h |
+1. **An agent never grades its own work.** "Done" is a claim. Code then checks the branch, the files the run may not touch, the tests it may not weaken, lint, and the whole suite, and only then makes the commits. [Why](docs/adr/0002-the-pipeline-makes-the-commits.md)
+2. **Rules live in code, not in prompts.** One [file](workflow/rules.json) says where each skill may run and when the work may move on. A hook refuses everything else, so no prompt can talk its way past it. [Why](docs/adr/0001-enforce-state-in-code.md)
+3. **People decide what only people can:** what to build, whether the plan is right, and whether the result is any good. An agent can never pass one of these gates.
 
-The last row is why the cleanup is gone: it used up a week of usage limits and [found one bug a player could hit](docs/adr/0006-replace-the-cleanup-with-a-release-check.md).
+## Start
 
-The measure I steer by is **defects per playtest**: things I find by playing that contradict something already decided. In the latest feature's four playtests they were 2, 0, 1, 0. That is one feature by one person, so it is a gauge, not a proof.
+You need Python 3.10, git, Claude Code, and a project with tests. Clone this repository, open Claude Code in it, and say:
 
-## Layout
+```
+/setup-workflow C:/path/to/your/project
+```
 
-| Folder | What it holds |
+It works out how your project is tested, asks what it cannot find, shows what it will change, and proves that it runs. [Getting started](docs/getting-started.md) goes on from there, to your first feature.
+
+## What is in it
+
+- **Any language** whose tests can write a JUnit report. Python, JavaScript, TypeScript, Go, and Godot are recognised. [Adapters](docs/adapters.md)
+- **Settings with three presets,** from one reviewer to three. The safety rules are not among them. [Settings](docs/settings.md)
+- **A status API:** what runs now, what has happened, and what waits for you, as files and commands for a program of your own. [Status API](docs/status-api.md)
+- **It goes on from where it was,** after a usage limit, a closed session, or a restart.
+- **No dependencies.** It is Python's own library, and Markdown.
+
+| Read | For |
 |---|---|
-| [`skills/`](skills/) | One job each: plan, write the spec, slice it into tasks, critique, review, close, release |
-| [`workflow/`](workflow/) | The map, the state rules as data, and the Godot conventions |
-| [`hooks/`](hooks/) | What every session and every unattended run is refused |
-| [`scripts/`](scripts/) | The chain, the loops, and the runner. [Runbook](scripts/README.md) |
-| [`scripts/adapters/`](scripts/adapters/) | The only code that knows what kind of project it is in |
-| [`tests/`](tests/) | Every loop run end to end against a fake Claude |
-| [`docs/adr/`](docs/adr/) | The decisions, with their trade-offs |
+| [How it works](docs/how-it-works.md) | The stages, the checks, the guards, and where everything is |
+| [An example](examples/split-a-bill/) | One small feature, from the first question to the commits |
+| [Troubleshooting](docs/troubleshooting.md) | When it stops |
+| [Glossary](docs/glossary.md) | What each word means here |
+| [Decision records](docs/adr/) | Why it is the way it is, and what was given up |
 
-## Using it
+## What it is worth
 
-You need Python 3.10 or later, git, and Claude Code. There is nothing to install. It suits a project with a test suite that can write a JUnit report.
+The measure I steer by is **what I find when I try a feature** that contradicts something already decided. In the last feature of the game, 23 tasks and about 70 minutes of building, that was one fault. The reviews had found 14 before me.
 
-1. In your project, ignore the working files and the links:
-
-   ```
-   /.workflow/
-   /.claude/skills
-   /.claude/hooks
-   /.claude/workflow
-   /scripts
-   ```
-
-2. Add `workflow.json`. For a Python project:
-
-   ```json
-   {
-     "name": "My project",
-     "adapter": "command",
-     "conventions": "docs/conventions.md",
-     "version": {"file": "pyproject.toml", "pattern": "^version = \"([^\"]+)\""},
-     "protected": ["notes"],
-     "command": {
-       "test": ["pytest", "--junitxml={junit}"],
-       "test_name": ["-k", "{name}"],
-       "lint": [["ruff", "check", "{files}"]],
-       "lint_files": "\\.py$",
-       "test_files": "^tests/.+\\.py$",
-       "test_function": "def\\s+(\\w+)\\s*\\("
-     }
-   }
-   ```
-
-   `protected` is optional: files Claude may read and never change, such as your own notes.
-
-3. Copy [`templates/settings.json`](templates/settings.json) to `.claude/settings.json`. Its hooks load the map into each session and enforce the rules.
-4. Run `python link.py <your project>`. The project now uses this checkout directly, so an edit here is live on all of its branches.
-
-The skills run only as a set. They rely on the hooks, the state rules, and the scripts, so copying one skill out will not work.
+It is one feature by one person, so it is a gauge and not a proof. The decision records say what did not work, too. [A cleanup before each release](docs/adr/0006-replace-the-cleanup-with-a-release-check.md) took 176 runs and found one bug a player could meet. It is gone.
 
 ## Limits
 
-- **One person, one real project.** The Godot adapter runs that project. The generic adapter has tests but has not yet built a real feature.
-- **Developed on Windows.** The code is written for macOS and Linux too, and CI is set up to test it there, but no one has built a feature on them. Notifications and the watch window have been checked only on Windows.
-- **Newly moved.** The scripts were ported to Python in December 2026. Since then the path from an approved spec to the review gate has run for real. The planning, review, documentation, close, and release steps have run only in their earlier form, or against a fake Claude.
-- **Claude Code only.** One module starts Claude, but the hooks, permissions, and skills are Claude Code's.
-- **The hooks are guardrails, not a sandbox.** They match text and stop accidents. An agent set on getting around them could.
-- **It is heavy.** A small feature passes through several Opus runs. For a quick fix, just use Claude Code.
+- **It is heavy.** A small feature goes through a dozen agent runs. For a quick fix, just use Claude Code.
+- **One person, one real project.** The generic adapter has built [one small feature](examples/split-a-bill/).
+- **Redesigned in December 2026.** The design is proven on a real game, and the code around it is new. The release check has run in this form only against a stand-in for Claude.
+- **Used on Windows.** It is written for macOS and Linux too, and tested there only by its own tests.
+- **Claude Code only.** One module starts the agent, but the guards need Claude Code's hooks.
+- **The guards stop accidents, not intent.** They read the text of a command. Keep a copy of what you cannot lose where Claude cannot reach it.
 
-## Tests
+## Working on it
 
 ```
 python tests/run_all.py
 ```
 
-42 scenarios run the real scripts in throwaway repositories. The expected results were recorded from the PowerShell scripts these replaced, so the port could be held to what the old ones really did.
+The tests run the real pipeline in throwaway repositories, with stand-ins for Claude and the test tools. They need nothing but Python, and take half a minute.
 
-## Who wrote it
+## Who made it
 
-I designed the workflow and make its decisions. Most of the code and text was written with Claude Code, under my direction and review.
+I designed the workflow and make its decisions. Most of the code and the text was written with Claude Code, under my direction and review.
