@@ -10,7 +10,7 @@ The scripts were Windows PowerShell, with Godot's commands and file types throug
 
 The scripts are Python 3.10 with no dependencies. What depends on the operating system is in `desktop.py`. What depends on the project is in an adapter, named by the project's `workflow.json`: how to run and read its tests, lint, which files are generated. The coding conventions are a file the project names.
 
-Before the port, 39 scenarios recorded what the PowerShell loops did, using a fake Claude. The port had to match every one.
+Before the port, 39 scenarios recorded what the PowerShell scripts did, using a fake Claude. The port had to match every one.
 
 ## Alternatives
 
@@ -21,5 +21,5 @@ Before the port, 39 scenarios recorded what the PowerShell loops did, using a fa
 ## Consequences
 
 - One reader of the rules, on three systems.
-- Recording found a bug in the original: critics running in parallel wrote to one log at the same moment, which could stop the chain.
+- Recording found a bug in the original: reviewers running side by side wrote to one log at the same moment, which could stop the chain.
 - An adapter is easy to write for a project whose tests give a JUnit report, and not worth it for one whose tests do not.

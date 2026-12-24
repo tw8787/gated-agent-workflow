@@ -8,7 +8,7 @@ The workflow lived inside the game's repository. Improving it meant a commit on 
 
 ## Decision
 
-The workflow is its own repository. `link.py` links four of its folders into a project, which ignores them. One checkout serves every branch, and an edit is live at once.
+The workflow is its own repository. Its folders are linked into a project, which ignores them. One checkout serves every branch, and an edit is live at once.
 
 git cannot see a change made through a link, so two guards make up for it. The hooks treat this repository's real path as the project's own protected folders. The runner hashes the workflow's files before and after every unattended run, and a run during which any changed is not accepted.
 
@@ -21,5 +21,5 @@ git cannot see a change made through a link, so two guards make up for it. The h
 ## Consequences
 
 - A project's commit does not say which version of the workflow built it. Tagging this repository at each milestone narrows that down.
-- Editing the workflow by hand while a loop runs stops that loop's current task.
-- Checking out an old branch that still holds the folders writes its files through the links into this repository. That happened in the first trial move. `link.py` now refuses while any local branch still tracks them, but it cannot check old tags.
+- Editing the workflow by hand while it is running stops the current task.
+- Checking out an old branch that still holds the folders writes its files through the links into this repository. That happened in the first trial move. The installation now refuses while any local branch still tracks them, but it cannot check old tags.

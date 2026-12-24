@@ -8,7 +8,7 @@ Each skill makes sense only at certain steps: closing a feature before its revie
 
 ## Decision
 
-`workflow/state-rules.json` is the only list of where each skill and loop may run, which moves between steps are allowed, and what must be true on disk first. A hook checks it before a skill starts. The scripts check it before they move the state. Anything the file does not list is refused, including a skill with no entry and a rule the code does not know.
+`workflow/rules.json` is the only list of where each skill and command may run, which moves between steps are allowed, and what must be true on disk first. A hook checks it before a skill starts. The scripts check it before they move the state. Anything the file does not list is refused, including a skill with no entry and a rule the code does not know.
 
 ## Alternatives
 

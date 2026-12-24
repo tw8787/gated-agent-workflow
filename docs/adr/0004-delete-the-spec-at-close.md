@@ -8,7 +8,7 @@ A spec describes an intention. Once the feature is built, the code and its docum
 
 ## Decision
 
-The spec, the tasks, and the critics' files live in `.workflow/`, which git ignores, and are deleted when the feature closes. What lasts is the feature document, the decisions, the documentation, and the tests. No lasting document may link to the spec.
+The spec, the tasks, and the review files live in `.workflow/`, which git ignores, and are deleted when the feature closes. What lasts is the feature document, the decisions, the documentation, and the tests. No lasting document may link to the spec.
 
 ## Alternatives
 
@@ -18,4 +18,4 @@ The spec, the tasks, and the critics' files live in `.workflow/`, which git igno
 ## Consequences
 
 - An agent never finds a stale spec.
-- There is no record of the spec afterwards. "Why was it built this way" is answered only as far as the decisions log goes.
+- There is no record of the spec afterwards. "Why was it built this way" is answered only as far as the decisions goes.
