@@ -15,7 +15,9 @@ The user's yes in `release-check` is the approval for every merge and push here.
 
 **2. Tested.** Until the merge is done, on the milestone branch: `python .claude/workflow test`. Red, or no tests, is a stop.
 
-**3. Marked complete.** In the milestone document, set Status to `Completed: shipped as vX.Y.Z on <today>`, and fill in `## Release`: the features, the number of tests, and what the release check fixed. Commit as `docs(milestone): Mark <milestone> complete`.
+**3. Marked complete.** In the milestone document, set Last modified to today and Status to `Completed: shipped as vX.Y.Z on <today>`, and fill in `## Release`: the features, the number of tests, what the release check fixed, and which documents changed. Commit as `docs(milestone): Mark <milestone> complete`.
+
+When you resume and the merge is done but the version is not set, run the whole suite on `<main>` first, and stop if it is red: resolving a conflict may have changed the code.
 
 **4. Merged.** Check out `<main>`, and `publish merge <milestone-branch>`. If `<main>` had commits the milestone did not (`git merge-base --is-ancestor <main> <milestone-branch>` failed before the merge), run the whole suite again, and stop if it is red. A conflict is the user's to resolve.
 

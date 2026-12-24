@@ -137,6 +137,7 @@ class Build:
         if not run.result:
             parts += ["## The last lines the run printed", f"```\n{run.tail(40)}\n```"]
         self.add_to_note(task, "\n\n".join(parts) + "\n")
+        add_found(self.root, task.id, run.result.get("found", []))
         set_status(self.root, task.id, f"Blocked - {reason}")
         events.emit(self.root, "task.blocked", {"task": task.id, "title": task.goal, "reason": reason})
         return Stop("unblock_task", f"{task.short_id} ({task.goal}): {reason}. {needs}")

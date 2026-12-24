@@ -33,7 +33,9 @@ Search the spec, the decisions, and the documentation for each thing they found 
 - **Gap:** no one had decided it. The plan missed a case.
 - **Change request:** it works as decided, and they now want something else. Nothing failed.
 
-Never call a defect something milder.
+When two documents contradict each other about it, that is a defect too. Never call a defect something milder.
+
+When the feedback is about code, read that code first.
 
 Then decide how it is applied:
 
@@ -42,15 +44,17 @@ Then decide how it is applied:
 - **Later:** an idea for another feature. Note it for the user, and leave it.
 - **Accepted:** no change. A question is answered from the files.
 
-Tell the user, for each: what it is, what you think of it, and what will happen. Push back when it contradicts a decision, grows the feature, or would break something. Then go on; they can stop you.
+A value to tune is minor, even when a decision mentions it. When the answer to a question leads to a change, sort that change like any other.
+
+Tell the user, for each: what it is, what you think of it and on what evidence, and what will happen. Push back when it contradicts a decision, grows the feature, would break something, or when the work already does it, and say what to do instead. Then go on; they can stop you.
 
 ## 3. Apply the minor ones
 
 One at a time:
 
-- Edit its task: the criterion, the tests, the value. A defect always adds its test.
+- Edit its task: the criterion, the tests, the value. A defect always adds its test, unless no test can see it, such as a look or a feel: then say so.
 - Edit the spec to match, in Design details and Constants. If it changes a pick, or replaces a line of the feature document, change or add the pick. The feature document itself is never edited.
-- Add `- Feedback (<n>): <what they said, in one line>`, where n counts how often this same thing came up. For a defect, end it with `Got through: <why>`.
+- Add `- Feedback (<n>): <what they said, in one line>`, where n counts how often this same thing came up. For a defect, end it with `Got through: <why>`. For a change of structure only, begin it with `refactor, no behavior change`, and leave the spec alone.
 - Set the task's Status to `To do`.
 - Do not touch the code. The run needs to see its new test fail first.
 
@@ -73,7 +77,7 @@ Record the answer to each open question: `reviews <kind> answer <id> "<answer>"`
 | All accepted | | `stage --to "Documentation"` |
 | Only questions answered, at Tasks or Documentation | | stay |
 
-With something major, also run `reviews build recheck`. Moving to Documentation asks the user to confirm: that is their acceptance, so never look for a way around it.
+With something major, also run `reviews build recheck`. At Documentation, an answer that needs a change becomes a fix task at the end of the list, as `.claude/workflow/reviewing.md` describes: stay at the stage, and the pipeline builds it. Moving to Documentation asks the user to confirm: that is their acceptance, so never look for a way around it.
 
 Then start the pipeline with the Bash tool in the background (`run_in_background: true`):
 
@@ -81,4 +85,4 @@ Then start the pipeline with the Bash tool in the background (`run_in_background
 python .claude/workflow run
 ```
 
-Report what was found (defects, gaps, change requests), what happens to each, and what they will be asked next. Say that the session must stay open.
+Report in plain words, for someone who uses the product and does not read the code: what was found (defects, gaps, change requests), what happens to each, and what they will be asked next. Say that the session must stay open.

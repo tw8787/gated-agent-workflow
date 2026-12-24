@@ -9,9 +9,9 @@ user-invocable: false
 
 Checks what was built against what was asked, before the user tries it. `.claude/workflow/reviewing.md` holds how a run goes; this holds what to check.
 
-**What to read:** `.workflow/tasks.md` and `.workflow/spec.md`; the feature's scope lists and done criteria; the conventions; the diff against the milestone branch, with every changed file in full; the documentation the tasks name; and the index of `docs/decisions.md`, then every entry the diff touches. Search that file for the name of each system, constant, and behavior that changed: a rule set for all of something binds the new one too.
+**What to read:** `.workflow/tasks.md` and `.workflow/spec.md`; the feature's scope lists and done criteria; the conventions; the diff against the milestone branch, with every changed file in full; the documentation the tasks name; and the index of `docs/decisions.md`, then every entry the diff touches. Search that file for the name of each system, constant, and behavior that changed: a rule set for all of something binds the new one too. Then search the code, the tests, and `docs/` for whatever uses a name the feature added, changed, or removed, and read those places too, in the diff or not.
 
-Run the whole suite once (`python .claude/workflow test`) and `lint` on the changed files.
+Run the whole suite once (`python .claude/workflow test`, with a timeout of ten minutes) and `lint` on the changed files. Then search `artifacts/tests.log` for errors and warnings, also when the suite is green. Those this feature introduced are findings (`git blame` says which), but not an error that a test provokes on purpose.
 
 A pick in the spec wins over the feature document, and a stale line there is never a finding.
 
@@ -19,18 +19,22 @@ A pick in the spec wins over the feature document, and a stale line there is nev
 
 ## Checklist
 
+First trace it. Match every criterion to its test, and read that test: does it set up the Given, do the When, and check the Then with the numbers it states? Match every rule, edge case, and constant of the spec to the code that does it. Match every changed file to a task.
+
 **1. Is every criterion proven?**
 
 - the suite is red, or ran no tests;
 - a criterion has no test, or its test would stay green if the behavior broke: it asserts something weaker, never reaches the event, or checks a value it set itself;
 - a `(no-change)` criterion has nothing that could fail;
-- an existing test was changed that the spec does not list, or not the way it says;
+- a timed criterion is tested exactly at its limit, where rounding decides, and not clearly past it;
+- an existing test was changed that the spec does not list, or not the way it says, or one it says to change was not;
 - behavior beyond the criteria has no test: a guard, a refusal, the same rule in a second class. Read each new branch, and each line the documentation gained.
 
 **2. Does the code do what was decided?**
 
 - it differs from the spec: a rule, an edge case, a missing input, a constant's name or value;
 - it breaks a decision, or a rule that holds for every section;
+- the spec, often after feedback, contradicts a decision or a rule of the feature document, and no pick says that it replaces it: that is a question for the user;
 - a side path gets around a rule: find every way to reach the behavior, not only the main one;
 - something that worked before changed without a pick or a decision, or something still reads what was removed;
 - a state it can reach and never leave, today;
@@ -43,11 +47,13 @@ A pick in the spec wins over the feature document, and a stale line there is nev
 - an invented name, system, or story;
 - feedback in a task that did not reach the code, the spec, or the criteria;
 - a done criterion of the feature that nothing builds;
+- a changed file no task names, or a file a task names that nobody touched, unless it is generated;
+- a Done task whose criteria contradict the spec as it is now;
 - a fault recorded as `- Found:` that no one has decided on is not a finding: the user will.
 
 **4. Will the next feature build well on it?**
 
-- lint, or a new warning in the test run;
+- lint, or a new error or warning in the test log;
 - a broken convention: quote it;
 - a value to tune written into the code;
 - one rule in two places that must stay the same;

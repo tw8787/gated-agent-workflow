@@ -9,9 +9,9 @@ user-invocable: false
 
 Write `.workflow/spec.md` for one feature, or change the parts of it that a decision of the user changes.
 
-What to read: the spec, whose `## Picks` holds the user's answers; the feature document and the milestone document; the index of `docs/decisions.md` and the entries the feature touches; `docs/system-map.md`; and the conventions `workflow.json` names. A pick wins over the feature document.
+What to read: the spec, whose `## Picks` holds the user's answers; the feature document and the milestone document; the index of `docs/decisions.md` and the entries the feature touches; `docs/system-map.md`; and the conventions `workflow.json` names. A pick wins over the feature document. Before you write, add every answer to Picks that is missing, the small ones and the accepted assumptions too: the reviewers cannot see the conversation.
 
-Stop and say so when a question that changes what is built is still open. A spec that guesses is worse than none.
+Stop and say so when one of these is missing, or when a question that changes what is built is still open. A spec that guesses is worse than none.
 
 ## 1. Find what the change touches
 
@@ -55,13 +55,15 @@ Acceptance criteria:
 - Given <state>, when <event>, then <what stays the same> (no-change).
 
 ## Constants
+In `<the file they live in>`.
+
 | Constant | Value | Unit | Placeholder? |
 |---|---|---|---|
 | `NAME` (new) | <value> | <unit> | Yes: <what would decide it>, or No |
 
 ## Build order
 1. <Section>
-2. <Section> (needs 1)
+2. <Section> (needs 1; say when two need nothing of each other)
 
 ## Assumptions
 - <What is assumed, what would decide it, and what changes if it is wrong>
@@ -76,9 +78,12 @@ Acceptance criteria:
 - **A section** is one to three tasks. More is two sections. One run builds it from the section alone, so whatever that run would have to invent is missing here: a name, a signature, where a value comes from, how time or chance reaches the code.
 - **A criterion** becomes one test. It says what can be observed, not the behavior in other words. No vague word without a number: fast, small, soon, appropriate. Where timing matters, say which side of the limit counts.
 - **A number** has its unit, and stands in Constants with the same value. `(new)` marks a constant this feature adds: the build does not start until a task names it.
-- **MUST, MUST NOT, MAY.** Never "should".
+- **The scope lists** hold every line of the feature document's Scope in and Scope out, unless a pick replaces it, and everything the user put off while planning. What is in neither list is ambiguous: put it in one.
+- **A placeholder** is called one where the number is stated, not only in the table.
+- **An input** the behavior depends on, such as a key or an action, has its exact name.
+- **MUST, MUST NOT, MAY.** Never "should". One word for each thing.
 - Short sentences, one idea each. No code. Link to a rule that is written down elsewhere. Three to five pages, and never over ten: then the feature is too big, and the user splits it.
 
 ## 3. Check it
 
-Read each section as the run that will build it. Then check that every scope bullet has a section, every section a criterion, every number a constant, that the order can be built, and that nothing says what a pick does not allow. Fix what fails, and report the number of sections to the skill that dispatched you.
+Read each section as the run that will build it. Then check that every scope bullet has a section, every section a criterion, every number a constant, that the order can be built, that every link leads somewhere, and that nothing says what a pick does not allow. Fix what fails, and report the number of sections to the skill that dispatched you.

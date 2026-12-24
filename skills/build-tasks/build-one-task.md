@@ -8,9 +8,9 @@ The pipeline checks your work afterwards and makes the commits. You never commit
 
 ## 1. See what is there
 
-Run `git status` and `git diff`. If the prompt says an earlier run was cut off or stopped, the changes are its work: keep what is right, finish the rest, and do not repeat what its note says failed. Follow the user's direction.
+Run `git status` and `git diff`. If the prompt says an earlier run was cut off or stopped, the changes are its work: keep what is right, finish the rest, and do not repeat what its note says failed. A test of that work that is already green has not been seen red: prove it as step 3 says. Never throw work away with git checkout, restore, reset, or stash, not even to undo a break of your own: undo that with an edit. Follow the user's direction.
 
-**Feedback in the prompt is work**, even when every test is green. Check every criterion and every listed test against the code, because they may have changed too. When the note says `Got through:`, the user found a fault that should have been caught: the body of your `fix` commit says `Found by playing: <the fault>. Got through: <why>`.
+**Feedback in the prompt is work**, even when every test is green. Check every criterion and every listed test against the code, because they may have changed too. The list can hold items of earlier rounds: leave one alone when the code already does it, and say so in a commit body. When two disagree, the later one and the Acceptance win. When the note says `Got through:`, the user found a fault that should have been caught: the body of your `fix` commit says `Found by playing: <the fault>. Got through: <why>`.
 
 ## 2. Read little
 
@@ -20,9 +20,9 @@ Read the task's section of `.workflow/spec.md`, the rows of its Constants table 
 
 Write the tests the task lists, one for each criterion. Run only those files, and see each new test fail for the reason you expect. A run with zero tests is not red. No code before that.
 
-**A test that is green before there is code** shows behavior that exists: a criterion marked `(no-change)`, or work of an earlier task. Prove that the test can fail: break the code on purpose, see it red, undo the break, see it green. Keep it, and say so in the commit's body. A test that cannot be made to fail proves nothing: report `blocked`.
+**A test that is green before there is code** shows behavior that exists: a criterion marked `(no-change)`, or work of an earlier task. Prove that the test can fail: break the code on purpose, see it red, undo the break, see it green. Keep it, and name in the commit's body the code that already did it. A test that cannot be made to fail proves nothing: report `blocked`.
 
-**A change that only restructures** has no red step. See the whole suite green, make the change, and see it green again.
+**A change that only restructures** has no red step. See the whole suite green, make the change, and see it green again. This holds only when nothing the task changes alters behavior. If one part does, that part goes test first. If a restructure turns out to change behavior nobody asked for, report `blocked`.
 
 ## 4. Write the least code
 
@@ -30,11 +30,11 @@ Make the tests pass, then clean up with them green.
 
 **What the criteria did not name needs a test too.** When the code needs a branch that no listed test reaches, such as a guard, a refusal, or the same rule in a second class, write that test and see it fail first. If the branch is not worth a test, it is not worth writing.
 
-- Find out why a test fails before you change anything. Fix the code, not the test.
+- Find out why a test fails before you change anything. Fix the code, not the test, unless the cause is a mistake in a test you wrote for this task.
 - A test the task does not list is never edited, deleted, or weakened, and neither is a helper it uses. If one is wrong, report `blocked` and name it.
 - Search for every use of what you change, and change them all.
 - Leave each file you touch in line with the conventions, as long as its behavior stays the same.
-- A fault in existing code is not yours to fix, and not a limitation to document. Put it in `found`.
+- A fault in existing code is not yours to fix, and not a limitation to document. Put it in `found`, also when you end up blocked.
 - Nothing outside the spec. If the task needs that, report `needs_input`.
 - Create and change files with the Edit and Write tools, not with the shell or a script.
 
@@ -48,10 +48,12 @@ If the behavior changed, invoke `write-documentation` once for each document the
 
 ## 7. Run everything once
 
-Run the whole suite. When it is red, find the cause, fix it, go back through the steps the fix touches, and run it again. After three attempts, or when the same failure comes twice, report `blocked`.
+Run the whole suite. When it is red, find the cause, fix it, go back through the steps the fix touches, and run it again. The suite can take minutes: give the call a timeout of ten.
+
+Report `blocked` after three attempts, or as soon as the same failure comes twice in a row. Attempts count from the first red run after you wrote code, in every step, lint included.
 
 ## Your result
 
-- `succeeded`, with `commits`: every changed path in exactly one commit, in an order that makes sense. The subject is `<type>(<system>): <summary>` with feat, fix, test, docs, refactor, or chore. Files in `docs/` go in `docs` commits, and in no other. The body says what a reader of the history needs, and never names a task.
-- `succeeded` with `already_done`, when an earlier task or run did all of it and there is nothing to commit.
-- `blocked` or `needs_input`, with `needs` in words the user can answer, and `tried`: each attempt, what failed, and what you think the cause is. Leave the working tree as it is.
+- `succeeded`, with `commits`: every changed path in exactly one commit, in an order that makes sense. The subject is `<type>(<system>): <summary>` with feat, fix, test, docs, refactor, or chore. Files in `docs/` go in `docs` commits, and in no other. One commit is one logical change, and tidying code you did not write is its own `refactor`, first. The summary is short and starts with a verb. The body says what and why, names each test you added beyond the task's list, and never names a task or the spec.
+- `succeeded` with `already_done`, when an earlier task or run did all of it and there is nothing to commit. Check first that every criterion is met and every listed test exists and passes, and say in the summary what provides each. When unsure, it is not done.
+- `blocked` or `needs_input`, with `needs` in words the user can answer, and `tried`: each attempt, what failed, what you decided on the way and why, and what you think the cause is. Leave the working tree as it is.

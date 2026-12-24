@@ -13,7 +13,7 @@ A review is done by agents that did not make the work. Reviewers look, each on i
 A finding needs all of this. Drop it when any is missing:
 
 - **Evidence.** A quote, a line of code, or the output of a run that shows it. A suspicion you could not confirm is not a finding.
-- **An effect today.** What goes wrong, with the code and the values as they are. A risk that needs a later change is not a finding.
+- **An effect today.** What goes wrong, with the code and the values as they are. A risk that needs a later change is not a finding. Two things count although nothing is broken yet: a missing test, whose effect is what a break would cost, and a document or a spec that is wrong, whose effect is what goes wrong when someone builds on it.
 - **One cause.** A cause that shows in five places is one finding that names all five. Two causes in one place are two findings.
 
 Work that is right is the normal outcome, and no findings is a good result. Do not look for problems to justify the run, and do not turn a preference into a finding.
@@ -22,7 +22,7 @@ Work that is right is the normal outcome, and no findings is a good result. Do n
 
 Do not raise a finding that was rejected before, unless you have evidence the triage did not. Say then what is new, in `new_evidence`.
 
-Change nothing, not even to try something out. Say what the smallest fix is, but do not design one: a fix that needs a choice is the user's.
+Change nothing, not even to try something out: a copy outside the project is fine for that. Say in `effect` what the smallest fix is, or what would show that it is fixed, but do not design one: a fix that needs a choice is the user's.
 
 ## A triage run
 
@@ -43,7 +43,7 @@ The severity is yours to correct. A round that accepts something blocking is fol
 The reviews of the build and the documentation apply a finding by adding a task at the end of `.workflow/tasks.md`, in the format `create-tasks` uses:
 
 - the next number, `Status: To do`, and `Depends on: none` unless it needs another fix;
-- an Acceptance that says what will be true, and the tests that prove it;
+- an Acceptance that says what will be true, the tests that prove it, and the documents it changes;
 - a line `- Feedback (1): review, round <n>: <the findings>`.
 
 Findings in one system share a task. All findings that change only documents share one task, whatever they touch: a task costs a full run of the tests, which says nothing about a list entry. A minor finding that only asks for a test gets no task: its verdict is the record.

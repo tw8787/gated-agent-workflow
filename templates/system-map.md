@@ -4,12 +4,12 @@ Every system of the project, and how they depend on each other. The verify-docum
 
 ## Systems
 
-None yet.
+None yet. A line reads: `- [<System>](documentation/<system>.md): <what it does, in one line>`
 
 ## Relationships
 
-None yet.
+None yet. A line reads: `- <System> depends on <System>, <System>.`
 
 ## Build order
 
-None yet.
+None yet. A line reads: `- <Milestone> / <feature>: <systems, in the order they were built>`

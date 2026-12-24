@@ -94,7 +94,7 @@ def add_found(root: str, task: str, faults: list[str]) -> None:
     """Records the faults a run saw in existing code, for the user's review."""
     path = os.path.join(root, TASKS)
     text = read_text(path)
-    lines = "".join(f"- Found: {' '.join(fault.split())}\n" for fault in faults)
+    lines = "".join(f"- Found: {one}\n" for one in (" ".join(fault.split()) for fault in faults) if one not in text)
     pattern = rf"(^### {re.escape(task)}:(?:(?!^### ).)*?^- Status: [^\n]*\n)"
     if lines:
         updated = re.sub(pattern, lambda found: found.group(1) + lines, text, count=1, flags=re.MULTILINE | re.DOTALL)
@@ -108,5 +108,5 @@ def next_task(tasks: list[Task]) -> Task | None:
 
 
 def has_work(root: str) -> bool:
-    """True when a task is To do, such as a fix task a triage added."""
-    return any(task.status == "To do" for task in read_tasks(root))
+    """True when a task is not Done, such as a fix task a triage added or one that is Blocked."""
+    return any(task.status != "Done" for task in read_tasks(root))

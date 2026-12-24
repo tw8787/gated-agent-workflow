@@ -28,10 +28,13 @@ Record one decision the user has made. It is in the context: what was decided, w
    - **<The option>:** <why it lost, in one sentence.>
    ```
 
-   A decision is known by its title, so no two are the same, and there are no numbers. Name systems and ideas, not files. Link only to other entries or to a milestone.
+   A decision is known by its title, so no two are the same, and there are no numbers. Name systems and ideas, not files, tasks, or vendors. Link only to other entries or to a milestone.
 3. Add a row to the index: the linked title, and the date.
 4. If it replaces an entry, delete that entry and its row. Search `docs/documentation/`, `docs/system-map.md`, and the file itself for links to the old title (`#` and the title in lower case, with hyphens for spaces and no punctuation), and point them at the new one.
+5. If the user withdrew a decision and nothing replaces it, delete its entry and its row, and remove or repoint every link to it.
 
-A decision that changed is a new entry, never an edit of the old one. Only a typo or a broken link is edited in place.
+Never leave a link that leads nowhere. If one is in a file you may not change, say so. If the reason is missing, ask the skill that dispatched you: a decision without its why is not worth recording.
+
+A decision that changed is a new entry, never an edit of the old one. Only a typo, a broken link, or an old name is edited in place.
 
 Report the title, the entry it replaced, and every file you changed. The skill that dispatched you commits them.

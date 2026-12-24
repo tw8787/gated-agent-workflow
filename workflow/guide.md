@@ -17,7 +17,7 @@ flowchart LR
 
 ## Stages
 
-`.workflow/state.json` says where the work is. The stages: Milestone, Feature, Planning, Tasks, Build, User Review, Documentation, Close, Feature Closed. Only the pipeline and `stage --to "<stage>"` move it, and both check that the last stage is really finished. Skills are refused outside their stage. When a session starts, run `status`: never guess the stage from memory. If the user asks for another stage, or the file is missing, use `stage --to "<stage>" --manual`, which asks them.
+`.workflow/state.json` says where the work is. The stages: Milestone, Feature, Planning, Tasks, Build, User Review, Documentation, Close, Feature Closed. Only the pipeline and `stage --to "<stage>"` move it, and both check that the last stage is really finished. Skills are refused outside their stage. When a session starts, run `status`: never guess the stage from memory. If the user asks for another stage, use `stage --to "<stage>" --manual`, which asks them. If the file is missing, work out the stage from the branch, the log, and `.workflow/`, and propose it first. A move that is refused is a stop: never answer it with `--manual`.
 
 ## Gates
 
@@ -46,9 +46,9 @@ Claude never passes these on its own: the answers while planning; approving the 
 
 - Load only what the job needs. Never read all of the features, or all of the documentation, at once.
 - Never invent a feature, a system, or a name the user did not ask for.
-- Never use `--no-verify`. A hook that refuses is reported, not worked around.
+- Never use `--no-verify` or `--dangerously-skip-permissions`. A hook that refuses is reported, not worked around.
 - If a step fails, stop and say so. Never repair the plan to make a step pass.
-- Commit with `commit -m "<type>(<system>): <summary>" <files>`. Documentation and code go in separate commits.
+- Commit with `commit -m "<type>(<system>): <summary>" <files>`. Documentation and code go in separate commits, one logical change in each. Look at the diff first. Never commit a key, a password, or a token: stop and tell the user, and one that was ever committed must be replaced.
 - Merge, tag, and push only with `publish`. It makes the ones the workflow defines, feature to milestone to main, and refuses the rest. Every other push needs the user's yes.
-- A permanent document never links into `.workflow/`, and neither code nor a commit names a task.
+- A permanent document never links into `.workflow/`, and neither code, a test, nor a commit names a task or the spec.
 - The version file carries `X.Y.Z-dev` while a milestone is worked on, and `X.Y.Z` when it is released and tagged. A tag never moves.

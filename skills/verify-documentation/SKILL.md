@@ -13,24 +13,35 @@ Read `.workflow/tasks.md`, `docs/system-map.md`, and the documents. Read of the 
 
 ## 1. What was built since
 
-Earlier tasks write limitations that later ones make untrue. For every "not yet", stub, or limitation in the documents the feature changed, look at the code. When it is done, remove the line or say what is still missing.
+Earlier tasks write limitations that later ones make untrue. For every "not yet", stub, or limitation in the documents the feature changed, look at the code. When it is done, remove the line or say what is still missing. Then search the limitations and stubs of all other documents for what this feature built, and correct those that are no longer true.
 
 ## 2. Lists and links
 
 For each document the feature changed:
 
-- it has the sections `write-documentation` gives, and is about one system;
+- it has the form `write-documentation` gives: one system, a summary that stands alone, one rule for each bullet with its units, guesses marked, no code and no reasons;
 - each file it lists exists, and each code and test file of the system is listed;
 - each dependency is one the code really has, and none is missing;
 - each link, there and in the system map and the milestone document, leads to a file and a heading that exist. Feature documents are left alone.
 
-Every document a task names exists, and every system that was built has one.
+Links are checked in all other documents too. Every document a task names exists, and every system that was built has one.
 
-Fix what is a matter of a list or a link. What a document says about behavior is not yours to rewrite: put it in your summary, and the review will find it.
+Fix what is a matter of a list or a link. What a document says about behavior is not yours to rewrite, and neither is a document that is missing. List each such problem in your summary, one line each with its document, however many there are: the review takes them from there.
 
 ## 3. The system map
 
-Rebuild Relationships from the Dependencies of all documents. Add what this feature built to Build order, under its milestone and feature. Every document has a line under Systems, and every line a document. The only place these are rebuilt is here.
+Rebuild Relationships from the Dependencies of all documents. Add what this feature built to Build order, under its milestone and feature. Every document has a line under Systems, and every line a document, or the words "Not yet built, no document". These sections are rebuilt here and nowhere else. The map keeps this form:
+
+```markdown
+## Systems
+- [<System>](documentation/<system>.md): <what it does, in one line>
+
+## Relationships
+- <System> depends on <System>, <System>.
+
+## Build order
+- <Milestone> / <feature>: <systems, in the order they were built>
+```
 
 ## 4. Commit
 

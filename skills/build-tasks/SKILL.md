@@ -24,6 +24,8 @@ Read `.workflow/handoff-note.md`. Say in plain words what stopped the task, what
 
 **When the pipeline's check refused a change to a test, look at the change before you suggest anything.** Say whether the test itself changed, only a helper it uses, or neither. Neither means the check is wrong: say that, and do not list tests to get past it. The Tests line is what protects the tests, so only the user widens it. Suggest it only when the change is right, and name each test.
 
+Do not fix the code here, however small the fix is: the next run does it, test first.
+
 Then, in this order:
 
 1. Add the direction to the note under `## Direction from the user`. The next run reads it.

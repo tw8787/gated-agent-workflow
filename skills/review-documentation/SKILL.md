@@ -19,13 +19,15 @@ Checks that the documents of the feature say what the code does. Later plans and
 
 **The documents the feature changed.** One item for each line under Behavior and Constants, and one for each document:
 
-- **Missing:** the code does something that can be observed, and no line says so. A detail inside the code is not behavior, and neither is what another system's document should say.
+- **Missing:** a system that was built has no document, or the code does something that can be observed, and no line says so. A detail inside the code is not behavior, and neither is what another system's document should say.
 - **Wrong:** the code contradicts the line: another value, another condition, something gone, a wrong unit.
-- **Untested:** no test would fail if it broke. A test that only repeats a constant proves nothing.
+- **Untested** (behavior only): no test would fail if it broke. A test that only repeats a constant proves nothing.
 
 **Lines elsewhere that name a change.** List the names and the values the feature changed or removed, and search the other documents for them. Each line you find is one item, with one question: is it still true? Do not read those documents whole, or the code behind their other lines. Nothing there changed.
 
-Lists, links, and wording are not part of this.
+**What the verifying run noted.** The prompt repeats it. Each problem there is one item.
+
+Beyond that, lists, links, and wording are not part of this.
 
 ## Triage
 

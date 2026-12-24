@@ -8,7 +8,7 @@ description: "Slices the spec into tasks in .workflow/tasks.md, or brings the ta
 
 Write the tasks that build the spec. Each is built by one run that sees the task, its section of the spec, and the code, and nothing else.
 
-Read `.workflow/spec.md`, the conventions, and `.workflow/tasks.md` if it exists. The feature branch must be checked out. If a section has no criteria, or needs more than three tasks, stop and say so: the spec needs the work, not the task list.
+Read `.workflow/spec.md`, the conventions, and `.workflow/tasks.md` and `.workflow/handoff-note.md` if they exist. The feature branch must be checked out. If a section has no criteria, or needs more than three tasks, stop and say so: the spec needs the work, not the task list.
 
 ## New tasks
 
@@ -39,7 +39,7 @@ Spec: [spec](spec.md)
 
 ## No task with nothing to build
 
-Go through the tasks in order. When earlier work already meets a criterion, move it, with its test, to the task that does. When the code already meets one, the spec should mark it `(no-change)`; if it does not, stop and say so. A task left with nothing is deleted.
+Go through the tasks in order. When earlier work already meets a criterion, move it, with its test, to the task that does. When the code already meets one, the spec should mark it `(no-change)`; if it does not, stop and say so. A task left with nothing is deleted, and its id taken out of every Depends on.
 
 ## Tasks for a spec that changed
 
@@ -55,4 +55,4 @@ Edit the file; do not write it anew.
 
 ## Check, then stop
 
-Every section has its tasks, and nothing out of scope has one. Every field is there. Every criterion and every new constant is in a task. No task depends on itself, directly or through others. The pipeline moves to the next stage; you do not.
+Every section has its tasks, and nothing out of scope has one. Every field is there. Every criterion and every new constant is in a task. Every id under Depends on is a task in the list, and no task depends on itself, directly or through others. The pipeline moves to the next stage; you do not.

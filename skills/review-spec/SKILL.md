@@ -13,18 +13,19 @@ Checks `.workflow/spec.md` before anyone builds from it. `.claude/workflow/revie
 
 A pick is settled, and wins over the feature document. A stale line in the feature document is never a finding.
 
-**Blocking:** a contradiction, something nobody asked for, a criterion that cannot be tested, a gap a build run would have to fill by inventing, or a spec that is too long.
+**Blocking:** a contradiction, something that works today and would break, something nobody asked for, a criterion that cannot be tested, a gap a build run would have to fill by inventing, or a spec that is too long.
 
 ## Checklist
 
-First trace the spec: for every scope bullet, section, and constant, note the pick, the feature line, the decision, or the document it comes from. Then list what the spec changes or removes, and search the code and the tests for what reads each.
+First trace the spec: for every scope bullet, section, and constant, note the pick, the feature line, the decision, or the document it comes from. Then list what the spec changes or removes (types, signatures, events, constants, the structure of a file or a scene, table entries, behavior the documents state), and search the code and the tests for what reads each. For a spec, the effect of a finding is what goes wrong when it is built as written on the code of today.
 
 **1. Does it contradict something?**
 
 - a decision in force, with no pick that says it replaces it;
 - a pick, or the feature document where no pick replaces it;
 - behavior the documentation says is built, with no pick or decision behind the change;
-- the code: a name, a signature, or an event with another shape than the spec assumes;
+- the code: a name, a signature, or an event with another shape than the spec assumes, or a name already used for something else;
+- a pick that changes a rule of the feature document or of a decision and does not say what it replaces;
 - itself: one value or rule stated two ways.
 
 **2. Does it break what works?**
@@ -39,13 +40,16 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 - a scope bullet, section, or constant with no source;
 - something the feature lists as out;
 - an invented name, system, or story;
-- something in neither scope list that a section builds.
+- something in neither scope list that a section builds;
+- work that reaches into a system the feature does not touch.
 
 **4. Can it be built and tested from the section alone?**
 
 - a section with no criteria, or one that needs more than three tasks;
 - a criterion that names nothing a test can read, uses a vague word with no number, restates the behavior, or leaves a limit open so that two correct builds disagree;
 - a criterion that covers more than its author meant, so that it cannot hold as written;
+- something it relies on that is not in the code and that no section builds;
+- a second path or copied logic, where it could use something the code already has;
 - a missing edge case: no input, an empty or full state, a value at its limit, a target that is gone;
 - a number without a unit, or that is not in Constants;
 - anything a build run would have to invent: a name, a signature, how time or chance or a reference reaches the code;

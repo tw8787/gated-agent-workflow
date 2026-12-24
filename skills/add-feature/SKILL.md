@@ -22,7 +22,7 @@ Stop, change nothing, and say what is wrong unless all of this holds:
 - No branch has the document's name, here or on the remote.
 - `.workflow/spec.md` and `.workflow/tasks.md` do not exist: they would belong to a feature that is not closed.
 
-Read the document through once. Tell the user about anything that will make planning hard, such as two rules that contradict each other or a goal nobody could check, and offer to wait. This is the last moment to edit it: from here on the spec replaces it.
+Read the document through once. Tell the user about anything that will make planning hard, such as two rules that contradict each other or a goal nobody could check, and offer to wait. Do not edit it yourself. This is the last moment to edit it: from here on the spec replaces it.
 
 ## 2. Start it
 

@@ -7,7 +7,7 @@ user-invocable: false
 
 # write-documentation
 
-Say what one system does, as it is now. A system is a set of rules that work together, not a folder. One document each, named after it: `docs/documentation/switching.md`.
+Say what one system does, as it is now. A system is a set of rules that work together, not a folder. One document each, named after it in lower case with hyphens: `docs/documentation/player-switching.md`.
 
 Read the document if it exists, the code the task changed, and `docs/system-map.md`. Write what the code does. The spec says only what was planned.
 
@@ -46,7 +46,9 @@ Last modified: <today>
 - Link a rule to the decision behind it: `([decision](../decisions.md#its-title))`. Do not repeat the reason.
 - **A limitation is never a fault in disguise.** Before you write one, search the spec and the decisions for it. When either rules the behavior out, it is a bug: fix it if this task built it, or report it as found.
 - Do not write down what depends on this system: the system map derives it.
+- A dependency whose document does not exist yet is named in plain text, and says so.
+- One word for each thing, the same in every document. Never name the spec or a task.
 - No code, no story, no how-to. One fact lives in one document; the others link to it.
-- Over 150 lines it has become two systems. Split it, and fix the links.
+- Over 150 lines it has become two systems. Split it, and fix the links. When two systems become one, one document stays, and links to the other lead there.
 
 A new document gets a line under Systems in `docs/system-map.md`; a deleted one loses its line and every link to it. Leave the map's other sections alone.
