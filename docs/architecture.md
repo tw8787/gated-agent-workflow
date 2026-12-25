@@ -43,6 +43,8 @@ The spec, the build, and the documentation are each reviewed in an evaluator-opt
 2. **Triage** follows when there are findings. A separate run verifies each finding and accepts it, rejects it with a reason, or refers it to the user. Accepted findings are applied to the spec or become new tasks.
 3. **A further round** follows when a serious finding was accepted. It covers only what changed.
 
+The check of a task compares one test file at a time. The reviewers of the build are therefore told of changes that can weaken an unchanged test from another file: a changed helper with the files that use it, a replaced import, and a new file without tests. These changes are not blocked, because legitimate work makes them often.
+
 A finished review records what it saw: the text of the spec, or the commit. When either changes afterwards, the stage does not advance until a recheck has covered the change. Fixes that the pipeline builds and checks itself, and recorded decisions, do not require one.
 
 ## Guardrails
