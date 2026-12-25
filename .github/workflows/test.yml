@@ -41,8 +41,8 @@ jobs:
       - name: Check the commit messages
         run: |
           for commit in $(git rev-list --no-merges "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"); do
-            git log -1 --format=%B "$commit" > message
-            sh .githooks/commit-msg message
+            git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message"
+            python3 workflow check-message "$RUNNER_TEMP/message"
           done
 
   release:

@@ -1,15 +1,5 @@
 #!/bin/sh
-# Rejects a commit whose subject does not follow Conventional Commits. See CLAUDE.md.
+# Applies the commit rules of the workflow to this repository. See workflow/core/commit.py.
 
-subject=$(head -n 1 "$1")
-case "$subject" in "Merge "* | "Revert "*) exit 0 ;; esac
-
-pattern='^(feat|fix|docs|test|refactor|perf|ci|chore)(\([a-z0-9-]+\))?!?: [A-Z].*[^.]$'
-if ! printf '%s\n' "$subject" | grep -Eq "$pattern"; then
-    echo "Rejected: '$subject' is not '<type>(<scope>): <Summary>', without a period at the end." >&2
-    exit 1
-fi
-if [ "${#subject}" -gt 72 ]; then
-    echo "Rejected: the subject has ${#subject} characters. The limit is 72." >&2
-    exit 1
-fi
+command -v python >/dev/null 2>&1 && exec python workflow check-message "$1"
+exec python3 workflow check-message "$1"

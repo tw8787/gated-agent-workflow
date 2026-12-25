@@ -25,7 +25,11 @@ ruff check . && ruff format .          # version pinned in .github/workflows/tes
 2. Include tests, documentation, and an entry under `[Unreleased]` in `CHANGELOG.md` for anything a user would notice.
 3. Open a pull request. It is merged when all checks pass.
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `<type>(<scope>): <Summary>`, with the summary in the imperative and at most 72 characters in the subject. The types are `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `ci`, and `chore`. A breaking change is marked with `!`. The body explains the reason, not the diff.
+Commits follow the rules the workflow applies to every project, which are defined once, in `workflow/core/commit.py`. The Git hook applies the same code:
+
+- The subject has the form `<type>(<part>): <Summary>`, with `feat`, `fix`, `test`, `docs`, `refactor`, or `chore`. `!` before the colon marks a breaking change.
+- Files in `docs/` are committed separately from code. One commit contains one logical change.
+- The body explains the reason in a sentence or two, wrapped at 72 characters.
 
 ## Releases
 
