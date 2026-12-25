@@ -31,17 +31,19 @@ Last modified: <today>
 ## Dependencies
 - [<System>](<system>.md): <what this system needs from it.>
 
-## Limitations
+## Limitations and placeholders
 - <What it does not do yet, and what would decide it.>
 
-## Stubs
+## Stubs and fakes
 - <What is not real yet, and what it stands in for.>
 
 ## Tests
 - `<test file>`
 ```
 
-- Edit in place. Every section stays, and an empty one says `None.`
+- Edit in place, and change only what the task changed: the headings, the order, and the punctuation of the rest stay as they are, like in the other documents. Every section stays, and an empty one says `None.`
+- Give a value whole, as the code has it, with its unit: a color with its transparency too.
+- Say what happens to something already under way when the state around it changes, such as a shot in flight when its weapon is taken off. Check a rule that says "each" or "always" against every guard in the code.
 - A rule someone could break needs a test. The task run checks that after you.
 - Link a rule to the decision behind it: `([decision](../decisions.md#its-title))`. Do not repeat the reason.
 - **A limitation is never a fault in disguise.** Before you write one, search the spec and the decisions for it. When either rules the behavior out, it is a bug: fix it if this task built it, or report it as found.

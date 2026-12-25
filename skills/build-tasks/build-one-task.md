@@ -20,7 +20,7 @@ If the task has no acceptance criteria, report `needs_input`. Read the task's se
 
 ## 3. Test first
 
-Write the tests the task lists, one for each criterion. Run only those files, and see each new test fail for the reason you expect. A run with zero tests is not red, and when fewer tests ran than the files hold, some were skipped: find out why. No code before that.
+Write the tests the task lists, one for each criterion. A test checks every part of its Then: what must happen, what must not (nothing fires, nothing is lost), and which item or enemy it happened to. Run only those files, and see each new test fail for the reason you expect. A run with zero tests is not red, and when fewer tests ran than the files hold, some were skipped: find out why. No code before that.
 
 **A test that is green before there is code** shows behavior that exists: a criterion marked `(no-change)`, or work of an earlier task. Prove that the test can fail: break the code on purpose, see it red, undo the break, see it green. Keep it, and name in the commit's body the code that already did it. A test that cannot be made to fail proves nothing: report `blocked`.
 
@@ -42,7 +42,10 @@ Make the tests pass, then clean up with them green.
 
 ## 5. Lint, and read what you wrote
 
-Run `lint` on every file you changed until it is clean. Then read those files whole against the conventions' own checklist.
+Run `lint` on every file you changed until it is clean. Then read those files whole, twice:
+
+- against the conventions' own checklist, and against the section of the conventions for each kind of thing your code does, such as reading input, loading a file, signals, or errors. Copying how a nearby file breaks one is still breaking it.
+- against your own change: every comment near it, and every comment on what you changed, still says what is true, also in the lists of who uses a class. An event or a function does what its comment says every time it runs, during set-up too.
 
 ## 6. Write it down
 
@@ -56,7 +59,7 @@ Report `blocked` after three attempts, or as soon as the same failure comes twic
 
 ## Your result
 
-- `succeeded`, with `commits`: every changed path in exactly one commit, in an order that makes sense. The subject is `<type>(<system>): <summary>` with feat, fix, test, docs, refactor, or chore. Files in `docs/` go in `docs` commits, and in no other. One commit is one logical change, and tidying code you did not write is its own `refactor`, first. The summary is short and starts with a verb. The body is a sentence or two, wrapped at 72 characters: it says what and why, names each test you added beyond the task's list, and never names a task or the spec.
+- `succeeded`, with `commits`: every changed path in exactly one commit, in an order where each commit leaves the tests green: the code, then the tests that need it. The subject is `<type>(<system>): <summary>` with feat, fix, test, docs, refactor, or chore. Files in `docs/` go in `docs` commits, and in no other. One commit is one logical change, and tidying code you did not write is its own `refactor`, first. The summary is short and starts with a verb. The body is a sentence or two, wrapped at 72 characters: it says what and why, says in words what you tested beyond the task's list, not as a list of test names, and never names a task or the spec.
 - In `limitations`, every line you added under Limitations in a document, with what you searched the spec and the decisions for, and what they say about it. When they rule it out, it does not belong there: fix the code.
 - `succeeded` with `already_done`, when an earlier task or run did all of it and there is nothing to commit. Check first that every criterion is met and every listed test exists and passes, and say in the summary what provides each. When unsure, it is not done.
 - `blocked` or `needs_input`, with `needs` in words the user can answer, and `tried`: each attempt, with the tests that failed and the error they gave, what you decided on the way and why, and what you think the cause is. Leave the working tree as it is.

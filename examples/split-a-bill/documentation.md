@@ -40,10 +40,10 @@ Bill splitting takes a total, a number of people, and a tip in percent, and work
 ## Dependencies
 None.
 
-## Limitations
+## Limitations and placeholders
 None.
 
-## Stubs
+## Stubs and fakes
 None.
 
 ## Tests
