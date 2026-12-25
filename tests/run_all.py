@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 
+LONGEST_SECONDS = 300  # a test file takes about half a minute
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -22,7 +23,11 @@ def main() -> int:
     }  # fmt: skip
     failed = False
     for name, process in running.items():
-        output = process.communicate()[0]
+        try:
+            output = process.communicate(timeout=LONGEST_SECONDS)[0]
+        except subprocess.TimeoutExpired:
+            process.kill()
+            output = process.communicate()[0] + f"\nStopped: {name} did not end within {LONGEST_SECONDS} s."
         summary = [line for line in output.splitlines() if line.startswith("Ran ")]
         print(f"{'ok  ' if process.returncode == 0 else 'FAIL'} {name}: {summary[-1] if summary else 'did not run'}")
         if process.returncode:
