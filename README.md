@@ -13,22 +13,22 @@ flowchart TD
     classDef gate stroke-dasharray: 5 5;
     M["Milestone<br/>/add-milestone"] --> F["Feature<br/>/add-feature"]
     F --> P["Planning<br/>/plan-feature"]
-    P --> RS[["Spec review"]]
-    RS --> A["Approve the spec"]
-    A -->|Changes| RS
-    A -->|Approved| T[["Write the tasks"]]
-    T --> B[["Build the tasks"]]
-    B --> RB[["Build review"]]
-    RB -->|Fix tasks| B
+    P --> RS[["Review Spec"]]
+    RS --> A["Approve Spec"]
+    A -->|Changes requested| RS
+    A -->|Approved| T[["Create Tasks"]]
+    T --> B[["Build Tasks"]]
+    B --> RB[["Review Build"]]
+    RB -->|Findings| B
     RB --> U["User Review<br/>/user-review"]
-    U -->|Small changes| B
-    U -->|Large changes: spec recheck| T
-    U -->|Accepted| D[["Documentation check and review"]]
-    D --> C["Close the feature<br/>/close-feature"]
+    U -->|Minor changes| B
+    U -->|Major changes| T
+    U -->|Accepted| D[["Review Documentation"]]
+    D --> C["Close Feature<br/>/close-feature"]
     C -->|Next feature| F
-    C -->|Milestone complete| R["Release check<br/>/release-check"]
-    R -->|Something is missing| F
-    R -->|Approved| N["Release"]
+    C -->|Milestone complete| R["Release Check<br/>/release-check"]
+    R -->|Additional feature required| F
+    R -->|Approved| N[["Release Milestone"]]
     N -->|Next milestone| M
     class M,F,P,A,U,C,R gate;
 ```
