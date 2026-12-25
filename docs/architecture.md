@@ -26,9 +26,9 @@ A task run writes the tests, the code, and the documentation, and proposes commi
 
 1. The feature branch is checked out, and the run made no commits.
 2. Files were changed, and none of them is protected.
-3. No test was changed that the task does not list. Each test function, and each helper it uses, is compared with the committed version.
+3. No test was changed that the task does not list. Each test function, with its decorators and each helper and value it uses in its file, is compared with the committed version.
 4. Lint and format checks pass.
-5. The full test suite passes and contains at least one test.
+5. The full test suite passes and contains at least one test. Every test that passed before the task still runs, unless the task lists it.
 6. The proposed commits contain every changed file exactly once, have the required format, and separate documentation from code.
 
 The pipeline makes the commits only after every check has passed. The project's own Git hooks run as usual. The reason for a blocked task is recorded in `.workflow/handoff-note.md`.
