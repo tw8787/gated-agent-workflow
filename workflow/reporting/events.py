@@ -81,15 +81,28 @@ def _parse(text: str) -> Iterator[dict]:
 
 def read(root: str, *types: str) -> list[dict]:
     """The logged events, oldest first, of the given types or of all."""
+    return read_until(root, None, *types)
+
+
+def end(root: str) -> int:
+    """The place in the log where the next event will be."""
     path = os.path.join(root, EVENTS)
-    found = [*_parse(read_text(_older(path))), *_parse(read_text(path))]
+    return os.path.getsize(path) if os.path.isfile(path) else 0
+
+
+def read_until(root: str, position: int | None, *types: str) -> list[dict]:
+    """The events logged before a place in the log. follow() from the same place gives the rest, and misses none."""
+    path = os.path.join(root, EVENTS)
+    text = read_text(path)
+    if position is not None:
+        text = text.encode("utf-8")[:position].decode("utf-8", errors="replace")
+    found = [*_parse(read_text(_older(path))), *_parse(text)]
     return [event for event in found if not types or event["type"] in types]
 
 
-def follow(root: str, interval: float = 1.0) -> Iterator[dict]:
-    """Every event from now on, as it is logged. Never ends by itself."""
+def follow(root: str, position: int, interval: float = 1.0) -> Iterator[dict]:
+    """Every event from a place in the log on, as it is logged. Never ends by itself."""
     path = os.path.join(root, EVENTS)
-    position = os.path.getsize(path) if os.path.isfile(path) else 0
     while True:
         size = os.path.getsize(path) if os.path.isfile(path) else 0
         if size < position:  # the log was started again

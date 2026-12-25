@@ -54,6 +54,13 @@ class EventTest(StatusCase):
             events.emit(self.root, "run.started", {"n": 2})
         self.assertEqual([event["data"]["n"] for event in events.read(self.root)], [1, 2])
 
+    def test_an_event_between_reading_and_following_is_not_lost(self):
+        events.emit(self.root, "run.started", {"n": 1})
+        position = events.end(self.root)
+        events.emit(self.root, "run.started", {"n": 2})
+        self.assertEqual([event["data"]["n"] for event in events.read_until(self.root, position)], [1])
+        self.assertEqual(next(events.follow(self.root, position))["data"], {"n": 2})
+
     def test_a_reader_can_follow(self):
         events.emit(self.root, "run.started", {"n": 1})
         command = [sys.executable, "-u", harness.WORKFLOW, "events", "--follow", "--last", "1", "--root", self.root]
