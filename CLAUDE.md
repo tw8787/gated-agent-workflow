@@ -1,42 +1,39 @@
-# Working on this repository
+# Contributing to the workflow
 
-This repository contains the workflow itself. Projects link to `workflow/` and `skills/`, so a change on `main` takes effect in them immediately. [Architecture](docs/architecture.md) describes the code.
+Projects link to `workflow/` and `skills/` in this repository. A change to `main` therefore takes effect in every linked project at once.
 
-## Changing it
-
-- Work on the branch `develop` or on a branch of its own, never directly on `main`.
-- Never merge into `main` while a project that links to it is running unattended work. The run would be rejected.
-- This repository is not developed with its own workflow: a run is rejected when workflow files change while it works.
-- Add or adjust a test for every change of behavior. `tests/scenarios.py` describes situations, and `tests/expected/` holds the required result of each.
-- A change to the wording of a skill can change the quality of the results. Try it on a real feature before a release.
-- Name no language, tool, or project in `workflow/` and `skills/`, except where setup detects them. What is specific to a project belongs in its adapter and its conventions.
-- Keep the documentation current in the same change, and write it in a neutral, professional tone.
-- Commit messages have the form `<type>(<part>): <summary>`, with feat, fix, test, docs, refactor, or chore.
-
-## Checking it
+## Commands
 
 ```
-python tests/run_all.py
-ruff check .
-ruff format --check .
+git config core.hooksPath .githooks    # once per clone: enables the commit checks
+python tests/run_all.py                # all tests, without dependencies
+python tests/test_scenarios.py <name>  # one pipeline scenario
+ruff check . && ruff format .          # version pinned in .github/workflows/test.yml
 ```
 
-The tests need only Python. [Ruff](https://docs.astral.sh/ruff/) lints and formats the code. GitHub runs all of this on Windows, macOS, and Linux for every push to `main`.
+## Constraints
 
-## Releasing it
+- The workflow does not manage its own development. A run is rejected when workflow files change while it is active, for the same reason `main` must not be updated during unattended work in a linked project.
+- `workflow/` and `skills/` name no language, tool, or project, except in `workflow/setup/detect.py`. Project specifics belong in the project's adapter and conventions.
+- The wording of a skill affects the quality of the generated code. Verify a change to it on a real feature, not only with the tests, which use a substitute for Claude.
+- `tests/test_rules.py` repeats the transition table of `workflow/rules.json` deliberately. Change both.
+- `workflow.json`, the status API, and the names of commands and skills are public interfaces.
 
-Versions follow [Semantic Versioning](https://semver.org/). The version is in `workflow/__init__.py`.
+## Changes
 
-| Change | Version |
-|---|---|
-| A correction that requires nothing from users | Patch: 0.1.0 to 0.1.1 |
-| A new skill, setting, or ability | Minor: 0.1.1 to 0.2.0 |
-| A change that requires action from users: a renamed skill or command, a changed `workflow.json`, or a removed field of the status API | Minor before 1.0.0, major afterwards |
+1. Branch from `main`. Direct commits to `main` are rejected.
+2. Include tests, documentation, and an entry under `[Unreleased]` in `CHANGELOG.md` for anything a user would notice.
+3. Open a pull request. It is merged when all checks pass.
 
-Every change that users notice gets a line under Unreleased in `CHANGELOG.md`, and one that requires action says what to do.
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `<type>(<scope>): <Summary>`, with the summary in the imperative and at most 72 characters in the subject. The types are `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `ci`, and `chore`. A breaking change is marked with `!`. The body explains the reason, not the diff.
 
-A release is made when the maintainer decides so, and after the changes have been used in a real project:
+## Releases
 
-1. On `develop`, set the version, and give the Unreleased section its number and date. Commit as `chore(release): Release X.Y.Z`.
-2. Merge into `main` and push, after the maintainer's approval.
-3. When the checks on GitHub have passed, create the annotated tag `vX.Y.Z` on that commit and push it. A tag is never moved.
+Versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a breaking change increments the minor version.
+
+Only the maintainer decides on a release. Pushing a tag requires explicit approval.
+
+1. In a pull request, set `VERSION` in `workflow/__init__.py`, and move the `[Unreleased]` entries to a section with the version and date. Commit as `chore(release): Release X.Y.Z`.
+2. After the merge, create the annotated tag `vX.Y.Z` on `main` and push it. The checks confirm that tag, version, and changelog agree.
+
+Published tags are never moved. A faulty release is corrected by a new patch version.

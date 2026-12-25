@@ -1,17 +1,22 @@
 # Changelog
 
-The notable changes of each version. Versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version can contain changes that require action.
+All notable changes to this project will be documented in this file.
 
-## Unreleased
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.1.0
+## [Unreleased]
 
-The first public version.
+## [0.1.0] - 2026-12-25
 
-- A pipeline that reviews the spec, writes and builds the tasks, and reviews the build and the documentation without supervision
-- Verification before every commit: protected files, protected tests, lint, and the full test suite
-- Guardrails that restrict each skill to its stage
-- A release check for faults between features
-- Setup for Python, JavaScript, TypeScript, and Go projects, and adapters for others
-- Configurable models, reviews, folders, and branch names
-- A status API, and an optional status window
+### Added
+
+- Unattended pipeline that reviews the spec, writes and builds the tasks, and reviews the build and the documentation.
+- Verification before every commit: protected files, protected tests, lint, and the full test suite.
+- Guardrails that restrict skills and stage transitions to the rules in `rules.json`.
+- Release check for faults between features.
+- Setup for Python, JavaScript, TypeScript, and Go projects, and adapters for all others.
+- Configurable models, reviews, folders, and branch names.
+- Status API with versioned schemas, and an optional status window.
+
+[Unreleased]: https://github.com/tw8787/gated-agent-workflow/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/tw8787/gated-agent-workflow/releases/tag/v0.1.0

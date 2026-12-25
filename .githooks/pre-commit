@@ -1,0 +1,7 @@
+#!/bin/sh
+# Rejects a commit made directly on main. See CLAUDE.md.
+
+if [ "$(git symbolic-ref --short -q HEAD)" = "main" ] && git rev-parse -q --verify HEAD >/dev/null; then
+    echo "Rejected: main changes only through pull requests. Create a branch first." >&2
+    exit 1
+fi

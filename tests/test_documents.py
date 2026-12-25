@@ -47,7 +47,7 @@ class LinkTest(unittest.TestCase):
 
 class ContentTest(unittest.TestCase):
     def test_the_changelog_has_the_version(self):
-        self.assertIn(f"\n## {VERSION}", read("CHANGELOG.md"))
+        self.assertRegex(read("CHANGELOG.md"), rf"(?m)^## \[{re.escape(VERSION)}\] - \d{{4}}-\d{{2}}-\d{{2}}$")
 
     def test_every_setting_is_documented_with_its_default(self):
         text = read("docs/configuration.md")
