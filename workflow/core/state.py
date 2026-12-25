@@ -10,8 +10,8 @@ import re
 from dataclasses import dataclass, replace
 
 from workflow import SCHEMA_VERSION
-from workflow.core import project, reviews, rules, settings
-from workflow.core.files import current_branch, git, git_ok, read_json, read_text, write_json
+from workflow.core import layout, project, reviews, rules, settings
+from workflow.core.files import changed_paths, current_branch, git_ok, read_json, read_text, write_json
 from workflow.core.paths import REVIEWS, SPEC, STATE, TASKS
 from workflow.reporting import events, requests
 
@@ -46,9 +46,14 @@ def write_state(root: str, state: State) -> None:
     write_json(os.path.join(root, STATE), {"schema": SCHEMA_VERSION, **values})
 
 
-def branch_of(document: str) -> str:
-    """The branch named after a feature or milestone file, or "" when none is picked."""
-    return document.removesuffix(".md")
+def feature_branch(root: str, state: State) -> str:
+    """The branch of the feature being worked on, or "" when none is picked."""
+    return layout.load(root).branch_of("feature", state.feature)
+
+
+def milestone_branch(root: str, state: State) -> str:
+    """The branch of the milestone being worked on, or "" when none is picked."""
+    return layout.load(root).branch_of("milestone", state.milestone)
 
 
 def _merged_or_gone(root: str, branch: str, target: str) -> bool:
@@ -72,7 +77,9 @@ def _new_constants(root: str) -> list[str]:
 def check(root: str, name: str, feature: str, milestone: str) -> str:
     """Returns "" when a move's check holds on disk, or why not. An unknown check fails."""
     tasks = read_text(os.path.join(root, TASKS))
-    feature_branch, milestone_branch = branch_of(feature), branch_of(milestone)
+    places = layout.load(root)
+    feature_branch, milestone_branch = places.branch_of("feature", feature), places.branch_of("milestone", milestone)
+    documents = {"milestone": places.path("milestones", milestone), "feature": places.path("features", feature)}
     main = settings.load(root).get("main_branch")
 
     def exists(relative: str) -> bool:
@@ -82,11 +89,11 @@ def check(root: str, name: str, feature: str, milestone: str) -> str:
         return bool(branch) and git_ok(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
 
     if name == "milestone-file":
-        return "" if exists(f"docs/milestones/{milestone}") else f"docs/milestones/{milestone} does not exist"
+        return "" if milestone and exists(documents["milestone"]) else f"{documents['milestone']} does not exist"
     if name == "milestone-branch":
         return "" if branch_exists(milestone_branch) else f"the milestone branch '{milestone_branch}' does not exist"
     if name == "feature-file":
-        return "" if exists(f"docs/features/{feature}") else f"docs/features/{feature} does not exist"
+        return "" if feature and exists(documents["feature"]) else f"{documents['feature']} does not exist"
     if name == "feature-branch":
         return "" if branch_exists(feature_branch) else f"the feature branch '{feature_branch}' does not exist"
     if name == "spec-exists":
@@ -100,9 +107,9 @@ def check(root: str, name: str, feature: str, milestone: str) -> str:
         if exists(SPEC) or exists(TASKS):
             return f"{SPEC} or {TASKS} still exists"
         return ""
-    if name == "docs-committed":  # a change left in docs/ would block the first task, which did not make it
-        changed = [line[3:] for line in git(root, "status", "--porcelain", "--", "docs").splitlines()]
-        return f"docs/ has uncommitted changes: {', '.join(changed)}" if changed else ""
+    if name == "docs-committed":  # a change left in a document would block the first task, which did not make it
+        changed = [path for path in changed_paths(root) if places.is_document(path)]
+        return f"these documents are not committed: {', '.join(changed)}" if changed else ""
     if name == "all-tasks-done":
         statuses = re.findall(r"^- Status: (.+?)[ \t]*$", tasks, re.MULTILINE)
         if not statuses:
@@ -178,9 +185,9 @@ def move(root: str, destination: str, by: str) -> State:
     checked_feature, checked_milestone = feature, milestone
     setter = rule.get("set", "")
     if setter == "milestone-from-branch":
-        milestone = checked_milestone = f"{current_branch(root)}.md"
+        milestone = checked_milestone = layout.load(root).document_of(current_branch(root))
     elif setter == "feature-from-branch":
-        feature = checked_feature = f"{current_branch(root)}.md"
+        feature = checked_feature = layout.load(root).document_of(current_branch(root))
     elif setter == "reset":  # its checks are about the milestone being released
         feature = milestone = ""
     elif setter:

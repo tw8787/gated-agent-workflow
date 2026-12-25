@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from workflow.agents import claude
-from workflow.core import desktop, settings
+from workflow.core import desktop, layout, settings
 from workflow.core.files import changed_workflow_files, read_json, workflow_files
 from workflow.core.paths import STATE
 from workflow.reporting import activity, events
@@ -91,6 +91,8 @@ def run_agent(root: str, prompt: str, schema: str, model: str, label: str, kind:
     before = workflow_files()
     budget = chosen.get("budget.tokens_per_feature")
     attempts = retries = limit_waits = 0
+    notice = layout.load(root).notice()
+    prompt = f"{prompt}\n\n{notice}" if notice else prompt
     waited, text = 0.0, prompt
     feature = read_json(os.path.join(root, STATE)).get("feature", "").removesuffix(".md")
     while True:

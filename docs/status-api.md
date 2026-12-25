@@ -1,17 +1,15 @@
 # The status API
 
-Everything the workflow knows about its own work is open to other programs, as files and commands. The status window is the first program that uses it, and it sees nothing you cannot. A dashboard, a chat bot, or a companion on your desktop can do the same.
+Other programs, such as dashboards and notification services, can read the state of the workflow through files and commands. The status window uses the same interface. No server, port, or key is involved: a program on the same computer runs a command or reads a file.
 
-There is no server: nothing to host, no port, and no key. A program on the same computer runs a command, or reads a file.
-
-| You want | Run | Or read |
+| Information | Command | File |
 |---|---|---|
-| What is going on now | `status --json` | |
-| What has happened | `events --last 100` | `.workflow/logs/events.jsonl` |
-| To hear about it as it happens | `events --follow` | |
-| What waits for the user | `request` in the status | `.workflow/request.json` |
+| Current status | `status --json` | |
+| Past events | `events --last 100` | `.workflow/logs/events.jsonl` |
+| New events as they occur | `events --follow` | |
+| The action required from the user | `request` in the status | `.workflow/request.json` |
 
-Commands start with `python .claude/workflow`, in the project, or take `--root <project>`.
+Commands have the form `python .claude/workflow <command>` and run in the project folder, or with `--root <project>`.
 
 ## Status
 
@@ -37,7 +35,7 @@ Commands start with `python .claude/workflow`, in the project, or take `--root <
 }
 ```
 
-`state` is `running` while unattended work goes on, `waiting` when the user is next, and `idle` when neither is true.
+`state` is `running` during unattended work, `waiting` when an action is required from the user, and `idle` otherwise.
 
 ## Events
 
@@ -50,26 +48,26 @@ One JSON object on each line, oldest first. [Schema](../workflow/schemas/event.s
 | Type | When | `data` |
 |---|---|---|
 | `pipeline.started` | Unattended work begins | `pipeline`: `feature` or `release-check` |
-| `pipeline.stopped` | It ends | `expected`: true when it got to a gate; `message` |
-| `stage.changed` | The work moves on | `from`, `to`, `by`: `pipeline`, `skill`, or `user` |
-| `run.started` | An agent starts | `label`, `kind`, `model`, `attempt` |
-| `run.finished` | It ends | the same, and `outcome`, `reason`, `summary`, `seconds`, `turns`, `tokens_read`, `tokens_written` |
-| `run.waiting` | A usage limit is waited out | `label`, `reason`, `until` |
+| `pipeline.stopped` | Unattended work ends | `expected`: true when a gate was reached; `message` |
+| `stage.changed` | The stage changes | `from`, `to`, `by`: `pipeline`, `skill`, or `user` |
+| `run.started` | An agent run starts | `label`, `kind`, `model`, `attempt` |
+| `run.finished` | An agent run ends | the same, and `outcome`, `reason`, `summary`, `seconds`, `turns`, `tokens_read`, `tokens_written` |
+| `run.waiting` | A run waits for a usage limit | `label`, `reason`, `until` |
 | `task.started` | A task begins | `task`, `title`, `resumed` |
-| `task.completed` | It passed every check and is committed | `task`, `title`, `summary`, `tests`, `seconds` |
-| `task.blocked` | It needs the user | `task`, `title`, `reason` |
+| `task.completed` | The task passed every check and was committed | `task`, `title`, `summary`, `tests`, `seconds` |
+| `task.blocked` | The task requires the user | `task`, `title`, `reason` |
 | `review.started` | A round of a review begins | `review`, `round`, `reviewers` |
-| `review.completed` | It ends | `review`, `round`, `accepted`, `blocking`, `rejected`, `question`, `result` |
-| `request.opened` | The user is needed | `request` |
-| `request.closed` | They acted on it | `id`, `kind` |
+| `review.completed` | A round of a review ends | `review`, `round`, `accepted`, `blocking`, `rejected`, `question`, `result` |
+| `request.opened` | An action is required from the user | `request` |
+| `request.closed` | The action was taken | `id`, `kind` |
 
-`outcome` is `succeeded`, `blocked`, `needs_input`, or `failed`. An agent reports the first three. `failed` means it never reported, and `reason` says why: `turn_limit`, `usage_limit`, or `interrupted`.
+`outcome` is `succeeded`, `blocked`, `needs_input`, or `failed`. An agent reports the first three. `failed` means that it did not report, and `reason` gives the cause: `turn_limit`, `usage_limit`, or `interrupted`.
 
-At 5 MB the log is moved to `events.1.jsonl` and a new one begins.
+At 5 MB the log is moved to `events.1.jsonl` and a new file is started.
 
 ## Requests
 
-When the work stops, a request says who is next and what to do. At most one is open. [Schema](../workflow/schemas/request.schema.json).
+A request describes the action required from the user. At most one is open. [Schema](../workflow/schemas/request.schema.json).
 
 ```json
 {
@@ -85,29 +83,29 @@ When the work stops, a request says who is next and what to do. At most one is o
 }
 ```
 
-| Kind | What the user does |
+| Kind | Action |
 |---|---|
-| `approve_spec` | Reads the spec, and approves it or asks for changes |
-| `answer_questions` | Decides what a review could not |
-| `review_feature` | Tries the feature |
-| `unblock_task` | Gives a blocked task a direction |
-| `close_feature` | Closes the finished feature |
-| `unblock_release` | Gives the release check a direction |
-| `approve_release` | Releases the milestone |
-| `fix_setup` | Puts something right that the workflow cannot go on without |
+| `approve_spec` | Approve the spec or request changes |
+| `answer_questions` | Decide what a review could not |
+| `review_feature` | Try the feature and give feedback |
+| `unblock_task` | Give a blocked task a direction |
+| `close_feature` | Close the finished feature |
+| `unblock_release` | Give the release check a direction |
+| `approve_release` | Release the milestone |
+| `fix_setup` | Correct a condition that prevents the workflow from continuing |
 
-**Answering from another program is not built yet.** `respond` is reserved for it, and always null for now. Two rules are fixed already: an agent that runs unattended can never answer a request, so it cannot approve its own work; and one request is answered in one place. Until then, show the user `command`, which is what to type in Claude Code.
+Responding to a request from another program is not supported yet. The field `respond` is reserved for this purpose and is always null. Programs should display `command`, which the user enters in Claude Code. Unattended agents will not be able to respond to requests.
 
-## What you can rely on
+## Compatibility
 
-- `schema` is the version. It changes only when something is removed or changes its meaning.
-- New fields and new event types can appear at any time. Skip what you do not know.
+- `schema` is the version. It changes only when a field is removed or changes its meaning.
+- New fields and event types can be added at any time. Unknown ones should be ignored.
 - Times are local, with their offset.
-- `message`, `summary`, and `step` are for people. Their wording can change, so never compare it.
+- `message`, `summary`, and `step` are intended for display. Their wording can change.
 
-## An example
+## Example
 
-This says every result out loud on Windows, in fourteen lines.
+This program announces each result by speech on Windows.
 
 ```python
 import json

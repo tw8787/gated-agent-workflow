@@ -17,13 +17,13 @@ Take the file name the user gave. Otherwise it is the one new file in `docs/mile
 Stop, change nothing, and say what is wrong unless all of this holds:
 
 - The main branch is checked out (`settings main_branch` names it), and nothing but the document is uncommitted.
-- The name is `milestone-<nn>-<slug>.md` in lower case, and git does not track it yet.
+- The name fits the project's pattern for milestones, which is `milestone-<nn>-<slug>.md` in lower case unless `workflow.json` has another under `branches`, and git does not track it yet.
 - Its header has Title, Last modified, Status, and Version, and Version is `X.Y.Z`, with the middle number one higher than the last release. If the user wants another number, that is their choice.
-- No branch has the document's name, here or on the remote (`git ls-remote --heads origin <branch>`).
+- Its branch does not exist, here or on the remote (`git ls-remote --heads origin <branch>`).
 
 ## 2. Start it
 
-The branch is the file name without `.md`.
+The branch is the file name without `.md`, with the prefix of the pattern when it has one: `release/{name}` makes `v2.md` the branch `release/v2`.
 
 ```
 git checkout -b <branch>

@@ -8,7 +8,7 @@ the main branch, and only the files named are committed. Local hooks run.
 
 import re
 
-from workflow.core import settings
+from workflow.core import layout, settings
 from workflow.core.files import GitError, current_branch, git
 
 SUBJECT = re.compile(r"(feat|fix|test|docs|refactor|chore)\(([a-z0-9-]+)\): \S.*")
@@ -21,7 +21,7 @@ class Refused(Exception):
     """The commit breaks a rule; the message says which."""
 
 
-def check_subject(subject: str, files: list[str]) -> None:
+def check_subject(subject: str, files: list[str], places: layout.Layout) -> None:
     """Raises Refused unless the subject has the format and fits the files."""
     found = SUBJECT.fullmatch(subject)
     if not found:
@@ -32,7 +32,7 @@ def check_subject(subject: str, files: list[str]) -> None:
     if TEMPORARY.fullmatch(system):
         raise Refused(f"'{system}' is temporary. Name the part of the project the commit changes.")
     for path in files:
-        is_docs = path.startswith("docs/")
+        is_docs = places.is_document(path)
         if kind == "docs" and not is_docs:
             raise Refused(f"The docs commit '{subject}' holds {path}, which is not documentation.")
         if kind in CODE_TYPES and is_docs:
@@ -43,7 +43,7 @@ def commit(root: str, message: str, files: list[str], empty: bool = False) -> st
     """Commits the files and returns the new commit. Raises Refused, committing nothing."""
     files = [path.replace("\\", "/") for path in files]
     subject = message.strip().split("\n")[0]
-    check_subject(subject, files)
+    check_subject(subject, files, layout.load(root))
     if not files and not empty:
         raise Refused("Name the files to commit.")
     if subject.split("(")[0] in CODE_TYPES and current_branch(root) == settings.load(root).get("main_branch"):

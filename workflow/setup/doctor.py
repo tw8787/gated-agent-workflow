@@ -7,7 +7,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
-from workflow.core import project, rules, settings, state
+from workflow.core import layout, project, rules, settings, state
 from workflow.core.files import git, git_ok, read_text
 from workflow.setup import install
 
@@ -87,6 +87,15 @@ def _commands(root: str, quick: bool) -> list[Check]:
     found = [Check("workflow.json", "ok", here.name)]
     if not os.path.isfile(os.path.join(root, here.conventions)):
         found.append(Check("Conventions", "problem", f"{here.conventions} does not exist."))
+    try:
+        places = layout.load(root)
+        missing = [place for place in places.documents.values() if not os.path.exists(os.path.join(root, place))]
+        if missing:
+            found.append(
+                Check("Documents", "problem", f"{', '.join(missing)} does not exist. Run install, or change documents.")
+            )
+    except layout.LayoutError as error:
+        found.append(Check("Documents", "problem", str(error)))
     if not here.version_on(root, "HEAD"):
         detail = f"No version was found in the committed {here.version_file}. A release needs one."
         found.append(Check("Version", "warning", detail))

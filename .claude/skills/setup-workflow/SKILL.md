@@ -25,8 +25,9 @@ A project needs git with a first commit, and tests that can write a JUnit report
 Look at the project before you ask, and give every question a recommendation. Cover:
 
 - **Each line under `unsure`.** Find the answer in the project when it is there: a script, a CI file, the README.
-- **The commands.** "I found pytest and ruff. Shall I use these?" `{junit}` in the test command is where the report's path goes, `{files}` in a lint command the files. When a tool takes the path another way, propose a small script in the project that takes it. When commands are not enough, such as for a tool that writes files beside the sources, or that must prepare a fresh checkout, write the project its own adapter, as `docs/adapters.md` here describes.
-- **The conventions.** Every build and review reads them. Use the project's own guide. Otherwise a short one is started, and the user should add what they care about.
+- **The commands.** "I found pytest and ruff. Shall I use these?" `{junit}` in the test command is where the report's path goes, `{files}` in a lint command the files. When a tool takes the path another way, propose a small script in the project that takes it. When commands are not enough, such as for a tool that writes files beside the sources, or that must prepare a fresh checkout, write the project its own adapter, as `docs/configuration.md` here describes.
+- **The conventions.** Every build and review reads them, so they shape the code more than any other file. Ask whether the project has rules for its code and its tests, also when none were found: a wiki page, a contributing guide, a shared style guide. Propose one file with them. When there are none, a short one is started: show it, and ask what they want added.
+- **The places and the names.** Look at where the project keeps documents, and at the names of its branches (`git branch -a`). The defaults are `docs/milestones`, `docs/features`, `docs/documentation`, `docs/decisions.md`, and `docs/system-map.md`, and branches such as `feature-01-login`. When the project does it another way, propose `documents` and `branches` for it. A folder that already holds other documents is not used for the workflow's.
 - **Paths Claude must never change,** for `protected`: notes, licensed files, anything git does not hold.
 - **How thorough,** as `settings.preset`:
   - `light`: one reviewer, no review of the documentation, no release check. For small projects.
@@ -34,7 +35,7 @@ Look at the project before you ask, and give every question a recommendation. Co
   - `thorough`: three reviewers, and the largest model builds. Slow, and it uses a lot.
 - **Usage limits,** as `settings.usage_limit.action`: `wait` until the limit resets and go on, or `stop` and tell them.
 
-Everything else has a default. `docs/settings.md` here lists it; mention that it exists.
+Everything else has a default. `docs/configuration.md` here lists it; mention that it exists.
 
 ## 3. Prepare
 

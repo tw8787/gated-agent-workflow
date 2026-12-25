@@ -8,9 +8,15 @@ import json
 import os
 import re
 
+from workflow.core import layout
 from workflow.core.files import current_branch, git, git_ok, read_text
 
 STARTER_CONVENTIONS = "docs/conventions.md"
+CONVENTIONS = (
+    STARTER_CONVENTIONS, "CONVENTIONS.md", "docs/style-guide.md", "docs/styleguide.md", "STYLEGUIDE.md", "STYLE_GUIDE.md",
+    "docs/coding-standards.md", "docs/coding-style.md", "CODING_STANDARDS.md",
+)  # fmt: skip
+CONTRIBUTING = ("CONTRIBUTING.md", ".github/CONTRIBUTING.md", "docs/CONTRIBUTING.md")
 
 
 class _Folder:
@@ -120,7 +126,7 @@ def _unknown(at: _Folder) -> dict:
     at.unsure.append(
         "The kind of project was not recognised. Any project works whose tests can write a JUnit report: give the "
         "test command, with {junit} where the report's path goes, and the lint commands, with {files}. When commands "
-        "are not enough, the project can bring its own adapter: docs/adapters.md of the workflow says how."
+        "are not enough, the project can bring its own adapter: docs/configuration.md of the workflow says how."
     )
     return {
         "adapter": "command",
@@ -130,6 +136,20 @@ def _unknown(at: _Folder) -> dict:
 
 
 KINDS = (("Python", _python), ("JavaScript or TypeScript", _node), ("Go", _go))
+
+
+def _documents(at: _Folder) -> dict:
+    """Where the documents go, when the project already keeps its own somewhere else than docs/."""
+    here = at.has("docs", "doc", "documentation")
+    if here in ("", "docs"):
+        taken = [place for place in layout.DOCUMENTS.values() if at.has(place)]
+        if taken and not at.has("workflow.json"):
+            at.unsure.append(
+                f"The project already has {', '.join(taken)}. Choose other places under documents if it is not for this."
+            )
+        return {}
+    at.unsure.append(f"The project keeps its documents in {here}/, so the workflow's are proposed there.")
+    return {name: here + place.removeprefix("docs") for name, place in layout.DOCUMENTS.items()}
 
 
 def _main_branch(root: str) -> str:
@@ -153,9 +173,21 @@ def detect(root: str) -> dict:
         at.unsure.append(f"{config['version']['file']} does not exist. A release writes the version there.")
     elif not re.search(config["version"]["pattern"], at.text(config["version"]["file"]), re.MULTILINE):
         at.unsure.append(f"No version was found in {config['version']['file']}.")
-    conventions = at.has(STARTER_CONVENTIONS, "CONVENTIONS.md", "docs/style-guide.md", "STYLEGUIDE.md")
+    documents = _documents(at)
+    starter = f"{documents['decisions'].rpartition('/')[0]}/conventions.md" if documents else STARTER_CONVENTIONS
+    conventions = at.has(starter, *CONVENTIONS)
+    contributing = "" if conventions else at.has(*CONTRIBUTING)
+    if contributing:
+        conventions = contributing
+        at.unsure.append(
+            f"{contributing} is proposed as the conventions. Every build and review reads the whole file: when little of "
+            f"it is about code and tests, put those rules in {starter} instead."
+        )
     if not conventions:
-        at.unsure.append(f"There is no style guide. {STARTER_CONVENTIONS} will be started from a short template.")
+        at.unsure.append(
+            f"No conventions were found. They shape the code more than any other file. {starter} will be "
+            "started from a short template, unless the project's rules are somewhere else."
+        )
     branch = _main_branch(root)
     if not branch:
         at.unsure.append("This is not a git repository. The workflow needs one, with a first commit.")
@@ -165,9 +197,10 @@ def detect(root: str) -> dict:
     proposal = {
         "name": os.path.basename(os.path.abspath(root)),
         "adapter": config.pop("adapter"),
-        "conventions": conventions or STARTER_CONVENTIONS,
+        "conventions": conventions or starter,
         "version": config.pop("version"),
         "protected": [],
+        **({"documents": documents} if documents else {}),
         "settings": settings,
         **config,
     }

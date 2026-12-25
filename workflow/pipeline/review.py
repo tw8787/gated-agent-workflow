@@ -17,7 +17,7 @@ from datetime import datetime
 
 from workflow import SCHEMA_VERSION
 from workflow.agents.runner import READ_TOOLS, Run, run_agent
-from workflow.core import reviews, settings, state
+from workflow.core import layout, reviews, settings, state
 from workflow.core.files import added_limitations, read_text, work_fingerprint, write_json
 from workflow.core.paths import LOGS, SPEC, TASKS, skill
 from workflow.pipeline.stop import Stop
@@ -68,7 +68,7 @@ def _accept(run: Run, who: str) -> None:
 
 
 def _milestone_branch(root: str) -> str:
-    return state.branch_of(state.read_state(root).milestone)
+    return state.milestone_branch(root, state.read_state(root))
 
 
 def reviewers_for(root: str, kind: str, number: int) -> int:
@@ -88,7 +88,11 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
         scope += "\nThe run that brought the documents together noted these problems:\n" + "\n".join(
             f"- {one}" for one in noted
         )
-    added = added_limitations(root, _milestone_branch(root)) if kind == "build" else []
+    added = (
+        added_limitations(root, _milestone_branch(root), layout.load(root).path("documentation"))
+        if kind == "build"
+        else []
+    )
     if added:
         scope += "\nThe documents gained these limitations. Check each one:\n" + "\n".join(f"- {one}" for one in added)
     rejected = "\n".join(f"- {one['title']}: {one['reason']}" for one in reviews.rejected(root, kind)) or "None."

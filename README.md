@@ -1,76 +1,88 @@
-# Gated agent workflow
+# Gated Agent Workflow
 
-A workflow for building software with Claude Code. Agents work unattended **between** the decisions a person makes, and code, not an agent, decides whether the work is done.
+A workflow for developing software with [Claude Code](https://code.claude.com). A person makes the decisions: what to build, whether the plan is right, and whether the result is accepted. Agents work unattended between those decisions, and deterministic checks, not agents, determine whether a piece of work is complete.
+
+## How it works
 
 ```mermaid
 flowchart LR
     classDef gate stroke-dasharray: 5 5;
-    P[Plan with Claude] --> RS[[Review the spec]] --> A[Approve it]
-    A --> T[[Write the tasks]] --> B[[Build them]] --> RB[[Review the build]] --> U[Try the feature]
+    P[Plan the feature] --> RS[[Review the spec]] --> A[Approve the spec]
+    A --> T[[Write the tasks]] --> B[[Build the tasks]] --> RB[[Review the build]] --> U[Try the feature]
     U -->|feedback| B
-    U -->|accept| D[[Check the documentation]] --> C[Close it]
+    U -->|accept| D[[Review the documentation]] --> C[Close the feature]
     class P,A,U,C gate;
 ```
 
-Dashed boxes are yours. Double boxes run by themselves, for minutes or hours, and stop when they need you.
+Dashed boxes are **gates**, which only a person can pass. Double-bordered boxes run unattended.
 
-I built it for a project of my own, over a few hundred agent runs. This is the workflow by itself, with its history.
+| Stage | Work | Ends when |
+|---|---|---|
+| Planning | Claude interviews the user and writes a spec. Independent reviewers check it | The user approves the spec |
+| Tasks | The spec is divided into tasks, each with acceptance criteria and named tests | Every criterion is assigned to a task |
+| Build | Each task is built test-first by a new agent, checked, and committed | Every task is complete |
+| User Review | Independent reviewers check the build. The user tries the feature | The user accepts the feature |
+| Documentation | The documentation is verified against the code and reviewed | No serious finding is open |
+| Close | The feature branch is merged into the milestone branch | The merge succeeds and the tests pass |
 
-## Three rules
+A milestone consists of several features. Before its release, a release check looks for faults that a review of a single feature cannot detect.
 
-1. **An agent never grades its own work.** "Done" is a claim. Code then checks the branch, the files the run may not touch, the tests it may not weaken, lint, and the whole suite, and only then makes the commits. [Why](docs/adr/0002-the-pipeline-makes-the-commits.md)
-2. **Rules live in code, not in prompts.** One [file](workflow/rules.json) says where each skill may run and when the work may move on. A hook refuses everything else, so no prompt can talk its way past it. [Why](docs/adr/0001-enforce-state-in-code.md)
-3. **People decide what only people can:** what to build, whether the plan is right, and whether the result is any good. An agent can never pass one of these gates.
+### Principles
 
-## Start
+- **Verified completion.** An agent's report is not evidence. Before each commit, the pipeline checks the branch, protected files, protected tests, lint, and the full test suite.
+- **Independent review.** Specs, builds, and documentation are reviewed by agents with no access to the author's context. Findings require evidence, and a separate triage accepts or rejects each one.
+- **Rules enforced in code.** [`rules.json`](workflow/rules.json) defines where each skill may run and when work may advance. Hooks reject any other action, regardless of the prompt.
+- **Resumable work.** State is kept on disk. Work continues from the same point after a usage limit, a closed session, or a restart.
 
-You need Python 3.10, git, Claude Code, and a project with tests. Clone this repository, open Claude Code in it, and say:
+## Requirements
 
-```
-/setup-workflow C:/path/to/your/project
-```
+- Python 3.10 or later. There are no other dependencies.
+- Git, with a remote named `origin`.
+- Claude Code.
+- A project whose tests can produce a JUnit report. Python, JavaScript, TypeScript, and Go projects are detected automatically. Any other project can supply its own commands or an [adapter](docs/configuration.md#adapters).
 
-It works out how your project is tested, asks what it cannot find, shows what it will change, and proves that it runs. [Getting started](docs/getting-started.md) goes on from there, to your first feature.
+## Installation
 
-## What is in it
+1. Clone this repository next to the project. The project links to it, so its location must not change.
+2. Open Claude Code in this repository and run:
 
-- **Any language** whose tests can write a JUnit report. Python, JavaScript, TypeScript, and Go are recognised, and for anything else a project can bring its own adapter. [Adapters](docs/adapters.md)
-- **Settings with three presets,** from one reviewer to three. The safety rules are not among them. [Settings](docs/settings.md)
-- **A status API:** what runs now, what has happened, and what waits for you, as files and commands for a program of your own. [Status API](docs/status-api.md)
-- **It goes on from where it was,** after a usage limit, a closed session, or a restart.
-- **No dependencies.** It is Python's own library, and Markdown.
+   ```
+   /setup-workflow C:/path/to/project
+   ```
 
-| Read | For |
+   Setup detects how the project is tested, asks for its coding conventions and folder layout, lists every change before making it, and verifies the result.
+3. Open Claude Code in the project once and accept the trust prompt. Permissions do not apply until this is done.
+
+**Coding conventions** have the greatest effect on the quality of the generated code. Every build and review reads them. An existing style guide can be used as it is. See [Conventions](docs/configuration.md#conventions).
+
+## Building a feature
+
+| Step | Command | Result |
+|---|---|---|
+| 1 | Write a milestone document, then run `/add-milestone` | The milestone branch is created |
+| 2 | Write a feature document, then run `/add-feature` | The feature branch is created |
+| 3 | `/plan-feature` | Open questions are resolved, and the spec is written and reviewed |
+| 4 | Approve the spec | The tasks are written, built, and reviewed without supervision |
+| 5 | `/user-review` | Feedback is applied, or the feature is accepted |
+| 6 | `/close-feature` | The feature is merged into the milestone |
+| 7 | `/release-check`, after the last feature | The milestone is checked and released |
+
+[Usage](docs/usage.md) describes the documents and each step in detail.
+
+## Documentation
+
+| Document | Contents |
 |---|---|
-| [How it works](docs/how-it-works.md) | The stages, the checks, the guards, and where everything is |
-| [An example](examples/split-a-bill/) | One small feature, from the first question to the commits |
-| [Troubleshooting](docs/troubleshooting.md) | When it stops |
-| [Glossary](docs/glossary.md) | What each word means here |
-| [Decision records](docs/adr/) | Why it is the way it is, and what was given up |
+| [Usage](docs/usage.md) | Writing documents, running the workflow, resolving problems |
+| [Configuration](docs/configuration.md) | Conventions, folders and names, test commands, adapters, settings |
+| [Architecture](docs/architecture.md) | The pipeline, checks, guards, and code structure |
+| [Design decisions](docs/design-decisions.md) | The reasons behind the design, and the alternatives considered |
+| [Status API](docs/status-api.md) | Reading status and events from other programs |
+| [Example](examples/split-a-bill/) | The files and commits produced for one small feature |
 
-## What it is worth
+## Limitations
 
-The measure I steer by is **what I find when I try a feature** that contradicts something already decided. In the last feature I built with it, 23 tasks and about 70 minutes of building, that was one fault. The reviews had found 14 before me.
-
-It is one feature by one person, so it is a gauge and not a proof. The decision records say what did not work, too. [A cleanup before each release](docs/adr/0006-replace-the-cleanup-with-a-release-check.md) took 176 runs and found one bug a user could meet. It is gone.
-
-## Limits
-
-- **It is heavy.** A small feature goes through a dozen agent runs. For a quick fix, just use Claude Code.
-- **One person, one real project.** Another, much smaller, was built from start to release as a test: [one small feature](examples/split-a-bill/).
-- **Redesigned in December 2026.** The design is proven on a real project. The code around it is new, and has gone once from an empty milestone to a release, on a small project.
-- **Used on Windows.** It is written for macOS and Linux too, and tested there only by its own tests.
-- **Claude Code only.** One module starts the agent, but the guards need Claude Code's hooks.
-- **The guards stop accidents, not intent.** They read the text of a command. Keep a copy of what you cannot lose where Claude cannot reach it.
-
-## Working on it
-
-```
-python tests/run_all.py
-```
-
-The tests run the real pipeline in throwaway repositories, with stand-ins for Claude and the test tools. They need nothing but Python, and take half a minute.
-
-## Who made it
-
-I designed the workflow and make its decisions. Most of the code and the text was written with Claude Code, under my direction and review.
+- **Overhead.** A small feature requires about a dozen agent runs. The workflow is intended for features with several tasks, not for quick fixes.
+- **Claude Code only.** The guards depend on Claude Code hooks.
+- **Guards prevent mistakes, not misuse.** They inspect the text of commands and are not a sandbox. Data that cannot be lost should be backed up in a location Claude cannot access.
+- **Platform coverage.** The workflow is used on Windows. On macOS and Linux only its automated tests have been run.

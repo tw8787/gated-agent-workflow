@@ -13,18 +13,14 @@ from dataclasses import dataclass
 from functools import partial
 
 from workflow import REPOSITORY
-from workflow.core import state
+from workflow.core import layout, state
 from workflow.core.files import git, git_ok, read_text, write_json, write_text
 from workflow.core.paths import PROJECT_FILE, STATE
 from workflow.setup import detect, links
 
 TEMPLATES = os.path.join(REPOSITORY, "templates")
 CLAUDE_SETTINGS = ".claude/settings.json"
-DOCUMENTS = {
-    "docs/decisions.md": "decisions.md",
-    "docs/system-map.md": "system-map.md",
-}
-FOLDERS = ("docs/milestones", "docs/features", "docs/documentation")
+DOCUMENTS = {"decisions": "decisions.md", "system_map": "system-map.md"}
 
 
 @dataclass(frozen=True)
@@ -130,14 +126,18 @@ def plan(root: str, config: dict | None = None) -> list[Change]:
     settings, added = merged_settings(existing)
     if added:
         add(f"Add to {CLAUDE_SETTINGS}: {'; '.join(added)}", lambda: write_json(path(CLAUDE_SETTINGS), settings))
-    documents = dict(DOCUMENTS)
-    if config.get("conventions") == detect.STARTER_CONVENTIONS:
-        documents[detect.STARTER_CONVENTIONS] = "conventions.md"
+    try:
+        places = layout.from_config(config)
+    except layout.LayoutError as error:
+        raise CannotInstall(str(error)) from error
+    documents = {places.path(name): template for name, template in DOCUMENTS.items()}
+    if str(config.get("conventions", "")).endswith(".md"):
+        documents[config["conventions"]] = "conventions.md"
     for relative, template in documents.items():
         if not os.path.isfile(path(relative)):
             text = read_text(os.path.join(TEMPLATES, template))
             add(f"Start {relative}", partial(write_text, path(relative), text))
-    for relative in FOLDERS:
+    for relative in map(places.path, layout.FOLDERS):
         if not os.path.isdir(path(relative)):
             add(f"Make {relative}/", partial(write_text, path(f"{relative}/.gitkeep"), ""))
     if not os.path.isfile(path(STATE)):

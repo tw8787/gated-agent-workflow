@@ -129,14 +129,14 @@ def changed_paths(root: str) -> list[str]:
     return [entry[3:] for entry in entries if len(entry) > 3]
 
 
-def added_limitations(root: str, base: str) -> list[str]:
+def added_limitations(root: str, base: str, folder: str) -> list[str]:
     """Every line under Limitations that the documents gained since a commit, with its document.
 
     A run that meets a fault it does not want to fix writes it down as a limitation. These
     lines go to the reviewers by name, so none is read past.
     """
     found = []
-    for path in git(root, "diff", "--name-only", f"{base}...HEAD", "--", "docs/documentation").split("\n"):
+    for path in git(root, "diff", "--name-only", f"{base}...HEAD", "--", folder).split("\n"):
         text = read_text(os.path.join(root, path)) if path else ""
         section = re.search(r"^## Limitations[^\n]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
         lines = [line.strip() for line in section.group(1).split("\n")] if section else []

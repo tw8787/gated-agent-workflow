@@ -13,7 +13,7 @@ import os
 import time
 
 from workflow.agents.runner import WHY_FAILED, Run, run_agent
-from workflow.core import project, rules, settings, state
+from workflow.core import layout, project, rules, settings, state
 from workflow.core.files import GitError, current_branch, git, head, read_text, remove, write_text
 from workflow.core.paths import HANDOFF, SPEC, TASKS, skill
 from workflow.core.tasks import Task, add_found, next_task, read_tasks, set_status
@@ -80,20 +80,20 @@ class Build:
 
         try:
             self.project = project.load(self.root)
-            current = state.read_state(self.root)
+            current, places = state.read_state(self.root), layout.load(self.root)
             allowed = rules.command_stages("build-fixes" if self.fixes else "build")
-        except (project.ConfigError, state.Refused, rules.RulesError) as error:
+        except (project.ConfigError, layout.LayoutError, state.Refused, rules.RulesError) as error:
             raise refuse(str(error)) from error
         if current.stage not in allowed:
             raise refuse(f"Tasks are built only at {', '.join(allowed)}. The work is at '{current.stage}'.")
-        documents = (f"docs/features/{current.feature}", f"docs/milestones/{current.milestone}")
+        documents = (places.path("features", current.feature), places.path("milestones", current.milestone))
         for needed in (TASKS, SPEC, INSTRUCTIONS, self.project.conventions, *documents):
             if not os.path.isfile(self.path(needed)):
                 raise refuse(f"{needed} is missing.")
         problem = self.project.adapter.missing()
         if problem:
             raise refuse(problem)
-        self.branch = state.branch_of(current.feature)
+        self.branch = state.feature_branch(self.root, current)
         actual = current_branch(self.root)
         if actual != self.branch:
             raise refuse(f"The feature branch {self.branch} is not checked out: the branch is {actual or 'detached'}.")

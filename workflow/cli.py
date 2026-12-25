@@ -11,7 +11,7 @@ import json
 import os
 import sys
 
-from workflow.core import commit, project, publish, reviews, rules, settings, state
+from workflow.core import commit, layout, project, publish, reviews, rules, settings, state
 from workflow.core.files import remove
 from workflow.core.paths import HANDOFF, REVIEWS, SPEC, TASKS
 
@@ -313,6 +313,7 @@ def parser() -> argparse.ArgumentParser:
 
 EXPECTED = (
     Unusable,
+    layout.LayoutError,
     project.ConfigError,
     settings.SettingsError,
     state.Refused,

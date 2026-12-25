@@ -17,16 +17,16 @@ Take the file name the user gave. Otherwise it is the one new file in `docs/feat
 Stop, change nothing, and say what is wrong unless all of this holds:
 
 - The milestone branch is checked out (`stage` names the milestone), and nothing but the document is uncommitted.
-- The name is `feature-<nn>-<slug>.md` in lower case, and git does not track it yet.
+- The name fits the project's pattern for features, which is `feature-<nn>-<slug>.md` in lower case unless `workflow.json` has another under `branches`, and git does not track it yet.
 - Its header has Title, Last modified, and Purpose.
-- No branch has the document's name, here or on the remote.
+- Its branch does not exist, here or on the remote.
 - `.workflow/spec.md` and `.workflow/tasks.md` do not exist: they would belong to a feature that is not closed.
 
 Read the document through once. Tell the user about anything that will make planning hard, such as two rules that contradict each other or a goal nobody could check, and offer to wait. Do not edit it yourself. This is the last moment to edit it: from here on the spec replaces it.
 
 ## 2. Start it
 
-The branch is the file name without `.md`.
+The branch is the file name without `.md`, with the prefix of the pattern when it has one: `feature/{name}` makes `login.md` the branch `feature/login`.
 
 ```
 git checkout -b <branch>

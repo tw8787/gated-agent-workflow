@@ -8,7 +8,7 @@ import os
 import re
 
 from workflow.adapters.base import BaseAdapter
-from workflow.core import project
+from workflow.core import layout, project
 from workflow.core.commit import Refused, check_subject
 from workflow.core.files import GitError, changed_paths, current_branch, git, head, read_text, remove, write_text
 from workflow.core.tasks import Task
@@ -62,7 +62,7 @@ def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed:
     return problems
 
 
-def check_commits(adapter: BaseAdapter, planned: list[dict], changed: list[str]) -> list[dict]:
+def check_commits(adapter: BaseAdapter, planned: list[dict], changed: list[str], places: layout.Layout) -> list[dict]:
     """Holds the run's commits to the diff. Raises PlanError.
 
     Every changed path is in exactly one commit, and documentation is never in
@@ -78,7 +78,7 @@ def check_commits(adapter: BaseAdapter, planned: list[dict], changed: list[str])
     owner = {}
     for commit in commits:
         try:
-            check_subject(commit["message"].split("\n")[0], commit["files"])
+            check_subject(commit["message"].split("\n")[0], commit["files"], places)
         except Refused as error:
             raise PlanError(str(error)) from error
         for path in commit["files"]:
@@ -148,7 +148,7 @@ def check_done(
     if suite.problem:
         return fail(f"the full suite is not green: {suite.problem}")
     try:
-        return "", check_commits(adapter, planned, changed), suite.tests
+        return "", check_commits(adapter, planned, changed, layout.load(root)), suite.tests
     except PlanError as error:
         return fail(f"its commits are wrong: {error}")
 

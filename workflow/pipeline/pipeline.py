@@ -15,7 +15,7 @@ import re
 
 from workflow import SCHEMA_VERSION
 from workflow.agents.runner import run_agent
-from workflow.core import desktop, reviews, settings, state
+from workflow.core import desktop, layout, reviews, settings, state
 from workflow.core.files import changed_paths, current_branch, read_text, remove, write_json, write_text
 from workflow.core.paths import HANDOFF, REVIEWS, SPEC, TASKS, skill
 from workflow.core.tasks import has_work
@@ -76,11 +76,11 @@ class Pipeline:
 
     def check_tree(self) -> None:
         """Raises Stop unless the feature branch is checked out with its two documents."""
-        now = state.read_state(self.root)
-        branch, actual = state.branch_of(now.feature), current_branch(self.root)
+        now, places = state.read_state(self.root), layout.load(self.root)
+        branch, actual = state.feature_branch(self.root, now), current_branch(self.root)
         if actual != branch:
             raise Stop("fix_setup", f"The branch {branch} is not checked out: the branch is {actual or 'detached'}.")
-        for document in (f"docs/features/{now.feature}", f"docs/milestones/{now.milestone}"):
+        for document in (places.path("features", now.feature), places.path("milestones", now.milestone)):
             if not self.exists(document):
                 raise Stop("fix_setup", f"{document} is missing.")
 

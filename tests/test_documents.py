@@ -9,7 +9,7 @@ import harness
 
 from workflow import cli
 from workflow.adapters.base import BaseAdapter
-from workflow.core import rules, settings
+from workflow.core import layout, rules, settings
 from workflow.reporting import events, requests
 
 OLD_WORDS = r"critic|kanban|grill|open calls?|task loop|state\.md|scripts/|NEEDS_INTERVENTION|TASK_DONE"
@@ -47,7 +47,7 @@ class LinkTest(unittest.TestCase):
 
 class ContentTest(unittest.TestCase):
     def test_every_setting_is_documented_with_its_default(self):
-        text = read("docs/settings.md")
+        text = read("docs/configuration.md")
         for name, default in settings.KNOWN.items():
             row = re.sub(r"^reviews\.\w+\.", "reviews.<kind>.", name)
             shown = str(default).lower() if isinstance(default, bool) else default
@@ -80,14 +80,25 @@ class ContentTest(unittest.TestCase):
                     self.assertIn(name, skills)
 
     def test_the_adapter_guide_names_what_an_adapter_must_answer(self):
-        text = read("docs/adapters.md")
+        text = read("docs/configuration.md")
         for name in ("missing", "suite_command", "lint", "is_test_file"):
             self.assertIn(f"| `{name}(", text)
         for name in ("functions", "sidecar_source", "variants", "prepare", "leftovers"):
             self.assertIn(f"`{name}()`", text)
             self.assertTrue(callable(getattr(BaseAdapter, name)))
 
-    def test_the_words_are_the_glossarys(self):
+    def test_every_place_and_branch_is_documented_with_its_default(self):
+        text = read("docs/configuration.md")
+        for name, default in (*layout.DOCUMENTS.items(), *layout.BRANCHES.items()):
+            self.assertIn(f"| `{name}` | `{default}` |", text)
+
+    def test_the_documentation_is_impersonal(self):
+        for path in paths("README.md", "docs/*.md", "examples/*/README.md"):
+            text = re.sub(r"```.*?```|`[^`]*`|\"[^\"\n]*\"", "", read(path), flags=re.DOTALL)
+            with self.subTest(path):
+                self.assertNotRegex(text, r"\b(I|[Mm]y|[Ww]e|[Oo]ur|[Yy]ou|[Yy]ours?)\b")
+
+    def test_one_word_is_used_for_each_thing(self):
         for path in paths("README.md", "docs/*.md", "skills/**/*.md", "workflow/**/*.md", "workflow/**/*.py"):
             with self.subTest(path):
                 self.assertNotRegex(read(path), rf"(?i)\b({OLD_WORDS})\b")

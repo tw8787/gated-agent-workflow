@@ -1,6 +1,6 @@
 """What the pipeline must do, as data: a repository, scripted Claude answers, and one piece of work.
 
-Each scenario is run by tests/harness.py, and tests/golden/ holds how it must end.
+Each scenario is run by tests/harness.py, and tests/expected/ holds how it must end.
 """
 
 import json

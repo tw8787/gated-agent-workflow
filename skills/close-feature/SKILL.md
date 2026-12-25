@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 The user's invocation is the approval for the merge and both pushes. Do not ask again. The order matters: nothing is deleted before the merge has succeeded.
 
-`stage` names the feature and the milestone. Their branches have the documents' names, without `.md`.
+`stage` names the feature and the milestone. Their branches have the documents' names, without `.md`, with the prefix of the project's pattern when it has one.
 
 ## 1. Check
 

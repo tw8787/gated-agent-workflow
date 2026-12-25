@@ -14,9 +14,9 @@ import re
 import sys
 
 from workflow import PACKAGE
-from workflow.core import rules, state
+from workflow.core import layout, rules, state
 from workflow.core.files import read_text
-from workflow.core.paths import STATE
+from workflow.core.paths import PROJECT_FILE, STATE
 from workflow.hooks import shell
 
 FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -155,7 +155,18 @@ def guard_deletes(action: Action) -> str:
     return ""
 
 
-GUARDS = (guard_skills, guard_stage, guard_run, guard_protected, guard_deletes)
+def guard_layout(action: Action) -> str:
+    """A document goes where this project keeps it, not where the workflow keeps it by default."""
+    if not action.edits:
+        return ""
+    try:
+        right = layout.load(action.root).moved(action.path)
+    except layout.LayoutError as error:
+        return "" if action.path == PROJECT_FILE else f"the layout of the documents is unknown. {error}"
+    return f"this project keeps that document at {right}." if right else ""
+
+
+GUARDS = (guard_skills, guard_stage, guard_run, guard_protected, guard_layout, guard_deletes)
 
 
 def refusal(payload: dict) -> str:
@@ -187,6 +198,12 @@ def session_start(_: dict) -> int:
     """Puts the guide into the session. Its diagram is for people, and output has a length limit."""
     text = read_text(os.path.join(PACKAGE, "guide.md"))
     print(re.sub(r"```mermaid\n.*?```\n\n", "", text, flags=re.DOTALL))
+    try:
+        notice = layout.load(shell.project_root()).notice()
+    except layout.LayoutError as error:
+        notice = f"The layout of the documents cannot be read. {error}"
+    if notice:
+        print(f"## This project's layout\n\n{notice}")
     return 0
 
 

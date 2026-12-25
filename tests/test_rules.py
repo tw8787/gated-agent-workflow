@@ -165,7 +165,7 @@ class StageTest(ProjectTest):
         self.write(".workflow/spec.md", "spec")
         self.write(".workflow/reviews/spec/result.json", {"result": "clean"})
         self.write("docs/decisions.md", "new\n")
-        self.assert_refused(self.move("Tasks"), "docs/ has uncommitted changes", "Planning")
+        self.assert_refused(self.move("Tasks"), "these documents are not committed: docs/decisions.md", "Planning")
 
     def test_the_build_starts_only_when_a_task_names_every_new_constant(self):
         spec = "## Constants\n| `OLD` | 1 |\n| `RETURN_SPEED` (new) | 420 |\n\n## Build order\n"

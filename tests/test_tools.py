@@ -154,11 +154,14 @@ class LimitationTest(ProjectTest):
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "docs(a): Start")
         self.git("checkout", "-q", "-b", "feature-01-x")
-        self.write("docs/documentation/a.md", page.format("- It flies backwards.\n"))
+        self.write("docs/documentation/a.md", page.format("- It sorts backwards.\n"))
         self.write("docs/documentation/b.md", "# B\n\n## Limitations\nNone.\n")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "docs(a): Change")
-        self.assertEqual(files.added_limitations(self.root, "main"), ["docs/documentation/a.md: It flies backwards."])
+        self.assertEqual(
+            files.added_limitations(self.root, "main", "docs/documentation"),
+            ["docs/documentation/a.md: It sorts backwards."],
+        )
 
 
 class JunitTest(ProjectTest):

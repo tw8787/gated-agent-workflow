@@ -1,6 +1,6 @@
 # Coding conventions
 
-How code is written here. Every build and every review reads this file, so keep it short and only hold rules that matter to you. What the linter checks does not need a line.
+How code is written here. Every build and every review reads this file, so it should be short and contain only rules that matter to the project. Rules that the linter enforces do not need to be repeated.
 
 ## Code
 

@@ -84,7 +84,7 @@ class ReleaseCheck:
             raise Stop(f"{FOLDER}/plan.md is missing: invoke /release-check, which writes it.")
         if current.stage not in allowed:
             raise Stop(f"The release check runs only at {', '.join(allowed)}. The work is at '{current.stage}'.")
-        self.branch = state.branch_of(current.milestone)
+        self.branch = state.milestone_branch(self.root, current)
         actual = current_branch(self.root)
         if not self.branch or actual != self.branch:
             raise Stop(f"Not on the milestone branch: expected '{self.branch}', on '{actual}'.")

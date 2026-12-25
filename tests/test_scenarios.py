@@ -1,4 +1,4 @@
-"""Holds the pipeline to tests/golden/: how each scenario must end.
+"""Holds the pipeline to tests/expected/: how each scenario must end.
 
 Every scenario runs the real pipeline in a throwaway repository, with fakes
 only for Claude, the test tool, and the linters. The first recordings came
@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import harness
 import scenarios
 
-GOLDEN = os.path.join(harness.TESTS_DIR, "golden")
+EXPECTED = os.path.join(harness.TESTS_DIR, "expected")
 ONLY = []
 
 
@@ -33,12 +33,12 @@ class Scenarios(unittest.TestCase):
             results = list(pool.map(harness.run, names))
         for name, (outcome, printed) in zip(names, results):
             with self.subTest(name):
-                with open(os.path.join(GOLDEN, f"{name}.json"), encoding="utf-8") as handle:
+                with open(os.path.join(EXPECTED, f"{name}.json"), encoding="utf-8") as handle:
                     expected = json.load(handle)
                 self.assertEqual(expected, outcome, f"\n{printed[-1500:]}")
 
-    def test_every_golden_file_has_a_scenario(self):
-        self.assertEqual({name + ".json" for name in scenarios.SCENARIOS}, set(os.listdir(GOLDEN)))
+    def test_every_expected_result_has_a_scenario(self):
+        self.assertEqual({name + ".json" for name in scenarios.SCENARIOS}, set(os.listdir(EXPECTED)))
 
 
 if __name__ == "__main__":

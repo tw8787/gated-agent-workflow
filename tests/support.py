@@ -69,8 +69,10 @@ class ProjectTest(unittest.TestCase):
         verdict = {"title": "A", "severity": "minor", "verdict": "question", "reason": "r", "question": "Which?"}
         self.write(f".workflow/reviews/{kind}/round-1-triage.json", {"verdicts": [verdict]})
 
-    def workflow(self, *arguments, **environment):
+    def workflow(self, *arguments, stdin="", **environment):
         """Runs the workflow's command in the project."""
         env = {**os.environ, "WORKFLOW_QUIET": "1", **environment}
         command = [sys.executable, harness.WORKFLOW, *arguments]
-        return subprocess.run(command, cwd=self.root, env=env, capture_output=True, encoding="utf-8", check=False)
+        return subprocess.run(
+            command, cwd=self.root, env=env, input=stdin, capture_output=True, encoding="utf-8", check=False
+        )

@@ -130,6 +130,7 @@ class Sandbox:
             "version": {"file": "version.txt", "pattern": "^version=(.+)$"},
             "protected": self.scenario.get("protected", []),
             "settings": self.scenario.get("settings", {}),
+            **self.scenario.get("more", {}),
         }
 
     def environment(self):
