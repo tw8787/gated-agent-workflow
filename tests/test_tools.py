@@ -96,6 +96,13 @@ class CommitTest(ProjectTest):
         )
         self.assertIn("docs/b.md", self.git("status", "--porcelain"))
 
+    def test_a_file_moved_with_git_is_committed(self):
+        self.write("docs/a.md", "a")
+        self.commit("docs(a): Add a", "docs/a.md")
+        self.git("mv", "docs/a.md", "docs/b.md")
+        self.commit("docs(a): Rename a", "docs/a.md", "docs/b.md")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
     def test_what_is_refused(self):
         self.write("docs/a.md", "a")
         self.write("src/a.py", "a")

@@ -6,6 +6,7 @@ Documentation and code go in separate commits, code never goes straight onto
 the main branch, and only the files named are committed. Local hooks run.
 """
 
+import os
 import re
 
 from workflow.core import layout, settings
@@ -56,8 +57,12 @@ def commit(root: str, message: str, files: list[str], empty: bool = False) -> st
         unchanged = [path for path in files if not git(root, "status", "--porcelain", "--", path).strip()]
         if unchanged:
             raise Refused(f"Nothing changed in {', '.join(unchanged)}.")
-        if files:
-            git(root, "add", "--all", "--", *files)
+        # A file that is gone and already staged as gone, as after git mv, is unknown to git add.
+        known = [
+            path for path in files if os.path.exists(os.path.join(root, path)) or git(root, "ls-files", "--", path)
+        ]
+        if known:
+            git(root, "add", "--all", "--", *known)
         git(root, "commit", "--quiet", *(["--allow-empty"] if empty else []), "-m", message.strip())
     except GitError as error:
         raise Refused(f"Git did not commit. A hook that refuses is never bypassed. {error}") from error
