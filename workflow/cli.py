@@ -67,11 +67,13 @@ def cmd_events(options) -> int:
     """Print the event log, one JSON object per line."""
     from workflow.reporting import events  # noqa: PLC0415
 
-    for event in events.read(options.root, *options.type)[-options.last :] if options.last else []:
+    position = events.end(options.root)  # taken first, so that nothing is lost between the past and what follows
+    past = events.read_until(options.root, position, *options.type)
+    for event in past[-options.last :] if options.last else []:
         print(json.dumps(event, ensure_ascii=False), flush=True)
     if options.follow:
         try:
-            for event in events.follow(options.root):
+            for event in events.follow(options.root, position):
                 if not options.type or event["type"] in options.type:
                     print(json.dumps(event, ensure_ascii=False), flush=True)
         except KeyboardInterrupt:
