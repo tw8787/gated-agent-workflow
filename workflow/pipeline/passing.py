@@ -6,6 +6,7 @@ suite run for it.
 """
 
 import os
+import re
 
 from workflow import SCHEMA_VERSION
 from workflow.adapters.base import BaseAdapter
@@ -14,6 +15,11 @@ from workflow.core.paths import PASSING_TESTS
 from workflow.pipeline import clean_copy
 from workflow.reporting import activity
 from workflow.reporting.console import say
+
+
+def family(test: str) -> str:
+    """The test without the row of the table it ran for."""
+    return re.sub(r"\[.*\]$", "", test, flags=re.DOTALL)
 
 
 def save(root: str, passed: frozenset) -> None:
@@ -32,16 +38,10 @@ def load(root: str, adapter: BaseAdapter) -> frozenset:
         return frozenset(known.get("passed", []))
     say("Running the full suite once, to know which tests pass before the work starts")
     activity.update(root, activity="Running the full suite before the first task", step="Running tests")
-    if changed_paths(root):
-        copy = clean_copy.folder(root, "passing-tests")
-        try:
-            problem = clean_copy.make(root, adapter, copy)
-            suite = adapter.run_suite(copy, "before")
-        finally:
-            clean_copy.remove(copy)
-    else:
-        problem, suite = "", adapter.run_suite(root, "before")
-    if problem or suite.problem:
-        say(f"Before the work, not every test passed: {problem or suite.problem}")
-    save(root, suite.passed)
+    partial = bool(changed_paths(root))
+    suite = clean_copy.run_suite(root, adapter, "before") if partial else adapter.run_suite(root, "before")
+    if suite.problem:
+        say(f"Before the work, not every test passed: {suite.problem}")
+    if suite.tests:  # a suite that could not run says nothing, so it is tried again
+        save(root, suite.passed)
     return suite.passed

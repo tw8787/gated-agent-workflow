@@ -33,6 +33,11 @@ class DetectTest(ProjectTest):
         found = self.found(package_dot_json=package)
         self.assertEqual(found["proposal"]["command"]["test"][:3], ["npx", "vitest", "run"])
         self.assertEqual(found["proposal"]["command"]["lint"], [["npx", "eslint", "{files}"]])
+        self.assertEqual(found["proposal"]["command"]["prepare"], [["npm", "install"]])
+        self.assertEqual(
+            self.found(package_dot_json=package, **{"package-lock_dot_json": "{}"})["proposal"]["command"]["prepare"],
+            [["npm", "ci"]],
+        )
 
     def test_go(self):
         self.assertEqual(self.found(go_dot_mod="module x\n")["proposal"]["command"]["test"][0], "gotestsum")
@@ -160,6 +165,12 @@ class InstallTest(ProjectTest):
         test = [sys.executable, os.path.join(harness.FAKES, "fake_pytest.py"), "--junitxml={junit}"]
         given = {"name": "x", "adapter": "command", "conventions": "docs/conventions.md", "version": version}
         self.write("tests/test_a.py", "def test_a():\n    assert True\n")
+        self.write("workflow.json", {**given, "command": {"test": test, "test_files": "^tests/"}})
+        self.install("--apply")
+        found = {check["name"]: check for check in json.loads(self.workflow("doctor", "--json").stdout)}
+        self.assertIn("Commit what is new", found["Clean copy"]["detail"], "git does not hold the test yet")
+        self.git("add", "tests")
+        self.git("commit", "-q", "-m", "test(a): Start")
         for lint in ({}, {"lint": []}):
             with self.subTest(lint):
                 self.write("workflow.json", {**given, "command": {"test": test, "test_files": "^tests/", **lint}})

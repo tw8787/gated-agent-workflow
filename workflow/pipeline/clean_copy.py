@@ -10,7 +10,7 @@ import shutil
 import stat
 import tempfile
 
-from workflow.adapters.base import BaseAdapter
+from workflow.adapters.base import BaseAdapter, SuiteResult
 from workflow.core.files import git
 
 
@@ -36,3 +36,13 @@ def make(root: str, adapter: BaseAdapter, copy: str) -> str:
     remove(copy)
     git(root, "clone", "--quiet", "--no-hardlinks", root, copy)
     return adapter.prepare(copy)
+
+
+def run_suite(root: str, adapter: BaseAdapter, purpose: str) -> SuiteResult:
+    """Runs the full suite in a copy that is made for it and deleted again. The report has the name of the purpose."""
+    copy = folder(root, purpose)
+    try:
+        problem = make(root, adapter, copy)
+        return SuiteResult(0, problem) if problem else adapter.run_suite(copy, purpose)
+    finally:
+        remove(copy)

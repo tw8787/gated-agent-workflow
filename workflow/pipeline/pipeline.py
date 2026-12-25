@@ -2,7 +2,7 @@
 
     Planning        reviews the spec                       then the user reads it
     Tasks           reviews a changed spec, writes tasks   then goes on
-    Build           builds the tasks                       then goes on
+    Build           builds the tasks, tests a clean copy   then goes on
     User Review     reviews the build                      then the user reviews it
     Documentation   verifies and reviews the documents     then the user closes it
 
@@ -15,17 +15,20 @@ import re
 
 from workflow import SCHEMA_VERSION
 from workflow.agents.runner import run_agent
-from workflow.core import desktop, layout, reviews, settings, state
+from workflow.core import desktop, layout, project, reviews, settings, state
 from workflow.core.files import changed_paths, current_branch, read_text, remove, write_json, write_text
 from workflow.core.paths import HANDOFF, REVIEWS, SPEC, TASKS, skill
-from workflow.core.tasks import has_work
-from workflow.pipeline.build import build_tasks
+from workflow.core.tasks import add_task, has_work, read_tasks, set_status
+from workflow.pipeline import clean_copy, passing
+from workflow.pipeline.build import Build, build_tasks
 from workflow.pipeline.lock import Locked, hold
+from workflow.pipeline.passing import family
 from workflow.pipeline.review import run_round
 from workflow.pipeline.stop import Stop
 from workflow.reporting import activity, events, requests
 from workflow.reporting.console import say
 
+CLEAN_COPY_TASK = "clean-copy"
 VERIFIED = f"{REVIEWS}/documentation/verified.json"
 
 STEP_PROMPT = """\
@@ -142,7 +145,46 @@ class Pipeline:
         """Builds the tasks."""
         build_tasks(self.root)
         self.check_committed("build")
+        while problem := self.clean_copy_problem():
+            self.repair(problem)
+            build_tasks(self.root)
+            self.check_committed("build")
         self.move("User Review")
+
+    def clean_copy_problem(self) -> str:
+        """What fails in a clean copy of the last commit and not here, or "". Raises Stop when no test can run there."""
+        say("Running the full suite in a clean copy")
+        activity.update(self.root, activity="Testing a clean copy", doing="task", step="Running tests")
+        adapter = project.load(self.root).adapter
+        suite = clean_copy.run_suite(self.root, adapter, "clean-copy")
+        if not suite.tests:
+            message = (
+                f"No test could run in a clean copy of the project: {suite.problem} The log is artifacts/clean-copy.log. "
+                "A copy holds only what git holds. When it needs packages first, give the commands in workflow.json "
+                'under "command", as "prepare".'
+            )
+            raise Stop("fix_setup", message)
+        ran = {family(test) for test in suite.passed | suite.skipped}
+        gone = sorted(test for test in passing.load(self.root, adapter) if family(test) not in ran)
+        return suite.problem or (f"These tests run here and not there: {'; '.join(gone[:10])}" if gone else "")
+
+    def repair(self, problem: str) -> None:
+        """Adds a task for what fails in the clean copy. Raises Stop when the last task was one already."""
+        last = read_tasks(self.root)[-1]
+        problem = f"In a clean copy of the last commit, which holds only what git holds: {problem}"
+        say(problem)
+        if not last.id.endswith(CLEAN_COPY_TASK):
+            goal, holds = "The project works in a clean copy", "The full suite passes in a new clone of the repository"
+            hint = "Look for a file that git ignores or that was never added. The log is artifacts/clean-copy.log."
+            add_task(self.root, CLEAN_COPY_TASK, goal, holds, f"{problem} {hint}")
+            return
+        reason, needs = "still fails in a clean copy", "A direction for this task, or 'retry as is'."
+        Build(self.root, fixes=False).add_to_note(
+            last, f"## Stopped: {reason}\n\n{problem}\n\n## Needed from the user\n\n{needs}\n"
+        )
+        set_status(self.root, last.id, f"Blocked - {reason}")
+        events.emit(self.root, "task.blocked", {"task": last.id, "title": last.goal, "reason": reason})
+        raise Stop("unblock_task", f"{last.short_id} ({last.goal}): {reason}. {needs}")
 
     def user_review(self) -> None:
         """The review of the build, then the user's."""

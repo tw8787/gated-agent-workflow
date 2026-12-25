@@ -110,12 +110,19 @@ def _node(at: _Folder) -> dict | None:
     else:
         test, name = ["npx", "vitest", "run", "--reporter=junit", "--outputFile={junit}"], ["-t", "{name}"]
         at.unsure.append("Neither vitest nor jest was found. The workflow needs tests that write a JUnit report.")
+    locks = {
+        "package-lock.json": ["npm", "ci"],
+        "pnpm-lock.yaml": ["pnpm", "install", "--frozen-lockfile"],
+        "yarn.lock": ["yarn", "install"],
+    }
+    install = next((command for lock, command in locks.items() if at.has(lock)), ["npm", "install"])
     return {
         "adapter": "command",
         "version": {"file": "package.json", "pattern": r'^\s*"version":\s*"([^"]+)"'},
         "command": {
             "test": test,
             "test_name": name,
+            "prepare": [install],
             "lint": lint,
             "lint_files": r"\.(js|jsx|ts|tsx|mjs|cjs)$",
             "test_files": r"(^|/)(tests?|__tests__)/|\.(test|spec)\.[jt]sx?$",

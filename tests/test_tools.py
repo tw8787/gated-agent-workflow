@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import sys
 import unittest
 
 from support import ProjectTest
@@ -313,6 +314,16 @@ class CommandTest(ProjectTest):
         red = self.workflow("test")
         self.assertEqual(red.returncode, 1)
         self.assertIn("test_a", red.stdout)
+
+    def test_a_copy_is_prepared_and_the_project_is_not(self):
+        copy = os.path.join(self.base, "copy")
+        os.makedirs(copy)
+        make = [sys.executable, "-c", "open('ready.txt', 'w').close()"]
+        adapter = command.Adapter(self.root, {"test": ["x"], "prepare": [make]})
+        self.assertEqual((adapter.prepare(self.root), adapter.prepare(copy)), ("", ""))
+        self.assertEqual((os.listdir(self.root), os.listdir(copy)), ([], ["ready.txt"]))
+        failing = command.Adapter(self.root, {"test": ["x"], "prepare": [[sys.executable, "-c", "exit('no network')"]]})
+        self.assertIn("no network", failing.prepare(copy))
 
     def test_a_folder_that_is_no_project(self):
         result = self.workflow("test")

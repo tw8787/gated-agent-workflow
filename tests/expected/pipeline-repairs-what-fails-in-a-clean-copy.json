@@ -1,0 +1,50 @@
+{
+  "exit": 0,
+  "request": "review_feature",
+  "stage": "User Review",
+  "reviews": {
+    "build": "clean"
+  },
+  "events": [
+    "pipeline.started",
+    "task.started",
+    "task.completed",
+    "task.started",
+    "task.completed",
+    "stage.changed",
+    "review.started",
+    "review.completed",
+    "pipeline.stopped",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "Done",
+    "task-02-clean-copy": "Done"
+  },
+  "commits": [
+    [
+      "feat(thing): Read the data",
+      [
+        "A\tneeds.txt"
+      ]
+    ],
+    [
+      "fix(thing): Read a file git holds",
+      [
+        "M\tneeds.txt"
+      ]
+    ]
+  ],
+  "uncommitted": [],
+  "handoff": [],
+  "check": "",
+  "claude_runs": 4,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded",
+    "succeeded",
+    "succeeded",
+    "succeeded"
+  ],
+  "lock_left": false
+}

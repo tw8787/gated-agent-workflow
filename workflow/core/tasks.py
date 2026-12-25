@@ -106,6 +106,19 @@ def add_found(root: str, task: str, faults: list[str]) -> None:
         write_text(path, updated)
 
 
+def add_task(root: str, slug: str, goal: str, acceptance: str, feedback: str) -> None:
+    """Adds a task the pipeline itself asks for at the end of the list."""
+    path = os.path.join(root, TASKS)
+    number = max((int(task.id.split("-")[1]) for task in read_tasks(root)), default=0) + 1
+    text = (
+        f"### task-{number:02d}-{slug}: {goal}\n\n- Acceptance:\n  - {acceptance}\n- Spec section: none, the spec does not "
+        "change\n- Tests: none, the existing ones prove it\n- Documentation to update: none, unless the behavior changes\n"
+        f"- Feedback (1): {' '.join(feedback.split())}\n- Status: To do\n- Depends on: none\n- Code files: what the "
+        "failures lead to\n"
+    )
+    write_text(path, f"{read_text(path).rstrip()}\n\n{text}")
+
+
 def next_task(tasks: list[Task]) -> Task | None:
     """The first task To do whose dependencies are all Done."""
     done = {task.id for task in tasks if task.status == "Done"}
