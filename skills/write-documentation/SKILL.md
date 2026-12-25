@@ -9,7 +9,7 @@ user-invocable: false
 
 Say what one system does, as it is now. A system is a set of rules that work together, not a folder. One document each, named after it in lower case with hyphens: `docs/documentation/player-switching.md`.
 
-Read the document if it exists, the code the task changed, and `docs/system-map.md`. Write what the code does. The spec says only what was planned.
+Read the document if it exists, the code the task changed, and `docs/system-map.md`. Write what the code does. The spec says only what was planned. In a document that exists, check every line under Limitations and placeholders and Stubs and fakes against the code of today, whoever built it, and take out or correct each one that is no longer true.
 
 ```markdown
 # <System>
@@ -54,6 +54,6 @@ Last modified: <today>
 - No code, no story, no how-to. One fact lives in one document; the others link to it.
 - Over 150 lines it has become two systems. Split it, and fix the links. When two systems become one, one document stays, and links to the other lead there.
 
-A new document gets a line under Systems in `docs/system-map.md`; a deleted one loses its line and every link to it. Leave the map's other sections alone.
+A new document gets a line under Systems in `docs/system-map.md`; a deleted one loses its line and every link to it. Set the map's `Last modified` when you change it, and leave its other sections alone.
 
 Then read the document once against these rules, and fix what fails.

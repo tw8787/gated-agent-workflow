@@ -25,7 +25,7 @@ git checkout <milestone-branch>
 python .claude/workflow publish merge <feature-branch>
 ```
 
-If the first command failed, the milestone branch had commits the feature did not: run the whole suite again on the merged code, and stop if it is red. The merge is only here, so the user can direct the fix.
+If the first command failed, the milestone branch had commits the feature did not: run the whole suite again on the merged code, and stop if it is red. Leave the merge as it is, and name the commits the milestone branch had that the feature did not. The merge is only here, so the user can direct the fix.
 
 A conflict is the user's to resolve. Stop, say which files, and tell them to commit the merge and invoke this again.
 

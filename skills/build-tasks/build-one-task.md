@@ -20,7 +20,7 @@ If the task has no acceptance criteria, report `needs_input`. Read the task's se
 
 ## 3. Test first
 
-Write the tests the task lists, one for each criterion. A test checks every part of its Then: what must happen, what must not (nothing fires, nothing is lost), and which item or enemy it happened to. Run only those files, and see each new test fail for the reason you expect. A run with zero tests is not red, and when fewer tests ran than the files hold, some were skipped: find out why. No code before that.
+Write the tests the task lists, one for each criterion. A test checks every part of its Then: what must happen, what must not (nothing fires, nothing is lost), and which item or enemy it happened to. When the spec fixes an order, a test checks the order. Run only those files, and see each new test fail for the reason you expect. A run with zero tests is not red, and when fewer tests ran than the files hold, some were skipped: find out why. No code before that.
 
 **A test that is green before there is code** shows behavior that exists: a criterion marked `(no-change)`, or work of an earlier task. Prove that the test can fail: break the code on purpose, see it red, undo the break, see it green. Keep it, and name in the commit's body the code that already did it, and say that the test was seen to fail. A test that cannot be made to fail proves nothing: report `blocked`.
 
@@ -42,14 +42,14 @@ Make the tests pass, then clean up with them green.
 
 ## 5. Lint, and read what you wrote
 
-Run `lint` on every file you changed until it is clean. Then read those files whole, twice:
+Run `lint` on every file you changed until it is clean. Split a file that is too long or holds too many tests; do not turn the rule off. Then read those files whole, twice:
 
 - against the conventions' own checklist, and against the section of the conventions for each kind of thing your code does, such as reading input, loading a file, signals, or errors. Copying how a nearby file breaks one is still breaking it.
-- against your own change: every comment near it, and every comment on what you changed, still says what is true, also in the lists of who uses a class. An event or a function does what its comment says every time it runs, during set-up too.
+- against your own change: every comment near it, and every comment on what you changed, still says what is true, also in the lists of who uses a class. No comment names a decision by its number. An event or a function does what its comment says every time it runs, during set-up too.
 
 ## 6. Write it down
 
-If the behavior changed, invoke `write-documentation` once for each document the task names. When it names none, report `needs_input`. Then look at every limitation you were about to write or have written: is it something a user would call a fault? Then it is one. If this task built it, fix it now, test first; if it was there before, put it in `found`. Then match every line of behavior you added or changed to a test that fails if it breaks. When there is none: if it is behavior, add the test, and prove that it can fail; if it is a detail of the code, take the line out. How something looks, where no test can see it, stays.
+If the behavior changed, invoke `write-documentation` once for each document the task names. When it names none, report `needs_input`. Then search `docs/documentation/` for each class, function, and constant you added or changed, and for what the feature now does: a line there that your work made untrue is yours to correct, and a new part of a system is added to its document, named by the task or not. Then look at every limitation you were about to write or have written: is it something a user would call a fault? Then it is one. If this task built it, fix it now, test first; if it was there before, put it in `found`. Then match every line of behavior you added or changed to a test that fails if it breaks. When there is none: if it is behavior, add the test, and prove that it can fail; if it is a detail of the code, take the line out. How something looks, where no test can see it, stays.
 
 ## 7. Run everything once
 

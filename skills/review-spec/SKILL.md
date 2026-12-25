@@ -19,7 +19,7 @@ Evidence quotes the spec and what it conflicts with, or says that no source exis
 
 ## Checklist
 
-First trace the spec: for every scope bullet, section, and constant, note the pick, the feature line, the decision, or the document it comes from. Then list what the spec changes or removes (types, signatures, events, constants, the structure of a file or a scene, table entries, behavior the documents state), and search the code, the scenes and data files, and the tests for what reads each. For a spec, the effect of a finding is what goes wrong when it is built as written on the code of today.
+First trace the spec: for every scope bullet, section, and constant, note the pick, the feature line, the decision, or the document it comes from. Then list what the spec changes or removes (types, signatures, events, constants, the structure of a file or a scene, table entries, behavior the documents state), and search the code, the scenes and data files, and the tests for what reads each. For each one, write down for yourself: every place that reads it; every test that uses it or asserts the old behavior, test by test, and whether it passes unchanged; and what the spec says about each. A file named in an Existing test table is not enough: its expectation must cover every test in that file that breaks, also one that only calls a function the spec removes. For a spec, the effect of a finding is what goes wrong when it is built as written on the code of today.
 
 **1. Does it contradict something?**
 
@@ -55,6 +55,7 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 - a criterion that covers more than its author meant, so that it cannot hold as written;
 - something it relies on that is not in the code and that no section builds;
 - a second path or copied logic, where it could use something the code already has;
+- a rule that goes through cases and leaves one out: for an event, take every place, target, and state it can meet (released over a slot, over the rest of the interface, outside the window), and find what the spec says happens. "The rest is obvious" is a gap;
 - a missing edge case: no input, an empty or full state, a value at its limit, a target that is gone;
 - a number without a unit, or that is not in Constants;
 - anything a build run would have to invent: a name, a signature, how time or chance or a reference reaches the code;

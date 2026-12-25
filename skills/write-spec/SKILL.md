@@ -18,7 +18,7 @@ Stop and say so when one of these is missing, or when a question that changes wh
 List every existing thing the feature changes, replaces, or removes: a class, a function, a signal or event, a constant's value, a table, an input, a node or an element that other code holds or finds by its path, a rule the documentation states. Search the code and the tests for what reads each one. Put what you find in the section that causes it:
 
 - Each reader that must change, or must keep working, and what happens to it. Behavior that must stay gets a criterion marked `(no-change)`.
-- Each existing test that contradicts the new behavior, by file and name, with its new expectation. A task may change only the tests it lists, so a test the spec does not name blocks the build.
+- Each existing test that contradicts the new behavior or uses something the feature removes, by file and name, with its new expectation. A task may change only the tests it lists, so a test the spec does not name blocks the build.
 - The names several sections share, with their file and signature. Separate runs build the sections, and would invent two.
 
 ## 2. Write it

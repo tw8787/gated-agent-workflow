@@ -19,7 +19,7 @@ The user's yes in `release-check` is the approval for every merge and push here.
 
 When you resume and the merge is done but the version is not set, run the whole suite on `<main>` first, and stop if it is red: resolving a conflict may have changed the code.
 
-**4. Merged.** Check out `<main>`, and `publish merge <milestone-branch>`. If `<main>` had commits the milestone did not (`git merge-base --is-ancestor <main> <milestone-branch>` failed before the merge), run the whole suite again, and stop if it is red: leave the merge as it is, and name the commits `<main>` had that the milestone did not. A conflict is the user's to resolve.
+**4. Merged.** Check out `<main>`, and `publish merge <milestone-branch>`. If `<main>` had commits the milestone did not (`git merge-base --is-ancestor <main> <milestone-branch>` failed before the merge), run the whole suite again, and stop if it is red: leave the merge as it is, and name the commits `<main>` had that the milestone did not. A conflict is the user's to resolve: stop, name the files, and tell them to commit the merge on `<main>` and invoke `/release-check` again.
 
 **5. Versioned.** Set the version file and the version line of `README.md` to `X.Y.Z`. Commit as `chore(version): Release X.Y.Z`.
 
