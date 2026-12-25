@@ -28,6 +28,9 @@ def main() -> int:
         if process.returncode:
             failed = True
             print(output)
+            if os.environ.get("GITHUB_ACTIONS"):  # as annotations, failures can be read without opening the log
+                message = output[-3500:].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+                print(f"::error title={name}::{message}")
     return 1 if failed or not running else 0
 
 

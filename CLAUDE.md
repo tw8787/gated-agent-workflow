@@ -8,7 +8,7 @@ Projects link to `workflow/` and `skills/` in this repository. A change to `main
 git config core.hooksPath .githooks    # once per clone: enables the commit checks
 python tests/run_all.py                # all tests, without dependencies
 python tests/test_scenarios.py <name>  # one pipeline scenario
-ruff check . && ruff format .          # version pinned in .github/workflows/test.yml
+ruff check . && ruff format .          # version pinned in .github/workflows/ci.yml
 ```
 
 ## Constraints
