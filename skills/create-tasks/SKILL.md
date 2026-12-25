@@ -17,7 +17,7 @@ Slice each section under Design details into one to three tasks. A task is one p
 ```markdown
 # Tasks: Feature <nn>: <title>
 
-Date: <today>
+Date: <the day it was created>
 Spec: [spec](spec.md)
 
 ### task-01-<slug>: <what is true when it is done>
@@ -39,7 +39,7 @@ Spec: [spec](spec.md)
 
 ## No task with nothing to build
 
-Go through the tasks in order. When earlier work already meets a criterion, move it, with its test, to the task that does. When the code already meets one, the spec should mark it `(no-change)`; if it does not, stop and say so. A task left with nothing is deleted, and its id taken out of every Depends on.
+Go through the tasks in order; when the spec changed, only the ones you added or updated. When earlier work already meets a criterion, move it, with its test, to the task that does. When the code already meets one, the spec should mark it `(no-change)`; if it does not, stop and say so. A task left with nothing is deleted, and its id taken out of every Depends on.
 
 ## Tasks for a spec that changed
 
@@ -47,7 +47,7 @@ Slice the whole spec again, and compare by section and criteria, not by prose.
 
 - **The same:** leave the task as it is.
 - **Changed, and the task is Done:** add a new task with the new criteria. A Done task is never opened again: its work is committed.
-- **Changed, and it is not Done:** update the task in place.
+- **Changed, and it is not Done:** update its criteria, tests, documents, and files in place. It keeps its id and its Status.
 - **New:** add a task with the next number, where it must be built. Numbers are never changed.
 - **Gone, and not Done:** remove the task. **Gone, and Done:** keep it, and add `- Found: <the code it left, and that its section is gone>`, so that the user decides about it.
 
@@ -55,7 +55,7 @@ Edit the file; do not write it anew.
 
 ## When the user invokes it at the stage Build
 
-Change nothing. Compare the criteria of the spec and the tasks word for word, in both directions, and report every difference. Each goes back to `/user-review`.
+Change nothing. Compare the criteria of the spec and the tasks word for word, in both directions, and report every difference. Each goes back to `/user-review` as a major change, so that the tasks are derived again.
 
 ## Check, then stop
 

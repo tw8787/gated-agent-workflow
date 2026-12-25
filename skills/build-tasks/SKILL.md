@@ -20,7 +20,7 @@ Run `python .claude/workflow status`.
 
 ## 2. Take the user's direction
 
-Read `.workflow/handoff-note.md`. Say in plain words what stopped the task, what was tried, and what you recommend. If the user gave a direction with the command, use it. Otherwise ask, and wait. "Retry as is" is the right one when nothing in the task failed, such as a usage limit.
+Read `.workflow/handoff-note.md`. Say in plain words what stopped the task, what was tried, and what you recommend. If the user gave a direction with the command, use it. Otherwise ask, and wait. "Retry as is" is the right one when nothing in the task failed, such as a usage limit that has since reset.
 
 **When the pipeline's check refused a change to a test, look at the change before you suggest anything.** Say whether the test itself changed, only a helper it uses, or neither. Neither means the check is wrong: say that, and do not list tests to get past it. The Tests line is what protects the tests, so only the user widens it. Suggest it only when the change is right, and name each test.
 
@@ -28,7 +28,7 @@ Do not fix the code here, however small the fix is: the next run does it, test f
 
 Then, in this order:
 
-1. Add the direction to the note under `## Direction from the user`. The next run reads it. If there is no note for this task, write one that begins with the task's full id.
+1. Add the direction, in the user's own words, to the note under `## Direction from the user`. The next run reads it. If there is no note for this task, write one that begins with the task's full id.
 2. If the direction lets the task change an existing test, add that test to the task's Tests line, and every other test that uses a helper the change touches.
 3. Set the task's Status to `To do`. Change nothing else in the list. The pipeline deletes the note when the task is done.
 

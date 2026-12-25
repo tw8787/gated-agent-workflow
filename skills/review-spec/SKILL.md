@@ -9,7 +9,7 @@ user-invocable: false
 
 Checks `.workflow/spec.md` before anyone builds from it. `.claude/workflow/reviewing.md` holds how a run goes; this holds what to check.
 
-**What to read:** the spec, its Picks included; the feature document and the milestone document; the index of `docs/decisions.md`, then every entry the spec touches (search the file for each system, constant, and rule it changes); `docs/system-map.md`; the documentation of the systems it touches; and, of the code, only the parts it names and what reads them.
+**What to read:** the spec, its Picks included; the feature document and the milestone document; the index of `docs/decisions.md`, then every entry the spec touches (search the file for each system, constant, and rule it changes); `docs/system-map.md`; the documentation of the systems it touches; and, of the code, only the parts it names, the files the documents of its systems list, and what reads them.
 
 If the feature document or the milestone document is missing, report `blocked`. A pick is settled, and wins over the feature document. A stale line in the feature document is never a finding.
 
@@ -19,7 +19,7 @@ Evidence quotes the spec and what it conflicts with, or says that no source exis
 
 ## Checklist
 
-First trace the spec: for every scope bullet, section, and constant, note the pick, the feature line, the decision, or the document it comes from. Then list what the spec changes or removes (types, signatures, events, constants, the structure of a file or a scene, table entries, behavior the documents state), and search the code and the tests for what reads each. For a spec, the effect of a finding is what goes wrong when it is built as written on the code of today.
+First trace the spec: for every scope bullet, section, and constant, note the pick, the feature line, the decision, or the document it comes from. Then list what the spec changes or removes (types, signatures, events, constants, the structure of a file or a scene, table entries, behavior the documents state), and search the code, the scenes and data files, and the tests for what reads each. For a spec, the effect of a finding is what goes wrong when it is built as written on the code of today.
 
 **1. Does it contradict something?**
 
@@ -35,6 +35,7 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 
 - something reads a thing it changes or removes, and the spec does not say what happens to it;
 - behavior that must stay has no criterion marked `(no-change)`;
+- a criterion whose outcome is that nothing changes, also for a guard or a limit of the new behavior, is not marked `(no-change)`, or was left out because its test would pass before there is code;
 - an existing test must change, and the spec does not name it and its new expectation;
 - a shared part changes for the others that use it, with no pick or decision that allows it.
 
@@ -59,6 +60,8 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 - an order that builds a section before one it needs;
 - something under Try it that a test could prove;
 - an open question, an assumption that does not say what would decide it and what changes if it is wrong, or two words for one thing (minor when it changes nothing that is built).
+
+Minor: "should" where MUST or MAY is meant, code, a convention written out again, or a section that is missing, added, or out of order.
 
 **5. Is it short enough?** Up to ten pages of prose, about 5,000 words without tables. Over that, the finding is to split the feature.
 

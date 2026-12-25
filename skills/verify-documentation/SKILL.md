@@ -9,7 +9,7 @@ user-invocable: false
 
 Many runs wrote the documents, each seeing its own part. Look at them together, once, before the review.
 
-Read `.workflow/tasks.md`, `docs/system-map.md`, and the documents. Read of the code what you need to confirm a line. The feature branch must be checked out.
+Read `.workflow/spec.md`, `.workflow/tasks.md`, `docs/system-map.md`, and the documents. Read of the code what you need to confirm a line. The feature branch must be checked out.
 
 ## 1. What was built since
 
@@ -24,9 +24,9 @@ For each document the feature changed:
 - each dependency is one the code really has, and none is missing;
 - each link, there and in the system map and the milestone document, leads to a file and a heading that exist. Feature documents are left alone.
 
-In all other documents, check the links, and that every code and test file they list still exists. When a system is gone from the code, delete its document and every link to it. Every document a task names exists, and every system that was built has one.
+In all other documents, check the links, and that every code and test file they list still exists. When a system is gone from the code, delete its document and every link to it. Every document a task names exists, and every system the spec built has one.
 
-Fix what is a matter of a list or a link. What a document says about behavior is not yours to rewrite, and neither is a document that is missing. Put each such problem in `problems`, one entry each with its document, however many there are: the review takes them from there. A document over 150 lines is one too: it must be split.
+Fix what is a matter of a list or a link. What a document says about behavior is not yours to rewrite, and neither is a document that is missing. Put everything you do not fix in `problems`, faults of form included, one entry each with its document, however many there are: the review takes them from there. A document over 150 lines is one too: it must be split.
 
 ## 3. The system map
 
@@ -42,6 +42,8 @@ Rebuild Relationships from the Dependencies of all documents. Add what this feat
 ## Build order
 - <Milestone> / <feature>: <systems, in the order they were built>
 ```
+
+If it has a `Last modified` line, set it to today.
 
 ## 4. Commit
 

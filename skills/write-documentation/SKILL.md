@@ -47,6 +47,7 @@ Last modified: <today>
 - A rule someone could break needs a test. The task run checks that after you.
 - Link a rule to the decision behind it: `([decision](../decisions.md#its-title))`. Do not repeat the reason.
 - **A limitation is never a fault in disguise.** Before you write one, search the spec and the decisions for it. When either rules the behavior out, it is a bug: fix it if this task built it, or report it as found.
+- Mark a constant PLACEHOLDER only when its value is a guess, and list it under Limitations and placeholders too, with what would decide it or when.
 - Do not write down what depends on this system: the system map derives it.
 - A dependency whose document does not exist yet is named in plain text, and says so.
 - One word for each thing, the same in every document. Never name the spec or a task.
@@ -54,3 +55,5 @@ Last modified: <today>
 - Over 150 lines it has become two systems. Split it, and fix the links. When two systems become one, one document stays, and links to the other lead there.
 
 A new document gets a line under Systems in `docs/system-map.md`; a deleted one loses its line and every link to it. Leave the map's other sections alone.
+
+Then read the document once against these rules, and fix what fails.

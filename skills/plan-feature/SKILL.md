@@ -15,7 +15,7 @@ Read, in this order: the feature document `stage` names; the index of `docs/deci
 
 - **No spec:** begin with step 2.
 - **A spec with `Status: draft`:** an interview was cut off. Play the picks back, confirm them, and go on with what is open.
-- **A finished spec:** go to step 4.
+- **A finished spec:** play the picks back in a few lines, ask whether a change is missing, and go to step 4.
 
 The feature branch must be checked out.
 

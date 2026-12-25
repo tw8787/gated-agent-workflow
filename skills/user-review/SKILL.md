@@ -21,13 +21,13 @@ Take the feedback in any form, one thing or many. Add to it:
 
 Mention the findings the review rejected, so they can overrule one.
 
-If something is too vague to act on, ask what they did, what they saw, and what they expected. Then show the whole list and ask whether that is all. Feedback comes in waves: change nothing before they say yes.
+If something is too vague to act on, ask what they did, what they saw, and what they expected, and, when that does not say it, how they will know that it is fixed. Then show the whole list and ask whether that is all. Feedback comes in waves: change nothing before they say yes.
 
 **When they simply accept,** and nothing on the list needs work, go to step 5. "Looks good so far" is not an acceptance. Ask.
 
 ## 2. Sort
 
-Search the spec, the decisions, and the documentation for each thing they found by using the feature, and name what it is. You name it: never ask the user to.
+Search the spec, the decisions, and the documentation for each thing they found by using the feature, and name what it is, and what that rests on: what a defect contradicts or broke, the case a gap leaves open, or where the behavior was decided. You name it: never ask the user to.
 
 - **Defect:** it contradicts something decided, crashes, or breaks what worked. The workflow failed. Say in one line how it got through, and which test will stop it from coming back. If the same kind came back before (`git log --grep="Found by playing"`), one test is not enough: propose a lasting check to the user. Only propose it: it is a change to the workflow, and not made here.
 - **Gap:** no one had decided it. The plan missed a case.
@@ -54,7 +54,7 @@ One at a time, each with the smallest change that fixes it:
 
 - Edit its task: the criterion, the tests, the value. A defect always adds its test, unless no test can see it, such as a look or a feel: then say so.
 - Edit the spec to match, in Design details and Constants. A criterion reads word for word the same in the task and in the spec. If it changes a pick, or replaces a line of the feature document, change or add the pick. The feature document itself is never edited.
-- Add `- Feedback (<n>): <what they said, in one line>`, where n counts how often this same thing came up. For a defect, end it with `Got through: <why>`. For a change of structure only, begin it with `refactor, no behavior change`, and leave the spec alone.
+- Add `- Feedback (<n>): <what they said, in one line>`, where n counts how often this same thing came up. It is only information: a thing may come back as often as it has to. For a defect, end it with `Got through: <why>`. For a change of structure only, begin it with `refactor, no behavior change`, and leave the spec alone.
 - Set the task's Status to `To do`.
 - Do not touch the code. The run needs to see its new test fail first.
 

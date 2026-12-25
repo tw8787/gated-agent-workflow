@@ -60,10 +60,10 @@ First trace it. Match every criterion to its test, and read that test: does it s
 - code nothing uses any more;
 - a comment that says what the code does not do.
 
-**5. Do the documents say what is true?**
+**5. Do the documents say what is true?** When the document is right and the code breaks it, the finding is about the code.
 
 - a value, a behavior, or a count the code no longer has: search `docs/` for every name and value that changed;
-- a "not yet" that has been built;
+- a "not yet" that has been built, or a line that says a system has no document when it has one;
 - a file or a test missing from a system's lists.
 
 The relationships and the build order in `docs/system-map.md` are rebuilt later. They are not a finding.

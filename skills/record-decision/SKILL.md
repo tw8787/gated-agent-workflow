@@ -28,7 +28,7 @@ Record one decision the user has made. It is in the context: what was decided, w
    - **<The option>:** <why it lost, in one sentence.>
    ```
 
-   A decision is known by its title, so no two are the same, and there are no numbers. Say what was decided, not what was not, in the present tense and in the words the documentation uses. Name systems and ideas, not files, tasks, or vendors. Link only to other entries or to a milestone.
+   A decision is known by its title, so no two are the same, and there are no numbers. Say what was decided, not what was not, in the present tense and in the words the documentation uses. Name systems and ideas, not files, tasks, or vendors. Link only to other entries, to a feature document, or to a milestone. When a source matters, say what kind it is, not its name.
 3. Add a row to the index: the linked title, and the date.
 4. If it replaces an entry, delete that entry and its row. Search `docs/documentation/`, `docs/system-map.md`, and the file itself for links to the old title (`#` and the title in lower case, with hyphens for spaces and no punctuation), and point them at the new one.
 5. If the user withdrew a decision and nothing replaces it, delete its entry and its row, and remove or repoint every link to it.
