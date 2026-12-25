@@ -87,6 +87,7 @@ With `"adapter": "command"`, the commands are given in `command`. `python .claud
 |---|---|
 | `test` | Runs the full suite and writes a JUnit report to `{junit}`. Test files are appended to run part of it |
 | `test_name` | Appended to run the single test `{name}` |
+| `prepare` | Commands that make a new checkout ready for its tests, such as `[["npm", "ci"]]`. They run only in the clean copies that the workflow tests, never in the project itself |
 | `lint` | One or more commands. Each receives the files in place of `{files}` and fails when it finds a problem |
 | `lint_files` | A pattern for the files to lint |
 | `test_files` | A pattern for the files that contain tests |

@@ -33,6 +33,8 @@ A task run writes the tests, the code, and the documentation, and proposes commi
 
 The pipeline makes the commits only after every check has passed. The project's own Git hooks run as usual. The reason for a blocked task is recorded in `.workflow/handoff-note.md`.
 
+When every task is complete, the suite also runs in a clean copy of the last commit, which contains only what Git contains. A failure there becomes a fix task. If that does not resolve it, the user is asked.
+
 ## Reviews
 
 The spec, the build, and the documentation are each reviewed in an evaluator-optimizer loop: independent agents evaluate the work, accepted findings are applied, and the changes are evaluated again.

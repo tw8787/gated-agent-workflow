@@ -144,6 +144,7 @@ The complete output of each test run is stored in `artifacts/`.
 | "tests that passed before no longer run" | A setting or a shared file switches the named tests off. If they are meant to go, state in `/build-tasks` that the task may remove them |
 | "the run changed the plan" | The spec and the tasks were restored, and the version of the run is in `.workflow/changed-plan/`. State in `/build-tasks` what the plan should say, or retry as is |
 | "changed after the review" | Undo the change, or commit it, run `reviews <kind> recheck`, and start the pipeline again. Only the change is reviewed |
+| "No test could run in a clean copy" | The project needs a step such as installing packages first. Give it under [`prepare`](configuration.md#test-and-lint-commands) |
 | "used all its turns" | The task is too large or unclear. State how to divide it, or supply what is missing |
 | A usage limit is reached | The pipeline waits and continues. To stop instead, set `usage_limit.action` to `stop` |
 | The session was closed or the computer restarted | Run the skill of the current stage again. Partial work is kept |
