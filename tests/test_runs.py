@@ -13,9 +13,10 @@ from datetime import datetime
 
 import harness
 import scenarios as s
+from support import ProjectTest
 
 from workflow.agents.runner import limit_wait_seconds
-from workflow.core import desktop, schema
+from workflow.core import desktop, reviews, schema
 from workflow.pipeline import release_check
 
 WEAKER = s.TESTS.replace("assert _make() == 1", "pass")
@@ -167,6 +168,75 @@ class ReviewTest(Case):
         self.assertEqual(self.round("build", [], s.ONE, [added])[0]["reviews"], {"build": "clean"})
         self.assertEqual(self.round("build", [], s.ONE, [s.write("src/a.py", "# x\n")])[0]["exit"], 1)
         self.assertEqual(self.round("build", [], s.ONE, [s.write(".workflow/spec.md", "# x\n")])[0]["exit"], 1)
+
+
+class ReviewedTest(ProjectTest):
+    """A finished review holds only for what it saw."""
+
+    def setUp(self):
+        super().setUp()
+        self.git_project()
+        self.git("checkout", "-q", "-b", "feature-01-x")
+
+    def moved(self, stage):
+        result = self.workflow("stage", "--to", stage)
+        self.assertEqual(result.returncode == 0, self.stage_now()["stage"] == stage)
+        return result.stdout
+
+    def commit(self, path, text="changed = 1\n"):
+        self.write(path, text)
+        self.git("add", path)
+        self.git("commit", "-q", "-m", "chore(x): Change")
+
+    def test_a_spec_changed_after_its_review_is_not_approved(self):
+        self.stage("Planning", last="Feature")
+        self.write(".workflow/spec.md", "# Spec\n\nTen.\n")
+        reviews.finish(self.root, "spec", "clean")
+        self.write(".workflow/spec.md", "# Spec\n\nTwelve.\n")
+        self.assertIn("reviews spec recheck", self.moved("Tasks"))
+        self.write(".workflow/spec.md", "# Spec\n\nTen.  \n\n")
+        self.assertIn("Stage: Tasks", self.moved("Tasks"))
+
+    def test_a_build_changed_after_its_review_is_not_accepted(self):
+        self.stage("User Review", last="Build")
+        self.task("Done")
+        reviews.finish(self.root, "build", "clean")
+        for path in ("docs/decisions.md", "README.md"):
+            self.commit(path)
+        self.assertEqual(reviews.changed_since(self.root, "build"), [])
+        self.write("a.py", "x = 1\n")
+        self.assertIn("a.py changed after the review of the build", self.moved("Documentation"))
+        self.commit("a.py")
+        self.assertIn("reviews build recheck", self.moved("Documentation"))
+        self.git("rm", "-q", "a.py")
+        self.git("commit", "-q", "-m", "chore(x): Undo")
+        self.assertIn("Stage: Documentation", self.moved("Documentation"))
+
+    def test_a_document_changed_after_its_review_counts(self):
+        reviews.finish(self.root, "documentation", "clean")
+        self.commit("docs/decisions.md")
+        self.assertEqual(reviews.changed_since(self.root, "documentation"), [])
+        self.commit("docs/documentation/a.md")
+        self.assertEqual(reviews.changed_since(self.root, "documentation"), ["docs/documentation/a.md"])
+
+    def test_the_pipelines_own_fixes_are_carried_over_and_nobody_elses(self):
+        reviews.finish(self.root, "build", "clean")
+        start = self.git("rev-parse", "HEAD").strip()
+        self.commit("fix.py")
+        reviews.carry_over(self.root, start)
+        self.assertEqual(reviews.changed_since(self.root, "build"), [])
+        self.commit("mine.py")
+        start = self.git("rev-parse", "HEAD").strip()
+        self.commit("fix.py", "y = 2\n")
+        reviews.carry_over(self.root, start)
+        self.assertEqual(reviews.changed_since(self.root, "build"), ["fix.py", "mine.py"])
+
+    def test_a_review_that_is_off_or_older_holds(self):
+        reviews.finish(self.root, "build", "skipped")
+        self.commit("a.py")
+        self.assertEqual(reviews.changed_since(self.root, "build"), [])
+        self.write(".workflow/reviews/spec/result.json", {"result": "clean"})
+        self.assertEqual(reviews.changed_since(self.root, "spec"), [])
 
 
 class ReleaseCheckTest(Case):

@@ -7,6 +7,7 @@ documentation:
     round-<n>-triage.json         the verdict on every finding
     round-<n>-base.txt (or .md)   what the next round compares with
     recheck.txt (or .md)          set when only what changed since is checked
+    reviewed.txt (or .md)         what a finished review holds for: the commit, or the spec itself
     answers.json                  the user's answers to the open questions
     result.json                   how the review ended
 
@@ -18,7 +19,17 @@ import os
 import re
 
 from workflow import SCHEMA_VERSION
-from workflow.core.files import head, read_json, read_text, write_json, write_text
+from workflow.core import layout
+from workflow.core.files import (
+    GitError,
+    changed_paths,
+    git,
+    head,
+    read_json,
+    read_text,
+    write_json,
+    write_text,
+)
 from workflow.core.paths import REVIEWS, SPEC
 
 KINDS = ("spec", "build", "documentation")
@@ -78,8 +89,54 @@ def is_finished(root: str, kind: str) -> bool:
 
 
 def finish(root: str, kind: str, how: str) -> None:
-    """Ends the review."""
+    """Ends the review, and records what it holds for. One that was turned off holds for whatever there is."""
+    if how != "skipped":
+        _save_base(root, kind, "reviewed")
     write_json(os.path.join(folder(root, kind), "result.json"), {"schema": SCHEMA_VERSION, "result": how})
+
+
+def _reviewed(root: str, kind: str) -> str:
+    return read_text(os.path.join(folder(root, kind), _base_name(kind, "reviewed")))
+
+
+def changed_since(root: str, kind: str, commit: str = "") -> list[str]:
+    """What changed after the finished review, so that it no longer holds. Up to a commit, or up to now.
+
+    Documents do not count for the review of the build: decisions are recorded after it, and
+    the documentation has a review of its own, for which only the decisions do not count.
+    """
+    reviewed = _reviewed(root, kind)
+    if not reviewed:
+        return []
+    if kind == "spec":
+
+        def lines(text: str) -> list[str]:
+            return [line.rstrip() for line in text.strip().split("\n")]
+
+        return [] if lines(reviewed) == lines(read_text(os.path.join(root, SPEC))) else [SPEC]
+    try:
+        names = git(root, "diff", "--name-only", "--no-renames", "-z", reviewed.strip(), commit or "HEAD").split("\0")
+    except GitError:
+        return ["the history"]  # the reviewed commit is gone
+    changed = {name for name in names if name} | (set() if commit else set(changed_paths(root)))
+    places = layout.load(root)
+
+    def counts(path: str) -> bool:
+        if kind == "documentation":
+            return path != places.path("decisions")
+        return not places.is_document(path) and not ("/" not in path and path.endswith(".md"))
+
+    return sorted(filter(counts, changed))
+
+
+def carry_over(root: str, start: str) -> None:
+    """Lets the finished reviews hold for what the pipeline has just committed on top of the start commit.
+
+    These are the fixes a review asked for, checked like every task. A change somebody else made is not carried over.
+    """
+    for kind in ("build", "documentation"):
+        if is_finished(root, kind) and _reviewed(root, kind) and not changed_since(root, kind, start):
+            _save_base(root, kind, "reviewed")
 
 
 def _base_name(kind: str, name: str) -> str:
@@ -92,18 +149,23 @@ def is_recheck(root: str, kind: str) -> bool:
 
 
 def start_recheck(root: str, kind: str) -> str:
-    """Puts the last review aside and starts one that checks only what changes from now on.
+    """Puts the last review aside and starts one that checks only what changed since it.
 
     Returns the folder the last one is kept in, or "" when there was none.
     """
     current, kept = folder(root, kind), ""
+    # A review that never ended leaves its own base, or a change made before it would be missed.
+    base = _reviewed(root, kind) or read_text(os.path.join(current, _base_name(kind, "recheck")))
     if os.path.isdir(current):
         used = [
             int(name.rsplit("-", 1)[1]) for name in glob.glob(glob.escape(current) + "-pass-*") if name[-1].isdigit()
         ]
         kept = f"{current}-pass-{max(used, default=0) + 1}"
         os.rename(current, kept)
-    _save_base(root, kind, "recheck")
+    if base:
+        write_text(os.path.join(current, _base_name(kind, "recheck")), base)
+    else:
+        _save_base(root, kind, "recheck")
     return kept
 
 

@@ -412,6 +412,22 @@ SCENARIOS = {
             *clean_round("build", 2),
         ],
     },
+    "pipeline-builds-a-minor-fix-after-the-last-round": {
+        "run": "pipeline",
+        "stage": "Documentation",
+        "files": {
+            ".workflow/tasks.md": task_file(task(1, status="Done")),
+            ".workflow/reviews/documentation/verified.json": "{}\n",
+        },
+        "claude": [
+            *round_with(
+                "documentation",
+                [verdict("A", severity="minor")],
+                [write(".workflow/tasks.md", task_file(task(1, status="Done"), task(2)))],
+            ),
+            build(2),
+        ],
+    },
     "pipeline-verifies-documentation-to-the-end": {
         "run": "pipeline",
         "stage": "Documentation",

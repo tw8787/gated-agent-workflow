@@ -192,6 +192,14 @@ class ReviewTest(StatusCase):
         self.assertIn("recheck.md", reviews.scope_note(self.root, "spec", 1))
         self.assertIn("spec-pass-2", reviews.start_recheck(self.root, "spec"))
 
+    def test_a_recheck_compares_with_what_was_reviewed(self):
+        self.write(".workflow/spec.md", "reviewed")
+        reviews.finish(self.root, "spec", "clean")
+        self.write(".workflow/spec.md", "changed first")
+        for _ in range(2):  # also when the recheck is asked for twice
+            reviews.start_recheck(self.root, "spec")
+            self.assertEqual(self.read(".workflow/reviews/spec/recheck.md"), "reviewed")
+
 
 if __name__ == "__main__":
     unittest.main()

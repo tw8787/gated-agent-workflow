@@ -13,7 +13,7 @@ import os
 import time
 
 from workflow.agents.runner import WHY_FAILED, Run, run_agent
-from workflow.core import layout, project, rules, settings, state
+from workflow.core import layout, project, reviews, rules, settings, state
 from workflow.core.files import GitError, current_branch, git, head, read_text, remove, write_text
 from workflow.core.paths import CHANGED_PLAN, HANDOFF, SPEC, TASKS, skill
 from workflow.core.tasks import Task, add_found, next_task, read_tasks, set_status
@@ -227,6 +227,7 @@ class Build:
         except GitError as error:
             detail = f"The task passed every check, but a commit failed. A commit hook is never bypassed. {error}"
             raise self.block(task, "a commit failed", detail, run) from error
+        reviews.carry_over(self.root, start)
         if suite:
             passing.save(self.root, suite.passed)
         self.finish(task, run, tests, time.monotonic() - clock - run.wait_seconds, timed=bool(commits) and not resumed)
