@@ -53,7 +53,7 @@ class Pipeline:
 
     def step(self, name: str, instruction: str) -> dict:
         """Runs one skill in a fresh run. Returns its result. A step that stops leaves a note for the next try."""
-        activity.update(self.root, activity=instruction.split(".")[0])
+        activity.update(self.root, activity=instruction.split(".")[0], doing=name)
         say(f"{name} started")
         model = settings.load(self.root).get("models.plan")
         note, title = os.path.join(self.root, HANDOFF), f"# Handoff note: {name}"
@@ -102,7 +102,8 @@ class Pipeline:
     def questions(self, kind: str) -> str:
         """A sentence about the review's open questions, or ""."""
         count = len(reviews.open_questions(self.root, kind))
-        return f" The review left {count} question(s) only you can answer." if count else ""
+        what = "a question" if count == 1 else f"{count} questions"
+        return f" The review left {what} for you to answer." if count else ""
 
     # --- The stages ---
 
@@ -193,7 +194,7 @@ def run(root: str, window: bool = True) -> int:
         desktop.keep_awake()
     try:
         with hold(root):
-            if window and chosen.get("notifications.window"):
+            if window and chosen.get("status_window"):
                 desktop.open_window(root)
             activity.update(root, reset=True, activity="Starting")
             requests.close(root)

@@ -13,7 +13,7 @@ from workflow.core import desktop, project, state
 from workflow.core.files import read_text
 from workflow.core.paths import LOCK
 from workflow.core.tasks import read_tasks
-from workflow.reporting import activity, estimate, events, requests
+from workflow.reporting import activity, estimate, events, phase, requests
 
 
 def lock_owner(root: str) -> int:
@@ -70,6 +70,9 @@ def snapshot(root: str) -> dict:
         "feature": where.feature.removesuffix(".md"),
         "milestone": where.milestone.removesuffix(".md"),
         "state": "running" if running else "waiting" if request else "idle",
+        "phase": phase.describe(root, where, current.get("doing", ""), running, bool(request)),
+        "steps": phase.steps(where, running),
+        "waiting": current.get("waiting") if running else None,
         "activity": current.get("activity", "") if running else "",
         "step": current.get("step", "") if running else "",
         "run": run if running and run["label"] else None,

@@ -101,8 +101,8 @@ Steps 2 to 6 are repeated for each feature of the milestone.
 | [Architecture](docs/architecture.md) | The pipeline, checks, guardrails, and code structure |
 | [Design decisions](docs/design-decisions.md) | How this workflow differs from others, and why |
 | [Status API](docs/status-api.md) | Reading status and events from other programs |
-| [Example feature](examples/split-a-bill/) | The files and commits produced for one small feature |
-| [Example status window](examples/status-window/) | A small program built on the status API |
+| [Example](examples/split-a-bill/) | The files and commits produced for one small feature |
+| [Status window](status-window/) | The optional progress display, built on the status API |
 
 ## Limitations
 

@@ -354,7 +354,7 @@ def run(root: str, window: bool = True) -> int:
         check.check_ready()
         if chosen.get("keep_awake"):
             desktop.keep_awake()
-        if window and chosen.get("notifications.window"):
+        if window and chosen.get("status_window"):
             desktop.open_window(root)
         check.run()
     except Locked as error:  # the request on disk belongs to the pipeline that holds the lock

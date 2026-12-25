@@ -13,10 +13,12 @@ import sys
 from xml.sax.saxutils import escape
 
 from workflow import REPOSITORY
+from workflow.core.files import read_text
+from workflow.core.paths import WINDOW
 
 QUIET = os.environ.get("WORKFLOW_QUIET") == "1"
 WINDOWS = os.name == "nt"
-STATUS_WINDOW = os.path.join(REPOSITORY, "examples", "status-window", "status_window.py")
+STATUS_WINDOW = os.path.join(REPOSITORY, "status-window", "status_window.py")
 
 _TOAST = """
 $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
@@ -104,12 +106,15 @@ def process_name(pid: int) -> str:
 
 
 def open_window(root: str) -> None:
-    """Opens the status window, a program of its own. Elsewhere than on Windows, says how to."""
-    if QUIET:
+    """Opens the status window, a program of its own that may be missing. One that is open is used again."""
+    if QUIET or not os.path.isfile(STATUS_WINDOW):
         return
     command = [sys.executable, STATUS_WINDOW, "--root", root]
     if not WINDOWS:
         print(f"Watch it live: {' '.join(command)}")
+        return
+    owner = read_text(os.path.join(root, WINDOW)).strip()
+    if owner.isdigit() and "py" in process_name(int(owner)):
         return
     try:
         subprocess.Popen(command, creationflags=subprocess.CREATE_NEW_CONSOLE)

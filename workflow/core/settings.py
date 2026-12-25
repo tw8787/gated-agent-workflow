@@ -26,7 +26,8 @@ DEFAULTS = {
     "usage_limit": {"action": "wait", "max_waits": 6},
     "budget": {"tokens_per_feature": 0},
     "runs": {"max_turns": 100, "retries": 2, "suite_timeout_seconds": 600},
-    "notifications": {"desktop": True, "window": True},
+    "notifications": {"desktop": True},
+    "status_window": True,
     "keep_awake": True,
     "main_branch": "main",
 }

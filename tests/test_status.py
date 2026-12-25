@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -70,7 +71,7 @@ class SnapshotTest(StatusCase):
         found = status.snapshot(self.root)
         self.assert_fits(found, "status")
         self.assertEqual((found["state"], found["stage"], found["tasks"]), ("idle", "", []))
-        self.assertIn("Not started", text.as_text(found))
+        self.assertIn("not started", text.as_text(found))
 
     def test_work_that_runs(self):
         self.git_project()
@@ -96,16 +97,50 @@ class SnapshotTest(StatusCase):
         for part in ("Test / feature-01-x", "1 of 2 tasks", "task-02: Second", "Running tests", "Nothing needs you."):
             self.assertIn(part, shown)
 
-    def test_the_example_window_reads_only_the_api_and_ends_with_the_work(self):
+    def test_the_phase_tells_the_same_stage_apart(self):
+        self.git_project()
+        self.write(".workflow/pipeline.lock", f"{os.getpid()}\n")
+        for stage, doing, feedback, phase, current in (
+            ("Build", "task", False, "Building the feature", "Build"),
+            ("User Review", "review", False, "Reviewing the build", "Review"),
+            ("User Review", "task", False, "Fixing what the build review found", "Review"),
+            ("Build", "task", True, "Building the changes from your feedback", "Build"),
+            ("User Review", "review", True, "Reviewing the changes from your feedback", "Review"),
+            ("Tasks", "create-tasks", True, "Updating the tasks after your feedback", "Tasks"),
+            ("Documentation", "verify-documentation", False, "Checking the documentation", "Documentation"),
+            ("Documentation", "task", False, "Fixing what the documentation review found", "Documentation"),
+            ("Feature Closed", "", False, "Checking the milestone before its release", None),
+        ):
+            with self.subTest(phase):
+                self.stage(stage)
+                activity.update(self.root, doing=doing)
+                shutil.rmtree(os.path.join(self.root, ".workflow/reviews"), ignore_errors=True)
+                if feedback:
+                    reviews.start_recheck(self.root, "build")
+                found = status.snapshot(self.root)
+                self.assert_fits(found, "status")
+                self.assertEqual(found["phase"], phase)
+                now = [step["name"] for step in found["steps"] if step["status"] == "current"]
+                self.assertEqual(now, [current] if current else [])
+
+    def test_a_pause_is_reported_with_its_end(self):
+        self.write(".workflow/pipeline.lock", f"{os.getpid()}\n")
+        activity.update(self.root, waiting={"reason": "usage_limit", "until": "2026-01-01T17:50:00+00:00"})
+        found = status.snapshot(self.root)
+        self.assert_fits(found, "status")
+        self.assertIn("It goes on at about 17:50", text.as_text(found))
+
+    def test_the_window_prints_once_without_a_terminal(self):
+        self.stage("Planning")
         requests.open_request(self.root, "approve_spec", "Something happened.")
-        path = os.path.join(harness.KIT, "examples", "status-window", "status_window.py")
-        code = f"import runpy, sys; m = runpy.run_path({path!r}); g = m['main'].__globals__; g['START_SECONDS'] = 0; "
-        code += "g['CLOSE_AFTER_SECONDS'] = 0; sys.argv = ['x', '--root', sys.argv[1]]; m['main']()"
-        run = [sys.executable, "-c", code, self.root]
-        shown = subprocess.run(run, capture_output=True, encoding="utf-8", check=False)
+        path = os.path.join(harness.KIT, "status-window", "status_window.py")
+        shown = subprocess.run(
+            [sys.executable, path, "--root", self.root], capture_output=True, encoding="utf-8", check=False
+        )
         self.assertEqual(shown.returncode, 0, shown.stderr)
-        self.assertIn("Action required", shown.stdout)
-        self.assertIn("The work has stopped", shown.stdout)
+        for part in ("YOUR TURN", "► Plan", "Something happened.", "/plan-feature"):
+            self.assertIn(part, shown.stdout)
+        self.assertNotIn("\x1b", shown.stdout)
 
     def test_a_request_is_who_is_next(self):
         for kind in requests.KINDS:
@@ -114,7 +149,7 @@ class SnapshotTest(StatusCase):
             found = status.snapshot(self.root)
             self.assert_fits(found, "status")
             self.assertEqual((found["state"], found["request"]["id"]), ("waiting", opened["id"]))
-            self.assertIn("You are next", text.as_text(found))
+            self.assertIn("Your turn", text.as_text(found))
         requests.close(self.root)
         self.assertEqual(status.snapshot(self.root)["state"], "idle")
         self.assertEqual(events.read(self.root)[-1]["type"], "request.closed")

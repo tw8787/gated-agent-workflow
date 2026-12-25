@@ -29,6 +29,55 @@
         "idle"
       ]
     },
+    "phase": {
+      "type": "string",
+      "description": "What is going on, in words for a person. More exact than the stage: it tells a first build from fixes and from feedback."
+    },
+    "steps": {
+      "type": "array",
+      "description": "The steps of the open feature, in order. Empty when no feature is open.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "current",
+              "to do"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "status"
+        ]
+      }
+    },
+    "waiting": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Set while running work is paused, such as for a usage limit.",
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "until": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T",
+          "description": "About when the work goes on."
+        }
+      },
+      "required": [
+        "reason",
+        "until"
+      ]
+    },
     "activity": {
       "type": "string",
       "description": "What runs, in a few words."
@@ -209,6 +258,9 @@
     "feature",
     "milestone",
     "state",
+    "phase",
+    "steps",
+    "waiting",
     "activity",
     "step",
     "run",

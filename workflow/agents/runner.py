@@ -102,7 +102,7 @@ def run_agent(root: str, prompt: str, schema: str, model: str, label: str, kind:
         started = events.emit(root, "run.started", {"label": label, "kind": kind, "model": model, "attempt": attempts})
         activity.update(
             root, run_label=label, run_kind=kind, run_model=model, run_started=started["time"],
-            run_attempt=attempts, step="Starting",
+            run_attempt=attempts, step="Starting", waiting=None,
         )  # fmt: skip
         clock = time.monotonic()
         attempt = claude.start(
@@ -135,9 +135,10 @@ def run_agent(root: str, prompt: str, schema: str, model: str, label: str, kind:
             pause = limit_wait_seconds(attempt.output, datetime.now())
             resume = datetime.now().astimezone() + timedelta(seconds=pause)
             say(f"{label} reached the usage limit. Waiting until about {resume:%H:%M}, then running it again.")
-            activity.update(root, step=f"Waiting for the usage limit to reset (about {resume:%H:%M})")
             until = resume.isoformat(timespec="seconds")
-            events.emit(root, "run.waiting", {"label": label, "reason": "usage_limit", "until": until})
+            pausing = {"reason": "usage_limit", "until": until}
+            activity.update(root, step="Waiting for the usage limit to reset", waiting=pausing)
+            events.emit(root, "run.waiting", {"label": label, **pausing})
         elif ended == "interrupted" and retries < chosen.get("runs.retries"):
             retries += 1
             pause = RETRY_SECONDS

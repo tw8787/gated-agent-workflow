@@ -146,7 +146,7 @@ def run_round(root: str, kind: str) -> None:
     if number > last:
         reviews.finish(root, kind, "max_rounds")
         return
-    activity.update(root, activity=f"Reviewing the {kind}, round {number} of at most {last}")
+    activity.update(root, activity=f"Reviewing the {kind}, round {number} of at most {last}", doing="review")
     say(f"Review of the {kind}, round {number} started")
     try:
         verdicts = _run_round(root, kind, number)

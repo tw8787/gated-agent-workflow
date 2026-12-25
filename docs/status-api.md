@@ -1,6 +1,6 @@
 # The status API
 
-Other programs, such as dashboards and notification services, can read the state of the workflow through files and commands. The [status window](../examples/status-window/) is an example of such a program. No server, port, or key is involved: a program on the same computer runs a command or reads a file.
+Other programs, such as dashboards and notification services, can read the state of the workflow through files and commands. The [status window](../status-window/) is one such program and can serve as a starting point for others. No server, port, or key is involved: a program on the same computer runs a command or reads a file.
 
 | Information | Command | File |
 |---|---|---|
@@ -23,6 +23,9 @@ Commands have the form `python .claude/workflow <command>` and run in the projec
   "feature": "feature-04-shopping-cart",
   "milestone": "milestone-02-online-ordering",
   "state": "running",
+  "phase": "Building the feature",
+  "steps": [{"name": "Plan", "status": "done"}, {"name": "Tasks", "status": "done"}, {"name": "Build", "status": "current"}],
+  "waiting": null,
   "activity": "task-02: The cart shows the total price",
   "step": "Running tests",
   "run": {"label": "task-02-total", "kind": "task", "model": "sonnet", "started": "2026-12-24T06:41:10-08:00", "attempt": 1},
@@ -36,6 +39,10 @@ Commands have the form `python .claude/workflow <command>` and run in the projec
 ```
 
 `state` is `running` during unattended work, `waiting` when an action is required from the user, and `idle` otherwise.
+
+`phase` describes the current work more precisely than the stage. For example, it distinguishes the first build from corrections after a review and from changes requested by the user. `steps` lists the steps of the open feature, shortened in this example.
+
+`waiting` is set while running work is paused, for example `{"reason": "usage_limit", "until": "2026-12-24T17:52:00-08:00"}`. `estimate` covers working time only and does not include such pauses.
 
 ## Events
 

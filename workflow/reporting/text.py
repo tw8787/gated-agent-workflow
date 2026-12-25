@@ -1,6 +1,7 @@
 """The status as text, which `status` prints."""
 
 import textwrap
+from datetime import datetime
 
 from workflow.reporting.estimate import format_duration
 from workflow.reporting.status import seconds_since
@@ -19,17 +20,18 @@ def _ago(since: str | None) -> str:
 def as_text(status: dict) -> str:
     """The snapshot as a short text."""
     title = " / ".join(part for part in (status["project"], status["feature"]) if part)
-    lines = [title, f"{status['stage'] or 'Not started'} - {status['state']}"]
+    lines = [title, f"{status['phase']} (stage: {status['stage'] or 'not started'})"]
     progress = status["progress"]
     if progress:
         filled = BAR_WIDTH * progress["percent"] // 100
         bar = "#" * filled + "." * (BAR_WIDTH - filled)
         lines.append(f"[{bar}] {progress['done']} of {progress['total']} tasks")
     if status["state"] == "running":
-        if status["estimate"]:
-            left = status["estimate"]
-            about, low, high = (format_duration(left[name]) for name in ("seconds", "low", "high"))
-            lines.append(f"Left:  about {about} ({low} to {high}) for {left['covers']}")
+        if status["waiting"]:
+            until = datetime.fromisoformat(status["waiting"]["until"])
+            lines.append(f"Paused for the usage limit. It goes on at about {until:%H:%M}.")
+        elif status["estimate"]:
+            lines.append(f"Left:  about {format_duration(status['estimate']['seconds'])} of building, without pauses")
         lines += ["", f"Now:   {status['activity']}"]
         run = status["run"]
         if run:
@@ -39,7 +41,7 @@ def as_text(status: dict) -> str:
         lines += ["", f"Last:  {status['last_result']}"]
     request = status["request"]
     if request:
-        lines += ["", f"You are next: {request['title']}"]
+        lines += ["", f"Your turn: {request['title']}"]
         lines += textwrap.wrap(request["message"], TEXT_WIDTH, initial_indent="  ", subsequent_indent="  ")
         if request["command"]:
             lines.append(f"  Then: {request['command']}")

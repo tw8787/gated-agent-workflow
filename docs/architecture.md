@@ -80,7 +80,8 @@ The guardrails prevent mistakes. They are not a sandbox: hooks inspect the text 
 | `workflow/setup/` | Detection, installation, and diagnosis |
 | `skills/` | The instructions that agents follow |
 | `templates/` | Initial files for a new project |
-| `examples/` | A completed feature, and a status window built on the status API |
+| `status-window/` | An optional program that displays the status. It uses only the status API |
+| `examples/` | A completed feature |
 | `tests/` | The automated tests |
 
 ## Development

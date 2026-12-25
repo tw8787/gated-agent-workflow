@@ -186,7 +186,10 @@ class Build:
         left = estimate.seconds_per_unit(self.root) * sum(estimate.units(one) for one in tasks if one.status != "Done")
         set_status(self.root, task.id, "In progress")
         began = events.emit(self.root, "task.started", {"task": task.id, "title": task.goal, "resumed": resumed})
-        activity.update(self.root, activity=f"{task.short_id}: {task.goal}", task=task.id, task_started=began["time"])
+        activity.update(
+            self.root, activity=f"{task.short_id}: {task.goal}", doing="task", task=task.id,
+            task_started=began["time"],
+        )  # fmt: skip
         say(f"{task.short_id} started ({number} of {len(tasks)}, {estimate.format_range(left)} left): {task.goal}")
         clock, start = time.monotonic(), head(self.root)
         model = settings.load(self.root).get("models.build")
