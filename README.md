@@ -118,7 +118,7 @@ Steps 2 to 6 are repeated for each feature of the milestone.
 - **Overhead.** A small feature requires about a dozen agent runs. The workflow is intended for features with several tasks, not for quick fixes.
 - **Claude Code only.** The guardrails depend on Claude Code hooks.
 - **Guardrails prevent mistakes, not misuse.** They inspect the text of commands and are not a sandbox. Data that cannot be lost should be backed up in a location Claude cannot access.
-- **Platform coverage.** The workflow is used on Windows. On macOS and Linux only its automated tests have been run.
+- **Platform coverage.** The workflow is developed and used on Windows. It is written to run on macOS and Linux as well, but has not been used there. The status window opens automatically only on Windows.
 
 ## License
 
