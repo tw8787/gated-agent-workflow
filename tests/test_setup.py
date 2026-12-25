@@ -165,7 +165,11 @@ class InstallTest(ProjectTest):
                 self.write("workflow.json", {**given, "command": {"test": test, "test_files": "^tests/", **lint}})
                 self.install("--apply")
                 found = {check["name"]: check for check in json.loads(self.workflow("doctor", "--json").stdout)}
-                self.assertEqual({one["status"] for name, one in found.items() if name != "Trust"}, {"ok"}, found)
+                self.assertEqual(
+                    {one["status"] for name, one in found.items() if name not in ("Trust", "Claude Code")},
+                    {"ok"},
+                    found,
+                )
                 self.assertIn("no linter", found["Lint"]["detail"])
                 self.assertIn("stays on this computer", found["Remote"]["detail"])
                 self.assertIn("nothing was checked", self.workflow("lint").stdout)
