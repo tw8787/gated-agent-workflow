@@ -44,10 +44,12 @@ class TaskTest(Case):
         self.assertIn("changed the commit history itself", result["check"])
 
     def test_a_run_that_changes_what_judges_it_is_blocked(self):
-        for path in ("adapter.py", "docs/conventions.md"):
+        for path in ("adapter.py", "docs/conventions.md", "ruff.toml", "tests/pytest.ini", "style/rules.cfg"):
             with self.subTest(path):
                 files = [s.write("src/new_1.py", s.CODE), s.write(path, "# weaker\n")]
-                result, _ = self.run_scenario({"run": "build", "files": s.ONE, "claude": [s.build(1, files=files)]})
+                more = {"judged_by": ["style/rules.cfg"]}
+                scenario = {"run": "build", "files": s.ONE, "more": more, "claude": [s.build(1, files=files)]}
+                result, _ = self.run_scenario(scenario)
                 self.assertIn(f"changed protected paths: {path}", result["check"])
 
     def plan_after(self, *tasks, spec="# Spec\n"):
@@ -162,6 +164,28 @@ class ReviewTest(Case):
                 result, printed = self.round(kind, do, files)
                 self.assertEqual(result["exit"], 1)
                 self.assertIn("changed the work", printed)
+
+    def test_the_reviewers_are_told_of_changed_shared_settings(self):
+        def prepare(box):
+            for path in ("pyproject.toml", "src/b.py"):
+                harness.write(box.root, path, "x = 1\n")
+            harness.git(box.root, "add", "-A")
+            harness.git(box.root, "commit", "-q", "-m", "chore(x): Change the settings")
+
+        for kind, told in (("build", True), ("documentation", False)):
+            with self.subTest(kind):
+                claude = [s.reviewer(kind, 1, 1), s.reviewer(kind, 2, 1)]
+                scenario = {"run": "review", "review": kind, "stage": "User Review", "files": s.ONE, "claude": claude}
+                box = harness.Sandbox(scenario)
+                self.addCleanup(box.close)
+                prepare(box)
+                command = harness.command_for(box)
+                subprocess.run(command, cwd=box.root, env=box.environment(), capture_output=True, check=True)
+                prompts = harness.read(box.base, "plan.json.prompts")
+                self.assertEqual(
+                    "became less strict, and that no test is left out:\\n- pyproject.toml\\n" in prompts, told
+                )
+                self.assertNotIn("- src/b.py", prompts)
 
     def test_a_triage_may_change_the_plan_and_never_the_code(self):
         added = s.write(".workflow/tasks.md", s.task_file(s.task(1), s.task(2)))

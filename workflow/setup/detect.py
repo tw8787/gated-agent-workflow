@@ -16,6 +16,25 @@ CONVENTIONS = (
     STARTER_CONVENTIONS, "CONVENTIONS.md", "docs/style-guide.md", "docs/styleguide.md", "STYLEGUIDE.md", "STYLE_GUIDE.md",
     "docs/coding-standards.md", "docs/coding-style.md", "CODING_STANDARDS.md",
 )  # fmt: skip
+# Files that only say how strictly the code is checked. An unattended run changes none of them, wherever they are.
+_SCRIPTS = ("js", "cjs", "mjs", "ts", "cts", "mts")
+TOOL_SETTINGS = frozenset(
+    (
+        "ruff.toml", ".ruff.toml", ".flake8", ".pylintrc", "pylintrc", "mypy.ini", ".mypy.ini", "pyrightconfig.json",
+        "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", ".coveragerc",
+        ".eslintrc", ".eslintrc.json", ".eslintrc.yml", ".eslintrc.yaml", ".eslintignore", "biome.json", "biome.jsonc",
+        ".prettierrc", ".prettierrc.json", ".prettierrc.yml", ".prettierrc.yaml", ".prettierignore", "jest.config.json",
+        *(f"{tool}.config.{kind}" for tool in ("eslint", "prettier", "jest", "vitest") for kind in _SCRIPTS),
+        ".eslintrc.js", ".eslintrc.cjs", ".prettierrc.js", ".prettierrc.cjs",
+        ".golangci.yml", ".golangci.yaml", ".golangci.toml", ".golangci.json",
+        "gdlintrc", ".gdlintrc", "gdformatrc", ".gdformatrc", ".gutconfig.json",
+    )
+)  # fmt: skip
+# Files that hold such settings beside other things, so a task may need to change them. The reviewers are told.
+SHARED_SETTINGS = frozenset(
+    ("pyproject.toml", "setup.cfg", "tox.ini", "conftest.py", "package.json", "vite.config.js", "vite.config.ts",
+     "tsconfig.json", ".editorconfig", "Makefile")
+)  # fmt: skip
 CONTRIBUTING = ("CONTRIBUTING.md", ".github/CONTRIBUTING.md", "docs/CONTRIBUTING.md")
 
 
