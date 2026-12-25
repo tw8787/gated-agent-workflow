@@ -23,6 +23,7 @@ A project is configured in `workflow.json`, in its root folder. Setup writes thi
 | `conventions` | yes | The coding conventions. See [Conventions](#conventions) |
 | `version` | yes | The `file` that contains the version, and a `pattern` whose first group matches it |
 | `protected` | no | Paths that Claude can read but not change, such as files that are not in Git |
+| `judged_by` | no | Further files that unattended runs cannot change. See [Settings of the tools](#settings-of-the-tools) |
 | `documents`, `branches` | no | Folder and branch names. See [Folders and names](#folders-and-names) |
 | `settings` | no | Models, reviews, and limits. See [Settings](#settings) |
 
@@ -97,6 +98,16 @@ The result is taken from the report, not from the exit code. A report without te
 With `test_function`, existing tests are protected individually. Without it, an existing test file is protected as a whole, and a task must list the file to change it.
 
 A project without a linter omits `lint`. Style is then checked only by the reviews.
+
+### Settings of the tools
+
+Unattended runs cannot change the files that say how strictly their work is checked. The settings files of common linters, formatters, and test tools, such as `ruff.toml` or `eslint.config.js`, are recognized by name. Others are listed under `judged_by`:
+
+```json
+"judged_by": ["tools/style-rules.cfg"]
+```
+
+Files that also hold other things, such as `pyproject.toml` or `package.json`, can be changed, because a task may need to. The reviewers of the build are told to check that no setting became less strict.
 
 If a tool does not accept the report path as an argument, a small script in the project can accept it and call the tool.
 
