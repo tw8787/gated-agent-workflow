@@ -9,9 +9,14 @@ import os
 import shutil
 import stat
 import tempfile
+import time
 
 from workflow.adapters.base import BaseAdapter, SuiteResult
 from workflow.core.files import git
+from workflow.reporting.console import say
+
+ATTEMPTS = 10
+WAIT_SECONDS = 0.5
 
 
 def folder(root: str, purpose: str) -> str:
@@ -21,19 +26,32 @@ def folder(root: str, purpose: str) -> str:
 
 
 def remove(copy: str) -> None:
-    """Deletes the copy. Git marks its object files read-only."""
+    """Deletes the copy. Git marks its object files read-only.
+
+    On Windows a virus scanner may hold a file for a moment, so it is tried again. A copy
+    that still cannot be deleted stays in the temp folder: it must not stop the work.
+    """
 
     def writable(function, path, _):
         os.chmod(path, stat.S_IRWXU)
         function(path)
 
+    for _ in range(ATTEMPTS):
+        if not os.path.isdir(copy):
+            return
+        try:
+            shutil.rmtree(copy, onerror=writable)
+        except OSError:
+            time.sleep(WAIT_SECONDS)
     if os.path.isdir(copy):
-        shutil.rmtree(copy, onerror=writable)
+        say(f"{copy} could not be deleted: another program has it open. It is not needed any more.")
 
 
 def make(root: str, adapter: BaseAdapter, copy: str) -> str:
     """Makes the copy anew, ready for its tests. Returns the problem, or ""."""
     remove(copy)
+    if os.path.isdir(copy):
+        return f"{copy} is left from before and cannot be deleted. Close what has it open, and start again."
     git(root, "clone", "--quiet", "--no-hardlinks", root, copy)
     return adapter.prepare(copy)
 
