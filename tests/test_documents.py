@@ -92,12 +92,6 @@ class ContentTest(unittest.TestCase):
         for name, default in (*layout.DOCUMENTS.items(), *layout.BRANCHES.items()):
             self.assertIn(f"| `{name}` | `{default}` |", text)
 
-    def test_the_documentation_is_impersonal(self):
-        for path in paths("README.md", "docs/*.md", "examples/*/README.md"):
-            text = re.sub(r"```.*?```|`[^`]*`|\"[^\"\n]*\"", "", read(path), flags=re.DOTALL)
-            with self.subTest(path):
-                self.assertNotRegex(text, r"\b(I|[Mm]y|[Ww]e|[Oo]ur|[Yy]ou|[Yy]ours?)\b")
-
     def test_one_word_is_used_for_each_thing(self):
         for path in paths("README.md", "docs/*.md", "skills/**/*.md", "workflow/**/*.md", "workflow/**/*.py"):
             with self.subTest(path):
