@@ -1,7 +1,7 @@
 """Holds the pipeline to tests/golden/: how each scenario must end.
 
 Every scenario runs the real pipeline in a throwaway repository, with fakes
-only for Claude, the test engine, and the linters. The first recordings came
+only for Claude, the test tool, and the linters. The first recordings came
 from the scripts this package replaced, so a change of design could be held to
 what the old design really did.
 

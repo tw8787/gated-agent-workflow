@@ -4,7 +4,7 @@ Status: accepted, 2026-12-23
 
 ## Context
 
-The workflow lived inside the game's repository. Improving it meant a commit on `main`, a merge into the milestone branch, and another into the feature branch: 30 merges of the first kind and 20 of the second.
+The workflow lived inside the repository of the project it was built for. Improving it meant a commit on `main`, a merge into the milestone branch, and another into the feature branch: 30 merges of the first kind and 20 of the second.
 
 ## Decision
 

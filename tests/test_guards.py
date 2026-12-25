@@ -153,6 +153,15 @@ class ProtectedTest(GuardTest):
             with self.subTest(path):
                 self.assertTrue(self.allowed("Edit", file_path=self.path(path)))
 
+    def test_a_run_never_changes_what_it_is_judged_by(self):
+        self.write("workflow.json", {"conventions": "docs/style.md", "adapter": "tools/adapter.py"})
+        for path in ("docs/style.md", "tools/adapter.py"):
+            with self.subTest(path):
+                self.assertFalse(self.allowed("Edit", unattended=True, file_path=self.path(path)))
+                self.assertTrue(self.allowed("Edit", file_path=self.path(path)), "the user's own session may")
+                self.assert_commands(False, f"echo x > {path}", unattended=True)
+                self.assert_commands(True, f"cat {path}", unattended=True)
+
     def test_a_broken_settings_file_does_not_lift_the_protection(self):
         for text in ("{", '{"protected": "my-notes"}', '{"protected": ["."]}'):
             with self.subTest(text):

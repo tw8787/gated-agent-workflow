@@ -31,27 +31,40 @@ The report decides, not the exit code. A report with zero tests is a failure.
 
 With `test_function`, an existing test is protected on its own: a task may add tests to a file and leave the others alone. Without it, a whole test file is protected as soon as it exists, and a task must name the file to change it.
 
-`python .claude/workflow detect` proposes this for Python, JavaScript, TypeScript, Go, and Godot.
+`python .claude/workflow detect` proposes this for Python, JavaScript, TypeScript, and Go.
 
 **When a tool takes the report's path another way,** put a small script in your project that takes it as an argument, and name the script in `test`.
 
-## Godot: `godot`
+## Your own
 
-Runs the tests with [GUT](https://github.com/bitwes/Gut), and `gdformat` and `gdlint`. It knows about `.uid` and `.import` files, imports a project that was never opened, and runs the suite at three frame rates in the release check.
+When commands are not enough, your project brings its own adapter: a Python file with a class `Adapter`, anywhere in the repository. It needs nothing but Python, whatever your project is written in.
 
 ```json
-"adapter": "godot",
-"godot": {
-  "executable": "tools/godot/Godot_console.exe",
-  "source_folders": ["characters", "ui"]
-}
+"adapter": "tools/workflow_adapter.py",
+"adapter_options": {"speed": 2}
 ```
 
-`executable` is `godot` on your PATH unless you say otherwise. After a build that added classes, close and open the Godot editor: it can hold an old list of them, and then reports errors the game does not have.
+```python
+"""How the workflow tests and lints this project."""
 
-## Writing one
+from workflow.adapters.base import BaseAdapter
 
-When commands are not enough, add `workflow/adapters/<name>.py` with a class `Adapter(BaseAdapter)`, and set `"adapter": "<name>"`. [`base.py`](../workflow/adapters/base.py) says what each method answers. These have no default:
+
+class Adapter(BaseAdapter):
+    def missing(self):
+        return ""
+
+    def suite_command(self, path, junit, files=(), name=""):
+        return ["my-test-tool", "--project", path, "--report", junit, *files]
+
+    def lint(self, paths):
+        return self.tool(["my-linter", *paths])
+
+    def is_test_file(self, path):
+        return path.startswith("tests/")
+```
+
+`adapter_options` arrives as `self.config`. [`base.py`](../workflow/adapters/base.py) says what each method answers. These have no default:
 
 | Method | Answers |
 |---|---|
@@ -60,6 +73,8 @@ When commands are not enough, add `workflow/adapters/<name>.py` with a class `Ad
 | `lint(paths)` | The problems in these files, or nothing |
 | `is_test_file(path)` | Whether a file holds tests |
 
-The others make it better: `functions()` protects single tests, `sidecar_source()` keeps generated files with their source, `variants()` runs the suite in several ways before a release, `prepare()` makes a fresh checkout ready, and `leftovers()` names what a finished milestone must not hold.
+The others make it better: `functions()` protects single tests, `sidecar_source()` keeps a generated file with its source, `variants()` runs the suite in several ways before a release, `prepare()` makes a fresh checkout ready, `source_files()` names what lint applies to, and `leftovers()` names what a finished milestone must not hold.
 
-Test it the way `tests/test_runs.py` tests the others: with a stand-in for the engine. Then `doctor` proves it on a real project.
+Keep it in one file. The workflow is judged by it, so an unattended run may not change it, and that holds for the file `adapter` names, not for others it imports.
+
+`python .claude/workflow doctor` proves it: it runs the tests and the linter for real.

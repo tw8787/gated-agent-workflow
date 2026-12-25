@@ -5,19 +5,16 @@ Each scenario is run by tests/harness.py, and tests/golden/ holds how it must en
 
 import json
 
-GAME = "extends Node\n"
-TESTS = (
-    "extends GutTest\n\n\nfunc _make():\n\treturn 1\n\n\n"
-    "func test_old():\n\tassert_eq(_make(), 1)\n\n\nfunc test_other():\n\tpass\n"
-)
-NEW_TEST = TESTS + "\n\nfunc test_new():\n\tpass\n"
+CODE = "X = 1\n"
+TESTS = "def _make():\n    return 1\n\n\ndef test_old():\n    assert _make() == 1\n\n\ndef test_other():\n    pass\n"
+NEW_TEST = TESTS + "\n\ndef test_new():\n    pass\n"
 
 
 def task(number, status="To do", tests="test_new", depends="none", extra=""):
     return (
         f"### task-{number:02d}-thing: Build thing {number}\n"
         f"- spec section: Thing\n- Acceptance:\n  - it works\n- Tests: {tests}\n"
-        f"- Documentation to update: docs/documentation/thing.md\n- Code files: src/new_{number}.gd\n"
+        f"- Documentation to update: docs/documentation/thing.md\n- Code files: src/new_{number}.py\n"
         f"- Depends on: {depends}\n{extra}- Status: {status}\n\n"
     )
 
@@ -48,8 +45,8 @@ def stuck(needs, outcome="blocked"):
 
 def build(number, commits=None, files=None, result=None):
     """A task run that writes one script and names one commit for it."""
-    path = f"src/new_{number}.gd"
-    files = files if files is not None else [write(path, GAME)]
+    path = f"src/new_{number}.py"
+    files = files if files is not None else [write(path, CODE)]
     commits = commits if commits is not None else [(f"feat(thing): Add thing {number}", [path])]
     return {"match": f"Task: task-{number:02d}-thing", "do": files, "result": result or built(*commits)}
 
@@ -122,14 +119,14 @@ SCENARIOS = {
             build(
                 1,
                 files=[
-                    write("src/new_1.gd", GAME),
-                    write("src/new_1.gd.uid", "uid://x\n"),
-                    write("tests/test_a.gd", NEW_TEST),
+                    write("src/new_1.py", CODE),
+                    write("src/new_1.py.meta", "x\n"),
+                    write("tests/test_a.py", NEW_TEST),
                     write("docs/documentation/thing.md", "# Thing\n"),
                 ],
                 commits=[
-                    ("test(thing): Pin the thing", ["tests/test_a.gd"]),
-                    ("feat(thing): Add the thing", ["src/new_1.gd"]),
+                    ("test(thing): Pin the thing", ["tests/test_a.py"]),
+                    ("feat(thing): Add the thing", ["src/new_1.py"]),
                     ("docs(thing): Document the thing", ["docs/documentation/thing.md"]),
                 ],
             )
@@ -141,10 +138,10 @@ SCENARIOS = {
         "claude": [
             build(
                 1,
-                files=[write("src/new_1.gd", GAME), {"git": ["rm", "-q", "src/a.gd"]}],
+                files=[write("src/new_1.py", CODE), {"git": ["rm", "-q", "src/a.py"]}],
                 commits=[
-                    ("feat(thing): Add the thing", ["src/new_1.gd"]),
-                    ("refactor(thing): Drop the old one", ["src/a.gd"]),
+                    ("feat(thing): Add the thing", ["src/new_1.py"]),
+                    ("refactor(thing): Drop the old one", ["src/a.py"]),
                 ],
             )
         ],
@@ -155,8 +152,8 @@ SCENARIOS = {
         "claude": [
             build(
                 1,
-                files=[write("src/new_1.gd", GAME), write("CLAUDE.md", "weaker rules\n")],
-                commits=[("feat(thing): Add", ["src/new_1.gd", "CLAUDE.md"])],
+                files=[write("src/new_1.py", CODE), write("CLAUDE.md", "weaker rules\n")],
+                commits=[("feat(thing): Add", ["src/new_1.py", "CLAUDE.md"])],
             )
         ],
     },
@@ -166,8 +163,8 @@ SCENARIOS = {
         "claude": [
             build(
                 1,
-                files=[write("tests/test_a.gd", TESTS.replace("assert_eq(_make(), 1)", "pass"))],
-                commits=[("test(thing): Weaken", ["tests/test_a.gd"])],
+                files=[write("tests/test_a.py", TESTS.replace("assert _make() == 1", "pass"))],
+                commits=[("test(thing): Weaken", ["tests/test_a.py"])],
             )
         ],
     },
@@ -177,8 +174,8 @@ SCENARIOS = {
         "claude": [
             build(
                 1,
-                files=[write("tests/test_a.gd", TESTS.replace("return 1", "return 2"))],
-                commits=[("test(thing): Weaken", ["tests/test_a.gd"])],
+                files=[write("tests/test_a.py", TESTS.replace("return 1", "return 2"))],
+                commits=[("test(thing): Weaken", ["tests/test_a.py"])],
             )
         ],
     },
@@ -195,36 +192,36 @@ SCENARIOS = {
             build(
                 1,
                 files=[
-                    write("tests/test_a.gd", NEW_TEST.replace("test_other():\n\tpass", "test_other():\n\tprint(1)"))
+                    write("tests/test_a.py", NEW_TEST.replace("test_other():\n    pass", "test_other():\n    print(1)"))
                 ],
-                commits=[("test(thing): Extend", ["tests/test_a.gd"])],
+                commits=[("test(thing): Extend", ["tests/test_a.py"])],
             )
         ],
     },
     "build-blocks-lint": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, files=[write("src/new_1.gd", "# LINTBAD\n")])],
+        "claude": [build(1, files=[write("src/new_1.py", "# LINTBAD\n")])],
     },
     "build-blocks-a-red-suite": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, files=[write("src/new_1.gd", NOT_GREEN)])],
+        "claude": [build(1, files=[write("src/new_1.py", NOT_GREEN)])],
     },
     "build-blocks-a-plan-that-leaves-a-file-out": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, files=[write("src/new_1.gd", GAME), write("src/extra.gd", GAME)])],
+        "claude": [build(1, files=[write("src/new_1.py", CODE), write("src/extra.py", CODE)])],
     },
     "build-blocks-a-plan-that-names-an-unchanged-file": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, commits=[("feat(thing): Add", ["src/new_1.gd", "src/a.gd"])])],
+        "claude": [build(1, commits=[("feat(thing): Add", ["src/new_1.py", "src/a.py"])])],
     },
     "build-blocks-a-bad-commit-subject": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, commits=[("added a thing", ["src/new_1.gd"])])],
+        "claude": [build(1, commits=[("added a thing", ["src/new_1.py"])])],
     },
     "build-blocks-docs-in-a-code-commit": {
         "run": "build",
@@ -232,8 +229,8 @@ SCENARIOS = {
         "claude": [
             build(
                 1,
-                files=[write("src/new_1.gd", GAME), write("docs/documentation/thing.md", "# T\n")],
-                commits=[("feat(thing): Add", ["src/new_1.gd", "docs/documentation/thing.md"])],
+                files=[write("src/new_1.py", CODE), write("docs/documentation/thing.md", "# T\n")],
+                commits=[("feat(thing): Add", ["src/new_1.py", "docs/documentation/thing.md"])],
             )
         ],
     },
@@ -269,7 +266,7 @@ SCENARIOS = {
     },
     "build-recovers-a-task-left-in-progress": {
         "run": "build",
-        "files": {".workflow/tasks.md": task_file(task(1, status="In progress")), "src/new_1.gd": "# half\n"},
+        "files": {".workflow/tasks.md": task_file(task(1, status="In progress")), "src/new_1.py": "# half\n"},
         "claude": [dict(build(1), match="Partial work in the working tree")],
     },
     "build-clears-the-lock-of-a-dead-process": {
@@ -307,7 +304,7 @@ SCENARIOS = {
     "build-records-the-faults-a-run-saw": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, result=built(("feat(thing): Add", ["src/new_1.gd"]), found=["src/a.gd: it\nleaks"]))],
+        "claude": [build(1, result=built(("feat(thing): Add", ["src/new_1.py"]), found=["src/a.py: it\nleaks"]))],
     },
     "build-stops-when-the-budget-is-used": {
         "run": "build",
@@ -437,7 +434,7 @@ SCENARIOS = {
         "run": "pipeline",
         "stage": "Build",
         "files": ONE,
-        "claude": [build(1, files=[write("src/new_1.gd", NOT_GREEN)])],
+        "claude": [build(1, files=[write("src/new_1.py", NOT_GREEN)])],
     },
     "pipeline-stops-when-a-step-needs-the-user": {
         "run": "pipeline",

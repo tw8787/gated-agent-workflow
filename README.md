@@ -14,7 +14,7 @@ flowchart LR
 
 Dashed boxes are yours. Double boxes run by themselves, for minutes or hours, and stop when they need you.
 
-I built it while making a game, over a few hundred agent runs. This is the workflow on its own, with its history.
+I built it for a project of my own, over a few hundred agent runs. This is the workflow by itself, with its history.
 
 ## Three rules
 
@@ -34,7 +34,7 @@ It works out how your project is tested, asks what it cannot find, shows what it
 
 ## What is in it
 
-- **Any language** whose tests can write a JUnit report. Python, JavaScript, TypeScript, Go, and Godot are recognised. [Adapters](docs/adapters.md)
+- **Any language** whose tests can write a JUnit report. Python, JavaScript, TypeScript, and Go are recognised, and for anything else a project can bring its own adapter. [Adapters](docs/adapters.md)
 - **Settings with three presets,** from one reviewer to three. The safety rules are not among them. [Settings](docs/settings.md)
 - **A status API:** what runs now, what has happened, and what waits for you, as files and commands for a program of your own. [Status API](docs/status-api.md)
 - **It goes on from where it was,** after a usage limit, a closed session, or a restart.
@@ -50,15 +50,15 @@ It works out how your project is tested, asks what it cannot find, shows what it
 
 ## What it is worth
 
-The measure I steer by is **what I find when I try a feature** that contradicts something already decided. In the last feature of the game, 23 tasks and about 70 minutes of building, that was one fault. The reviews had found 14 before me.
+The measure I steer by is **what I find when I try a feature** that contradicts something already decided. In the last feature I built with it, 23 tasks and about 70 minutes of building, that was one fault. The reviews had found 14 before me.
 
-It is one feature by one person, so it is a gauge and not a proof. The decision records say what did not work, too. [A cleanup before each release](docs/adr/0006-replace-the-cleanup-with-a-release-check.md) took 176 runs and found one bug a player could meet. It is gone.
+It is one feature by one person, so it is a gauge and not a proof. The decision records say what did not work, too. [A cleanup before each release](docs/adr/0006-replace-the-cleanup-with-a-release-check.md) took 176 runs and found one bug a user could meet. It is gone.
 
 ## Limits
 
 - **It is heavy.** A small feature goes through a dozen agent runs. For a quick fix, just use Claude Code.
-- **One person, one real project.** The generic adapter has built [one small feature](examples/split-a-bill/).
-- **Redesigned in December 2026.** The design is proven on a real game. The code around it is new, and has gone once from an empty milestone to a release, on a small project.
+- **One person, one real project.** Another, much smaller, was built from start to release as a test: [one small feature](examples/split-a-bill/).
+- **Redesigned in December 2026.** The design is proven on a real project. The code around it is new, and has gone once from an empty milestone to a release, on a small project.
 - **Used on Windows.** It is written for macOS and Linux too, and tested there only by its own tests.
 - **Claude Code only.** One module starts the agent, but the guards need Claude Code's hooks.
 - **The guards stop accidents, not intent.** They read the text of a command. Keep a copy of what you cannot lose where Claude cannot reach it.

@@ -9,6 +9,7 @@ import os
 import re
 
 from workflow import REPOSITORY
+from workflow.core import project
 from workflow.core.paths import PROJECT_FILE
 
 WRITE_PATTERNS = [
@@ -77,6 +78,15 @@ def protected_paths() -> list[str]:
     if not isinstance(paths, list) or not all(isinstance(path, str) and path.strip("./\\ ") for path in paths):
         raise ValueError(f'"protected" in {PROJECT_FILE} must be a list of paths')
     return [slashes(path) for path in paths]
+
+
+def judged_by() -> list[str]:
+    """The project's conventions and its own adapter, which an unattended run is judged by."""
+    try:
+        with open(os.path.join(project_root(), PROJECT_FILE), encoding="utf-8-sig") as handle:
+            return [slashes(path) for path in project.judged_by(json.load(handle))]
+    except FileNotFoundError:
+        return []
 
 
 def names_any(paths: list[str]):

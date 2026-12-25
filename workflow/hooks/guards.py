@@ -102,6 +102,9 @@ def guard_run(action: Action) -> str:
         return ""
     if action.edits and NEVER_IN_A_RUN.search("/" + action.path):
         return f"{action.path} is not a run's to change. If the work needs that change, say so in your result."
+    judge = shell.names_any(shell.judged_by())
+    if judge and (judge.match("/" + action.path) if action.edits else action.writes and judge.search(action.command)):
+        return "the project's conventions and its adapter are what this run is judged by, so it never changes them."
     if not action.command:
         return ""
     if re.search(r"\bgit\b[^|;&\n]*--no-verify\b", action.command, re.IGNORECASE):

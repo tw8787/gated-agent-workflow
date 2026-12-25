@@ -13,14 +13,14 @@
   },
   "commits": [],
   "uncommitted": [
-    " M tests/test_a.gd"
+    " M tests/test_a.py"
   ],
   "handoff": [
     "Stopped: failed the check",
     "Needed from the user",
     "Changes left in the working tree"
   ],
-  "check": "the run changed tests the task does not list: tests/test_a.gd: helper _make, used by unlisted test_old",
+  "check": "the run changed tests the task does not list: tests/test_a.py: helper _make, used by unlisted test_old",
   "claude_runs": 1,
   "unused_answers": 0,
   "outcomes": [

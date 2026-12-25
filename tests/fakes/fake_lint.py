@@ -1,4 +1,4 @@
-"""A stand-in for gdlint and gdformat: any file containing LINTBAD fails."""
+"""A stand-in for a linter: any file containing LINTBAD fails."""
 
 import sys
 

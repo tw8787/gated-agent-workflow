@@ -130,7 +130,7 @@ def check_done(
     changed = changed_paths(root)
     if not changed:
         return fail("the run reported done but changed nothing")
-    listed = project.load(root).protected
+    listed = (*project.load(root).protected, *project.load(root).judged_by)
     protected = [
         path
         for path in changed

@@ -67,10 +67,11 @@ An unattended run cannot approve its own work, make an unchecked commit, weaken 
 | Field | What it is |
 |---|---|
 | `name` | The project's name |
-| `adapter` | How to test and lint: `command`, or `godot`. See [Adapters](adapters.md) |
-| `conventions` | Your coding conventions. Every build and every review reads this file |
+| `adapter` | How to test and lint: `command`, or the path of an adapter of your own. See [Adapters](adapters.md) |
+| `conventions` | Your coding conventions. Every build and every review reads this file, and no unattended run changes it |
 | `version` | The `file` that holds the version, and a `pattern` whose first group is the version |
 | `protected` | Paths Claude reads and never changes, such as notes that git does not hold. If you rename one, change it here |
-| `command` or `godot` | What the adapter needs |
+| `command` | The commands, for the adapter `command` |
+| `adapter_options` | Whatever your own adapter wants to know |
 
 Claude asks you before it edits this file, and may not change it any other way.

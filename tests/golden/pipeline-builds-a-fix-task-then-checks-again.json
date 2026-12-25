@@ -24,7 +24,7 @@
     [
       "feat(thing): Add thing 2",
       [
-        "A\tsrc/new_2.gd"
+        "A\tsrc/new_2.py"
       ]
     ]
   ],

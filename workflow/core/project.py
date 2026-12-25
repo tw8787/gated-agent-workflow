@@ -1,15 +1,16 @@
 """The project's own settings: workflow.json in its root, and the adapter it names.
 
     {
-      "name": "My Game",
-      "adapter": "godot",
-      "conventions": ".claude/workflow/conventions/godot.md",
-      "version": {"file": "project.godot", "pattern": "^config/version=\\"([^\\"]+)\\""},
-      "godot": {"executable": "tools/godot/Godot_console.exe"}
+      "name": "My project",
+      "adapter": "command",
+      "conventions": "docs/conventions.md",
+      "version": {"file": "pyproject.toml", "pattern": "^version = \\"([^\\"]+)\\""},
+      "command": {"test": ["pytest", "--junitxml={junit}"]}
     }
 
 Everything the workflow needs to know about a kind of project is behind the
-adapter (adapters/base.py); no other module names an engine or a language.
+adapter (adapters/base.py). "command" is the one that comes with the workflow.
+A path, such as "tools/workflow_adapter.py", names the project's own.
 """
 
 import functools
@@ -17,6 +18,8 @@ import importlib
 import json
 import os
 import re
+import sys
+import types
 from dataclasses import dataclass
 
 from workflow.core.files import GitError, git, read_text
@@ -25,6 +28,15 @@ from workflow.core.paths import PROJECT_FILE
 
 class ConfigError(Exception):
     """workflow.json is missing or wrong."""
+
+
+def judged_by(config: dict) -> tuple:
+    """The project's files that say how a run's work is judged, which a run never changes: its conventions and adapter."""
+    own = [
+        config.get("conventions", ""),
+        config.get("adapter", "") if str(config.get("adapter")).endswith(".py") else "",
+    ]
+    return tuple(path.replace("\\", "/").removeprefix("./") for path in own if path)
 
 
 @dataclass(frozen=True)
@@ -37,6 +49,7 @@ class Project:
     version_file: str
     version_pattern: str
     protected: tuple = ()
+    judged_by: tuple = ()
 
     def version_on(self, root: str, ref: str) -> str:
         """The version the version file holds on a branch or tag, or ""."""
@@ -46,6 +59,26 @@ class Project:
             return ""
         found = re.search(self.version_pattern, text, re.MULTILINE)
         return found.group(1) if found else ""
+
+
+def _own_adapter(root: str, path: str) -> types.ModuleType:
+    """The adapter a project brings: a Python file in it, with a class Adapter."""
+    file = os.path.realpath(os.path.join(root, path))
+    if not file.startswith(os.path.realpath(root) + os.sep):
+        raise ConfigError(f"{PROJECT_FILE}: the adapter {path} is not in the project.")
+    if not os.path.isfile(file):
+        raise ConfigError(f"{PROJECT_FILE}: there is no adapter {path}.")
+    module = types.ModuleType("project_adapter")
+    module.__file__ = file
+    sys.modules[module.__name__] = module
+    try:
+        # Not imported: that would leave a __pycache__ in the project, which the checks take for a change.
+        exec(compile(read_text(file), file, "exec"), module.__dict__)
+    except Exception as error:
+        raise ConfigError(f"The adapter {path} cannot be loaded: {type(error).__name__}: {error}") from error
+    if not hasattr(module, "Adapter"):
+        raise ConfigError(f"The adapter {path} has no class Adapter.")
+    return module
 
 
 @functools.cache
@@ -58,16 +91,20 @@ def load(root: str) -> Project:
         config = json.loads(text)
         kind = config["adapter"]
         version = config["version"]
-        if not re.fullmatch(r"[a-z_]+", kind):
+        if kind.endswith(".py"):
+            module, given = _own_adapter(root, kind), config.get("adapter_options", {})
+        elif re.fullmatch(r"[a-z_]+", kind):
+            module, given = importlib.import_module(f"workflow.adapters.{kind}"), config.get(kind, {})
+        else:
             raise ConfigError(f"{PROJECT_FILE} names a bad adapter: {kind!r}.")
-        module = importlib.import_module(f"workflow.adapters.{kind}")
         return Project(
             name=config["name"],
-            adapter=module.Adapter(root, config.get(kind, {})),
+            adapter=module.Adapter(root, given),
             conventions=config["conventions"],
             version_file=version["file"],
             version_pattern=version["pattern"],
             protected=tuple(path.replace("\\", "/").rstrip("/") for path in config.get("protected", [])),
+            judged_by=judged_by(config),
         )
     except ModuleNotFoundError as error:
         raise ConfigError(f"{PROJECT_FILE}: there is no adapter '{kind}'.") from error

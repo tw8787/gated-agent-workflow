@@ -14,7 +14,7 @@ One feature was watched from planning to close. Its reviews caught real mistakes
 ## Decision
 
 - **Depth follows the change.** A document the feature changed is checked in full. Elsewhere, only the lines that name something that changed are checked.
-- **A missing test is ranked by what a break would cost.** Blocking: the player loses something, a combat number changes, the player is stuck, or a decision is broken. A drop the game cannot place must leave the item in its slot: without a test, that is blocking. Minor: something looks a little different, such as a 1 px border. Minor ones are recorded and get no task.
+- **A missing test is ranked by what a break would cost.** Blocking: the user loses something, gets a wrong number, or is stuck, or a decision is broken. A file that cannot be moved must stay where it was: without a test, that is blocking. Minor: something looks a little different, such as a 1 px border. Minor ones are recorded and get no task.
 - **Two reviewers for a first look, one for a recheck.** The settings can change both.
 - **Findings that change only documents share one fix task.**
 - **A task tests the behavior it adds, not only the criteria it was given.** So most of these gaps close before the user plays.

@@ -14,14 +14,14 @@
     [
       "test(thing): Pin the thing",
       [
-        "M\ttests/test_a.gd"
+        "M\ttests/test_a.py"
       ]
     ],
     [
       "feat(thing): Add the thing",
       [
-        "A\tsrc/new_1.gd",
-        "A\tsrc/new_1.gd.uid"
+        "A\tsrc/new_1.py",
+        "A\tsrc/new_1.py.meta"
       ]
     ],
     [

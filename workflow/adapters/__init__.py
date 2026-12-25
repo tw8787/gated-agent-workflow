@@ -1,1 +1,1 @@
-"""One module per kind of project. workflow.json names the one a project uses."""
+"""How a project is tested and linted. workflow.json names the adapter a project uses: "command", or its own."""

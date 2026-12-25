@@ -25,7 +25,7 @@ A project needs git with a first commit, and tests that can write a JUnit report
 Look at the project before you ask, and give every question a recommendation. Cover:
 
 - **Each line under `unsure`.** Find the answer in the project when it is there: a script, a CI file, the README.
-- **The commands.** "I found pytest and ruff. Shall I use these?" `{junit}` in the test command is where the report's path goes, `{files}` in a lint command the files. When a tool takes the path another way, propose a small script in the project that takes it.
+- **The commands.** "I found pytest and ruff. Shall I use these?" `{junit}` in the test command is where the report's path goes, `{files}` in a lint command the files. When a tool takes the path another way, propose a small script in the project that takes it. When commands are not enough, such as for a tool that writes files beside the sources, or that must prepare a fresh checkout, write the project its own adapter, as `docs/adapters.md` here describes.
 - **The conventions.** Every build and review reads them. Use the project's own guide. Otherwise a short one is started, and the user should add what they care about.
 - **Paths Claude must never change,** for `protected`: notes, licensed files, anything git does not hold.
 - **How thorough,** as `settings.preset`:

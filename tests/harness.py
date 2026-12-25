@@ -84,8 +84,6 @@ class Sandbox:
         os.makedirs(self.bin)
         os.makedirs(self.root)
         fake_command(self.bin, "claude", "fake_claude.py")
-        fake_command(self.bin, "gdformat", "fake_lint.py")
-        fake_command(self.bin, "gdlint", "fake_lint.py")
         self.repository()
 
     def repository(self):
@@ -95,9 +93,10 @@ class Sandbox:
         write(root, "docs/milestones/milestone-01-y.md", "# Milestone\n")
         write(root, "docs/decisions.md", "# Decisions\n")
         write(root, "docs/conventions.md", "# Conventions\n")
-        write(root, "src/a.gd", scenarios.GAME)
+        write(root, "src/a.py", scenarios.CODE)
+        shutil.copy(os.path.join(FAKES, "own_adapter.py"), os.path.join(root, "adapter.py"))
         write(root, "workflow.json", json.dumps(self.config(), indent=2) + "\n")
-        write(root, "tests/test_a.gd", scenarios.TESTS)
+        write(root, "tests/test_a.py", scenarios.TESTS)
         git(root, "init", "-q", "-b", "main")
         for key, value in (("user.name", "t"), ("user.email", "t@example.com"), ("core.autocrlf", "false")):
             git(root, "config", key, value)
@@ -123,13 +122,12 @@ class Sandbox:
     def config(self):
         if "config" in self.scenario:
             return self.scenario["config"]
-        godot = {"executable": [sys.executable, os.path.join(FAKES, "fake_godot.py")], "source_folders": ["src"]}
         return {
             "name": "Test",
-            "adapter": "godot",
+            "adapter": "adapter.py",
+            "adapter_options": {"fakes": FAKES},
             "conventions": "docs/conventions.md",
-            "version": {"file": "project.godot", "pattern": '^config/version="([^"]+)"'},
-            "godot": godot,
+            "version": {"file": "version.txt", "pattern": "^version=(.+)$"},
             "protected": self.scenario.get("protected", []),
             "settings": self.scenario.get("settings", {}),
         }

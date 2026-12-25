@@ -14,13 +14,13 @@
     [
       "feat(thing): Add the thing",
       [
-        "A\tsrc/new_1.gd"
+        "A\tsrc/new_1.py"
       ]
     ],
     [
       "refactor(thing): Drop the old one",
       [
-        "D\tsrc/a.gd"
+        "D\tsrc/a.py"
       ]
     ]
   ],

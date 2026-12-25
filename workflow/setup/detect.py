@@ -28,28 +28,6 @@ class _Folder:
         return next((name for name in names if os.path.exists(os.path.join(self.root, name))), "")
 
 
-def _godot(at: _Folder) -> dict | None:
-    if not at.has("project.godot"):
-        return None
-    version = re.search(r'^config/version="', at.text("project.godot"), re.MULTILINE)
-    if not version:
-        at.unsure.append("project.godot has no config/version: add one, such as 0.1.0-dev.")
-    if not at.has("addons/gut"):
-        at.unsure.append("The tests run with GUT, and addons/gut is missing.")
-    folders = [
-        name
-        for name in sorted(os.listdir(at.root))
-        if not name.startswith(".") and name not in ("addons", "tests", "docs", "artifacts", "tools")
-        and any(file.endswith((".gd", ".tscn")) for _, _, files in os.walk(os.path.join(at.root, name)) for file in files)
-    ]  # fmt: skip
-    return {
-        "adapter": "godot",
-        "conventions": ".claude/workflow/conventions/godot.md",
-        "version": {"file": "project.godot", "pattern": '^config/version="([^"]+)"'},
-        "godot": {"executable": "godot", "source_folders": folders},
-    }
-
-
 def _python(at: _Folder) -> dict | None:
     pyproject = at.text("pyproject.toml")
     if not pyproject and not at.has("setup.py", "setup.cfg", "requirements.txt", "tox.ini", "pytest.ini"):
@@ -141,7 +119,8 @@ def _go(at: _Folder) -> dict | None:
 def _unknown(at: _Folder) -> dict:
     at.unsure.append(
         "The kind of project was not recognised. Any project works whose tests can write a JUnit report: give the "
-        "test command, with {junit} where the report's path goes, and the lint commands, with {files}."
+        "test command, with {junit} where the report's path goes, and the lint commands, with {files}. When commands "
+        "are not enough, the project can bring its own adapter: docs/adapters.md of the workflow says how."
     )
     return {
         "adapter": "command",
@@ -150,7 +129,7 @@ def _unknown(at: _Folder) -> dict:
     }
 
 
-KINDS = (("Godot", _godot), ("Python", _python), ("JavaScript or TypeScript", _node), ("Go", _go))
+KINDS = (("Python", _python), ("JavaScript or TypeScript", _node), ("Go", _go))
 
 
 def _main_branch(root: str) -> str:
@@ -174,9 +153,7 @@ def detect(root: str) -> dict:
         at.unsure.append(f"{config['version']['file']} does not exist. A release writes the version there.")
     elif not re.search(config["version"]["pattern"], at.text(config["version"]["file"]), re.MULTILINE):
         at.unsure.append(f"No version was found in {config['version']['file']}.")
-    conventions = config.pop("conventions", None) or at.has(
-        STARTER_CONVENTIONS, "CONVENTIONS.md", "docs/style-guide.md", "STYLEGUIDE.md"
-    )
+    conventions = at.has(STARTER_CONVENTIONS, "CONVENTIONS.md", "docs/style-guide.md", "STYLEGUIDE.md")
     if not conventions:
         at.unsure.append(f"There is no style guide. {STARTER_CONVENTIONS} will be started from a short template.")
     branch = _main_branch(root)

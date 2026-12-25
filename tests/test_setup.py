@@ -27,11 +27,6 @@ class DetectTest(ProjectTest):
         self.assertEqual(found["proposal"]["command"]["test"][0], "pytest")
         self.assertEqual(len(found["proposal"]["command"]["lint"]), 2)
 
-    def test_godot(self):
-        found = self.found(project_dot_godot='config/version="0.1.0"\n', ui__bar_dot_gd="", addons__gut__a_dot_gd="")
-        self.assertEqual((found["kind"], found["proposal"]["adapter"]), ("Godot", "godot"))
-        self.assertEqual(found["proposal"]["godot"]["source_folders"], ["ui"])
-
     def test_node(self):
         package = {"version": "1.0.0", "devDependencies": {"vitest": "1", "eslint": "9"}}
         found = self.found(package_dot_json=package)
@@ -48,7 +43,7 @@ class DetectTest(ProjectTest):
         self.assertIn("{junit}", " ".join(found["unsure"]))
 
     def test_every_proposal_is_one_the_workflow_can_read(self):
-        for name in ("pyproject.toml", "package.json", "go.mod", "project.godot"):
+        for name in ("pyproject.toml", "package.json", "go.mod", "other.txt"):
             with self.subTest(name):
                 self.write(name, "{}")
                 self.write("workflow.json", detect.detect(self.root)["proposal"])
@@ -56,6 +51,39 @@ class DetectTest(ProjectTest):
                 self.assertTrue(project.load(self.root).adapter)
                 settings.load(self.root)
                 os.remove(os.path.join(self.root, name))
+
+
+class OwnAdapterTest(ProjectTest):
+    """A project may bring its own adapter, as a file in it."""
+
+    GOOD = "class Adapter:\n    def __init__(self, root, options):\n        self.options = options\n"
+
+    def load(self, path="tools/adapter.py", text=GOOD):
+        if text:
+            self.write("tools/adapter.py", text)
+        version = {"file": "version.txt", "pattern": "x"}
+        given = {"name": "x", "adapter": path, "conventions": "docs/style.md", "version": version}
+        self.write("workflow.json", {**given, "adapter_options": {"speed": 2}})
+        project.load.cache_clear()
+        return project.load(self.root)
+
+    def test_it_is_loaded_with_its_options_and_leaves_nothing_behind(self):
+        found = self.load()
+        self.assertEqual(found.adapter.options, {"speed": 2})
+        self.assertEqual(found.judged_by, ("docs/style.md", "tools/adapter.py"))
+        self.assertEqual(os.listdir(os.path.join(self.root, "tools")), ["adapter.py"])
+
+    def test_a_bad_one_is_refused_with_the_reason(self):
+        harness.write(self.base, "outside.py", self.GOOD)
+        for path, text, reason in (
+            ("tools/none.py", "", "there is no adapter"),
+            ("../outside.py", "", "is not in the project"),
+            ("tools/adapter.py", "x = 1\n", "has no class Adapter"),
+            ("tools/adapter.py", "import nothing_like_it\n", "ModuleNotFoundError"),
+            ("../../x", "", "bad adapter"),
+        ):
+            with self.subTest(reason), self.assertRaisesRegex(project.ConfigError, reason):
+                self.load(path, text)
 
 
 class InstallTest(ProjectTest):

@@ -4,7 +4,7 @@ Status: accepted, 2026-12-18
 
 ## Context
 
-Before a release, a cleanup went over every system four times: code, documentation, tests, and whether they agreed. It was thorough. It took 176 runs, against 64 to build the tasks of the feature that followed. It used up a week of usage limits and found one bug a player could hit.
+Before a release, a cleanup went over every system four times: code, documentation, tests, and whether they agreed. It was thorough. It took 176 runs, against 64 to build the tasks of the feature that followed. It used up a week of usage limits and found one bug a user could hit.
 
 ## Decision
 

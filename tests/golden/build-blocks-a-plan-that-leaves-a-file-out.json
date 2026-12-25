@@ -13,15 +13,15 @@
   },
   "commits": [],
   "uncommitted": [
-    "?? src/extra.gd",
-    "?? src/new_1.gd"
+    "?? src/extra.py",
+    "?? src/new_1.py"
   ],
   "handoff": [
     "Stopped: failed the check",
     "Needed from the user",
     "Changes left in the working tree"
   ],
-  "check": "its commits are wrong: The commits leave out changed files: src/extra.gd.",
+  "check": "its commits are wrong: The commits leave out changed files: src/extra.py.",
   "claude_runs": 1,
   "unused_answers": 0,
   "outcomes": [

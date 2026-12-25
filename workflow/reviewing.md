@@ -54,7 +54,7 @@ A fix task never changes what the spec says.
 
 Rank it by what a break would cost, not by how it reads.
 
-- **blocking**: the user would lose something (data, an item, money, progress, a setting), get a wrong number, or be stuck, or a decision would be broken. A drop that cannot be placed must leave the item where it was: if that breaks, the item is gone.
+- **blocking**: the user would lose something (data, an item, money, progress, a setting), get a wrong number, or be stuck, or a decision would be broken. A file that cannot be moved must stay where it was: if that breaks, the file is gone.
 - **minor**: something would look a little different, such as a border one pixel wide.
 
 When unsure, name the worst thing someone would notice. If that is hard to name, it is minor.

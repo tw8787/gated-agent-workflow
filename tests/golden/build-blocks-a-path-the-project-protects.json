@@ -13,14 +13,14 @@
   },
   "commits": [],
   "uncommitted": [
-    "?? src/new_1.gd"
+    "?? src/new_1.py"
   ],
   "handoff": [
     "Stopped: failed the check",
     "Needed from the user",
     "Changes left in the working tree"
   ],
-  "check": "the run changed protected paths: src/new_1.gd",
+  "check": "the run changed protected paths: src/new_1.py",
   "claude_runs": 1,
   "unused_answers": 0,
   "outcomes": [

@@ -14,7 +14,7 @@
     [
       "test(thing): Extend",
       [
-        "M\ttests/test_a.gd"
+        "M\ttests/test_a.py"
       ]
     ]
   ],

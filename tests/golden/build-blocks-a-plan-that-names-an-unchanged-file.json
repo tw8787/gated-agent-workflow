@@ -13,14 +13,14 @@
   },
   "commits": [],
   "uncommitted": [
-    "?? src/new_1.gd"
+    "?? src/new_1.py"
   ],
   "handoff": [
     "Stopped: failed the check",
     "Needed from the user",
     "Changes left in the working tree"
   ],
-  "check": "its commits are wrong: The commits name files that did not change: src/a.gd.",
+  "check": "its commits are wrong: The commits name files that did not change: src/a.py.",
   "claude_runs": 1,
   "unused_answers": 0,
   "outcomes": [

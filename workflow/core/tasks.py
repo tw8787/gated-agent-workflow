@@ -27,7 +27,7 @@ class Task:
 
     @property
     def short_id(self) -> str:
-        """ "task-19" from "task-19-gold-widening", for progress lines."""
+        """ "task-19" from "task-19-rounding", for progress lines."""
         return re.match(r"task-\d+", self.id).group()
 
     @property

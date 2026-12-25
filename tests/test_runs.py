@@ -18,7 +18,7 @@ from workflow.agents.runner import limit_wait_seconds
 from workflow.core import desktop, schema
 from workflow.pipeline import release_check
 
-WEAKER = s.TESTS.replace("assert_eq(_make(), 1)", "pass")
+WEAKER = s.TESTS.replace("assert _make() == 1", "pass")
 RESULTS = ("result-step", "result-task", "result-review", "result-triage")
 COMMIT = {"git": ["commit", "-qam", "chore(x): Tidy"]}
 
@@ -38,13 +38,20 @@ class Case(unittest.TestCase):
 
 class TaskTest(Case):
     def test_a_run_that_commits_a_weakened_test_is_blocked(self):
-        files = [s.write("tests/test_a.gd", WEAKER), COMMIT, s.write("src/new_1.gd", s.GAME)]
+        files = [s.write("tests/test_a.py", WEAKER), COMMIT, s.write("src/new_1.py", s.CODE)]
         result, _ = self.run_scenario({"run": "build", "files": s.ONE, "claude": [s.build(1, files=files)]})
         self.assertIn("changed the commit history itself", result["check"])
 
+    def test_a_run_that_changes_what_judges_it_is_blocked(self):
+        for path in ("adapter.py", "docs/conventions.md"):
+            with self.subTest(path):
+                files = [s.write("src/new_1.py", s.CODE), s.write(path, "# weaker\n")]
+                result, _ = self.run_scenario({"run": "build", "files": s.ONE, "claude": [s.build(1, files=files)]})
+                self.assertIn(f"changed protected paths: {path}", result["check"])
+
     def test_a_feedback_pass_that_commits_is_blocked(self):
         tasks = s.task_file(s.task(1, extra="- Feedback (1): make it blue\n"))
-        do = [s.write("tests/test_a.gd", WEAKER), COMMIT]
+        do = [s.write("tests/test_a.py", WEAKER), COMMIT]
         answer = {"match": "make it blue", "do": do, "result": s.built(already_done=True)}
         result, _ = self.run_scenario({"run": "build", "files": {".workflow/tasks.md": tasks}, "claude": [answer]})
         self.assertIn("changed the commit history itself", result["check"])
@@ -92,14 +99,14 @@ class ReviewTest(Case):
         return self.run_scenario(scenario)
 
     def test_a_reviewer_that_changes_anything_fails_the_round(self):
-        edit = s.write("src/a.gd", "# changed\n")
+        edit = s.write("src/a.py", "# changed\n")
         done = s.write(".workflow/tasks.md", s.task_file(s.task(1, status="Done")))
         for kind, do, files in (
             ("spec", [edit], None),
             ("spec", [edit, COMMIT], None),
             ("build", [done], s.ONE),
             ("build", [s.write(".workflow/spec.md", "# Easier\n")], s.ONE),
-            ("build", [s.write("src/a.gd", "# more\n")], {"src/a.gd": "# half done\n"}),
+            ("build", [s.write("src/a.py", "# more\n")], {"src/a.py": "# half done\n"}),
             ("documentation", [edit], s.ONE),
         ):
             with self.subTest(kind=kind, do=do):
@@ -110,11 +117,11 @@ class ReviewTest(Case):
     def test_a_triage_may_change_the_plan_and_never_the_code(self):
         added = s.write(".workflow/tasks.md", s.task_file(s.task(1), s.task(2)))
         self.assertEqual(self.round("build", [], s.ONE, [added])[0]["reviews"], {"build": "clean"})
-        self.assertEqual(self.round("build", [], s.ONE, [s.write("src/a.gd", "# x\n")])[0]["exit"], 1)
+        self.assertEqual(self.round("build", [], s.ONE, [s.write("src/a.py", "# x\n")])[0]["exit"], 1)
 
 
 class ReleaseCheckTest(Case):
-    """The release check from start to end, with a fake engine."""
+    """The release check from start to end, with a fake test tool."""
 
     PLAN = "- [ ] duplication looked - [ ] fixed\n"
 
@@ -156,8 +163,8 @@ class ReleaseCheckTest(Case):
         self.assertTrue(clone.startswith(tempfile.gettempdir()))
 
 
-class PythonProjectTest(Case):
-    """The build on a project that is not Godot: nothing in it is about one engine."""
+class CommandProjectTest(Case):
+    """The build with the adapter that comes with the workflow. The other scenarios bring their own."""
 
     TESTS = "def test_kept():\n    assert True\n"
     CONFIG = {

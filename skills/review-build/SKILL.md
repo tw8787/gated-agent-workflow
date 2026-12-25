@@ -39,7 +39,7 @@ First trace it. Match every criterion to its test, and read that test: does it s
 - something that worked before changed without a pick or a decision, or something still reads what was removed, or what now means something else;
 - a state it can reach and never leave, today;
 - a call, a property, or an event whose arguments, type, or timing differ from what the code using it assumes;
-- a limitation the feature added to the documentation that the spec or a decision rules out, or that a user would simply call a fault. The prompt lists the ones that were added. Each is an item of its own: search the decisions for what it is about (for "keeps the angle it was fired at": arrow, projectile, rotation), and quote what you find. The fault is in the code, not in the line.
+- a limitation the feature added to the documentation that the spec or a decision rules out, or that a user would simply call a fault. The prompt lists the ones that were added. Each is an item of its own: search the decisions for what it is about (for "a renamed file keeps its old thumbnail": file, thumbnail, rename), and quote what you find. The fault is in the code, not in the line.
 
 **3. Was only what was asked for built?**
 
