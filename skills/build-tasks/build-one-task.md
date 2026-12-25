@@ -33,7 +33,7 @@ Make the tests pass, then clean up with them green.
 **What the criteria did not name needs a test too.** When the code needs a branch that no listed test reaches, such as a guard, a refusal, or the same rule in a second class, write that test and see it fail first. If the branch is not worth a test, it is not worth writing.
 
 - Find out why a test fails before you change anything. Fix the code, not the test, unless the cause is a mistake in a test you wrote for this task.
-- A test the task does not list is never edited, deleted, or weakened, and neither is a helper it uses. If one is wrong, report `blocked` and name it.
+- A test the task does not list is never edited, deleted, skipped, or weakened, and neither is a helper or a value it uses. If one is wrong, report `blocked` and name it.
 - Search for every use of what you change, and change them all.
 - Leave each file you touch in line with the conventions, as long as its behavior stays the same.
 - A fault in existing code is not yours to fix, and not a limitation to document. Write it under the task in `.workflow/tasks.md` as `- Found: <file, function, what goes wrong, an example>` as soon as you see it, so that it survives a run that is cut off, and put the same words in `found`, also when you end up blocked.

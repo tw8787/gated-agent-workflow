@@ -177,15 +177,21 @@ class CommandProjectTest(Case):
         },
     }  # fmt: skip
 
-    def build(self, tests_after):
+    def build(self, tests_after, more=(), before=None):
         def prepare(box):
             harness.write(box.root, "tests/test_app.py", self.TESTS)
+            harness.write(box.root, "tests/test_kept_too.py", "def test_too():\n    assert True\n")
             harness.git(box.root, "add", "-A")
             harness.git(box.root, "commit", "-q", "-m", "test(app): Start")
             box.start = harness.git(box.root, "rev-parse", "HEAD").strip()
+            if before:
+                before(box)
 
-        files = [s.write("app.py", "X = 1\n"), s.write("tests/test_app.py", tests_after)]
-        commits = [("feat(app): Add the app", ["app.py"]), ("test(app): Pin the app", ["tests/test_app.py"])]
+        files = [s.write("app.py", "X = 1\n"), s.write("tests/test_app.py", tests_after), *more]
+        commits = [
+            ("feat(app): Add the app", ["app.py", *(one["write"] for one in more)]),
+            ("test(app): Pin the app", ["tests/test_app.py"]),
+        ]
         scenario = {"run": "build", "files": s.ONE, "claude": [s.build(1, commits, files)], "config": self.CONFIG}
         return self.run_scenario(scenario, prepare)[0]
 
@@ -198,6 +204,20 @@ class CommandProjectTest(Case):
         result = self.build("def test_kept():\n    pass\n")
         self.assertIn("test_kept (not on the task)", result["check"])
         self.assertEqual(result["commits"], [])
+
+    def test_a_test_switched_off_from_elsewhere_is_blocked(self):
+        added = self.TESTS + "\n\ndef test_new():\n    assert True\n"
+        result = self.build(added, [s.write("skip.txt", "test_too\n")])
+        self.assertIn("no longer run, and the task does not list them: py :: test_too", result["check"])
+        self.assertEqual(result["commits"], [])
+
+    def test_partial_work_does_not_hide_a_lost_test(self):
+        def before(box):
+            harness.write(box.root, "skip.txt", "test_too\n")
+
+        added = self.TESTS + "\n\ndef test_new():\n    assert True\n"
+        result = self.build(added, [s.write("skip.txt", "test_too\n")], before)
+        self.assertIn("py :: test_too", result["check"])
 
     def test_a_red_suite_is_blocked(self):
         result = self.build(self.TESTS + "\n\ndef test_new():\n    assert False\n")

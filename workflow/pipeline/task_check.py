@@ -4,10 +4,11 @@ A run says what it did; nothing here takes its word for it. Every function
 returns the reason a task fails, or "".
 """
 
+import contextlib
 import os
 import re
 
-from workflow.adapters.base import BaseAdapter
+from workflow.adapters.base import BaseAdapter, SuiteResult
 from workflow.core import layout, project
 from workflow.core.commit import Refused, check_subject
 from workflow.core.files import GitError, changed_paths, current_branch, git, head, read_text, remove, write_text
@@ -23,11 +24,43 @@ class PlanError(Exception):
     """The commits do not match the work."""
 
 
+def _users(parts: dict[str, str], functions: dict[str, str], name: str) -> set[str]:
+    """The parts of a test file that use one of them, directly or through another."""
+
+    def names(text: str, used: str) -> bool:
+        body = functions.get(used)
+        if body is None or re.search(r"^class\b", body, re.MULTILINE):
+            return re.search(rf"\b{used}\b", text) is not None
+        # A function is called, or handed over by its name in the first line of the one that needs it.
+        first = next((line for line in text.split("\n") if not line.startswith("@")), "")
+        return re.search(rf"\b{used}\(", text) is not None or re.search(rf"[(,]\s*{used}\b", first) is not None
+
+    found, look = set(), [name]
+    while look:
+        used = look.pop()
+        new = {other for other, text in parts.items() if other not in found and other != used and names(text, used)}
+        found |= new
+        look += new
+    return found - {name}
+
+
+def _only_added(before: list[str], after: list[str]) -> bool:
+    """True when a table over several lines keeps every line it had, in order."""
+    if len(before) != len(after):
+        return False
+    for old, new in zip(before, after):
+        rest = iter(new.split("\n"))
+        if old != new and ("\n" not in old or not all(line in rest for line in old.split("\n"))):
+            return False
+    return True
+
+
 def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed: list[str]) -> list[str]:
     """The existing tests a task changed that its Tests line does not list.
 
-    Compares each function and class with its version at HEAD. A changed helper
-    or stub class counts when a test the task does not list uses it.
+    Compares each function and class, and each value defined outside them, with
+    its version at HEAD. A changed helper, stub class, or value counts when a
+    test the task does not list uses it.
     """
     listed = set(re.findall(r"\w+", task.tests))
     problems = []
@@ -45,21 +78,60 @@ def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed:
                 problems.append(f"{path} (not on the task)")
             continue
         after = adapter.functions(after_text)
+        values, values_after = adapter.definitions(before_text), adapter.definitions(after_text)
+        parts = {**{name: "\n".join(texts) for name, texts in values.items()}, **before}
+
+        def callers(name: str, parts: dict = parts, before: dict = before) -> str:
+            using = _users(parts, before, name)
+            return ", ".join(test for test in before if test in using and adapter.is_test(test) and test not in listed)
+
         for name, body in before.items():
-            if after.get(name) == body:
+            replaced = name in values_after and name not in values
+            if after.get(name) == body and not replaced:
                 continue
             if adapter.is_test(name):
                 if name not in listed:
                     problems.append(f"{path}: {name} (not on the task)")
-                continue
-            use = rf"\b{name}\b" if body.startswith("class") else rf"\b{name}\("
-            callers = [
-                test for test, text in before.items()
-                if adapter.is_test(test) and test not in listed and re.search(use, text)
-            ]  # fmt: skip
-            if callers:
-                problems.append(f"{path}: helper {name}, used by unlisted {', '.join(callers)}")
+            elif used := callers(name):
+                problems.append(f"{path}: helper {name}, used by unlisted {used}")
+        for name, texts in values.items():
+            if not _only_added(texts, values_after.get(name, [])) and (used := callers(name)):
+                problems.append(f"{path}: value {name}, used by unlisted {used}")
     return problems
+
+
+def lost_tests(
+    root: str, adapter: BaseAdapter, task: Task, changed: list[str], passing: frozenset, suite: SuiteResult
+) -> list[str]:
+    """The tests that passed before the task and no longer run, unless the task lists them.
+
+    A test can be switched off without a change to it: by a setting, a file every
+    test loads, or a line elsewhere in its file. A test that runs once for each
+    row of a table is lost when no row is left, or when a row that passed is skipped.
+    """
+
+    def family(test: str) -> str:
+        return re.sub(r"\[.*\]$", "", test, flags=re.DOTALL)
+
+    # Without the paths: a file named after a test would list the test.
+    listed = set(re.findall(r"\w+", re.sub(r"[^\s`,;]*[/.][^\s`,;]*", " ", task.tests)))
+    titles = set()
+    for path in changed:  # a file that is protected whole and listed: the tests it named are the task's to change
+        if path in task.tests and adapter.is_test_file(path):
+            with contextlib.suppress(GitError):
+                text = git(root, "show", f"HEAD:{path}")
+                if adapter.functions(text) is None:
+                    titles |= {found[1] for found in re.findall(r"([\"'`])(.+?)\1", text)}
+    still = {family(test) for test in suite.passed}
+    lost = []
+    for test in sorted(passing):
+        if test not in suite.skipped and family(test) in still:
+            continue
+        group, _, name = test.partition(" :: ")
+        own = {re.split(r"[^\w]", name)[0], re.split(r"[^\w]", group)[-1]}
+        if not own & listed and not any(title in name for title in titles):
+            lost.append(test)
+    return lost
 
 
 def check_commits(adapter: BaseAdapter, planned: list[dict], changed: list[str], places: layout.Layout) -> list[dict]:
@@ -115,12 +187,15 @@ def make_commits(root: str, commits: list[dict]) -> None:
 
 
 def check_done(
-    root: str, adapter: BaseAdapter, task: Task, branch: str, start: str, planned: list[dict]
-) -> tuple[str, list[dict], int]:
-    """Checks a task reported done. Returns the reason it fails, its commits, and the test count."""
+    root: str, adapter: BaseAdapter, task: Task, branch: str, start: str, planned: list[dict], passing: frozenset
+) -> tuple[str, list[dict], SuiteResult | None]:
+    """Checks a task reported done. Returns the reason it fails, its commits, and the result of the suite.
 
-    def fail(reason: str) -> tuple[str, list[dict], int]:
-        return reason, [], 0
+    passing holds the tests that passed before the task.
+    """
+
+    def fail(reason: str) -> tuple[str, list[dict], SuiteResult | None]:
+        return reason, [], None
 
     actual = current_branch(root)
     if actual != branch:
@@ -147,8 +222,14 @@ def check_done(
     suite = adapter.run_suite(root, "task-suite")
     if suite.problem:
         return fail(f"the full suite is not green: {suite.problem}")
+    lost = lost_tests(root, adapter, task, changed, passing, suite)
+    if lost:
+        more = f", and {len(lost) - 10} more" if len(lost) > 10 else ""
+        return fail(
+            f"tests that passed before no longer run, and the task does not list them: {'; '.join(lost[:10])}{more}"
+        )
     try:
-        return "", check_commits(adapter, planned, changed, layout.load(root)), suite.tests
+        return "", check_commits(adapter, planned, changed, layout.load(root)), suite
     except PlanError as error:
         return fail(f"its commits are wrong: {error}")
 

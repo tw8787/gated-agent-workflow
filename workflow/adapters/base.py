@@ -13,10 +13,15 @@ from workflow.core.files import read_text, remove
 
 @dataclass(frozen=True)
 class SuiteResult:
-    """One run of the full test suite. problem is "" when it is green."""
+    """One run of the full test suite. problem is "" when it is green.
+
+    passed and skipped name the tests that ran and the ones that did not, as "<suite> :: <test>".
+    """
 
     tests: int
     problem: str
+    passed: frozenset = frozenset()
+    skipped: frozenset = frozenset()
 
 
 @dataclass(frozen=True)
@@ -46,7 +51,13 @@ def read_junit(path: str, log: str) -> SuiteResult:
     ]
     if tests == 0:
         return SuiteResult(0, "Zero tests ran: a setup failure, not a pass.")
-    return SuiteResult(tests, "Failing: " + "; ".join(failed) if failed else "")
+    names = {id(case): f"{case.get('classname') or suite} :: {case.get('name')}" for suite, case in cases}
+    skipped = frozenset(names[id(case)] for _, case in cases if case.find("skipped") is not None)
+    bad = {id(case) for _, case in cases if case.find("failure") is not None or case.find("error") is not None}
+    passed = frozenset(name for key, name in names.items() if key not in bad) - skipped
+    if cases and not passed and not failed:
+        return SuiteResult(0, "Every test was skipped, which is not a pass.", passed, skipped)
+    return SuiteResult(tests, "Failing: " + "; ".join(failed) if failed else "", passed, skipped)
 
 
 class BaseAdapter:
@@ -85,6 +96,10 @@ class BaseAdapter:
     def functions(self, text: str) -> dict[str, str] | None:
         """A test file's functions, name to body, or None when it cannot be split."""
         return None
+
+    def definitions(self, text: str) -> dict[str, list[str]]:
+        """The values a test file defines outside its functions. Empty when the file is protected whole."""
+        return {} if self.functions(text) is None else split_definitions(text)
 
     def is_test(self, name: str) -> bool:
         """True when a function of a test file is a test, and not a helper."""
@@ -160,11 +175,22 @@ def split_functions(text: str, pattern: str) -> dict[str, str]:
     pattern matches a function's first line, its name in group 1. A class is one
     part, so a stub class is never taken for the end of the function above it. A body ends
     at its last indented line: what follows (a comment, the next declaration)
-    belongs to the next function, so adding one never counts as a change here.
+    belongs to the next function, so adding one never counts as a change here. The
+    lines that begin with @ right above a function are part of it: they can switch it off.
     """
     lines = text.replace("\r", "").split("\n")
     starts = [(index, re.match(pattern, line) or re.match(r"class\s+(\w+)", line)) for index, line in enumerate(lines)]
     starts = [(index, found.group(1)) for index, found in starts if found]
+    first_lines = {index for index, _ in starts}
+
+    def with_decorators(start: int) -> int:
+        above, first = start - 1, start
+        while above >= 0 and above not in first_lines and lines[above].strip():
+            first = above if lines[above].startswith("@") else first
+            above -= 1
+        return first
+
+    starts = [(with_decorators(index), name) for index, name in starts]
     bodies = {}
     for position, (start, name) in enumerate(starts):
         end = starts[position + 1][0] if position + 1 < len(starts) else len(lines)
@@ -173,3 +199,21 @@ def split_functions(text: str, pattern: str) -> dict[str, str]:
             body.pop()
         bodies[name] = "\n".join(body)
     return bodies
+
+
+DEFINITION = re.compile(r"(?:@?[A-Za-z]\w*[ \t]+)*([A-Za-z_]\w*)[ \t]*(?::[^=]*)?=(?!=)")
+
+
+def split_definitions(text: str) -> dict[str, list[str]]:
+    """The values defined at the left margin, name to each of its definitions, with the indented lines they go on in."""
+    lines = text.replace("\r", "").split("\n")
+    found = {}
+    for index, line in enumerate(lines):
+        match = DEFINITION.match(line)
+        if not match:
+            continue
+        end = index + 1
+        while end < len(lines) and re.match(r"\s|[)\]}]|$", lines[end]):
+            end += 1
+        found.setdefault(match.group(1), []).append("\n".join(lines[index:end]).rstrip())
+    return found
