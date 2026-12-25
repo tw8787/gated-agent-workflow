@@ -15,7 +15,7 @@ import sys
 from workflow import VERSION
 from workflow.core import commit, layout, project, publish, reviews, rules, settings, state
 from workflow.core.files import git, remove
-from workflow.core.paths import HANDOFF, REVIEWS, SPEC, TASKS
+from workflow.core.paths import CHANGED_PLAN, HANDOFF, PLAN_COPY, REVIEWS, SPEC, TASKS
 
 
 class Unusable(Exception):
@@ -217,8 +217,9 @@ def cmd_clear_feature(options) -> int:
     problem = state.check(options.root, "feature-branch-merged", now.feature, now.milestone)
     if problem:
         raise Unusable(f"Nothing was deleted: {problem}.")
-    for name in (SPEC, TASKS, HANDOFF):
+    for name in (SPEC, TASKS, HANDOFF, PLAN_COPY):
         remove(os.path.join(options.root, name))
+    shutil.rmtree(os.path.join(options.root, CHANGED_PLAN), ignore_errors=True)
     shutil.rmtree(os.path.join(options.root, REVIEWS), ignore_errors=True)
     artifacts = os.path.join(options.root, "artifacts")
     for name in os.listdir(artifacts) if os.path.isdir(artifacts) else []:

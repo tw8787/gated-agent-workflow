@@ -112,6 +112,13 @@ class RunTest(GuardrailTest):
         )
         self.assert_commands(True, f"cat {kit}/workflow/rules.json", "echo x > src/a.py", unattended=True)
 
+    def test_a_task_run_never_edits_the_spec(self):
+        spec, tasks = self.path(".workflow", "spec.md"), self.path(".workflow", "tasks.md")
+        self.assertFalse(self.allowed("Edit", True, file_path=spec))
+        self.assertTrue(self.allowed("Edit", True, file_path=tasks), "it notes faults there")
+        self.assertTrue(self.allowed("Edit", True, "review", file_path=spec), "the triage applies findings")
+        self.assertTrue(self.allowed("Edit", file_path=spec))
+
     def test_a_run_uses_only_the_commands_meant_for_it(self):
         own = "python .claude/workflow"
         self.assert_commands(True, f"{own} test > artifacts/out.txt", f"{own} lint src/a.py", unattended=True)
