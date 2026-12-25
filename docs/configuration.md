@@ -4,7 +4,7 @@ A project is configured in `workflow.json`, in its root folder. Setup writes thi
 
 ```json
 {
-  "name": "Bill",
+  "name": "Online Shop",
   "adapter": "command",
   "command": {"test": ["pytest", "--junitxml={junit}"]},
   "conventions": "docs/conventions.md",

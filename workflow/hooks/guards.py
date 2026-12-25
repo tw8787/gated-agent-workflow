@@ -195,9 +195,9 @@ def prompt(payload: dict) -> int:
 
 
 def session_start(_: dict) -> int:
-    """Puts the guide into the session. Its diagram is for people, and output has a length limit."""
+    """Puts the guide into the session, and the project's own layout when it has one."""
     text = read_text(os.path.join(PACKAGE, "guide.md"))
-    print(re.sub(r"```mermaid\n.*?```\n\n", "", text, flags=re.DOTALL))
+    print(text)
     try:
         notice = layout.load(shell.project_root()).notice()
     except layout.LayoutError as error:

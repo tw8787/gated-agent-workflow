@@ -2,17 +2,6 @@
 
 A hook puts this guide into every session. Each skill holds its own rules. `docs/` in the workflow's repository explains the rest.
 
-```mermaid
-flowchart LR
-    M(add-milestone) --> F(add-feature) --> P(plan-feature)
-    P --> RS[[review the spec]] --> A{{you approve}}
-    A --> T[[write the tasks]] --> B[[build them]] --> RB[[review the build]] --> U{{you try it}}
-    U -- feedback --> B
-    U -- accept --> D[[verify and review the documentation]] --> C(close-feature)
-    C --> F
-    C --> R(release-check) --> Y{{you release}}
-```
-
 `python .claude/workflow <command>` is the workflow's one command; `--help` lists what it does. The **pipeline** (`run`) does the unattended work: it reviews, builds, checks, and commits, and it stops where the user decides. A skill starts it in the background, and closing that session stops it. Everything resumes from disk: after a shutdown or a closed session, start `run` again in the background, or `/release-check` at Feature Closed.
 
 ## Stages

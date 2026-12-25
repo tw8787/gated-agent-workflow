@@ -4,15 +4,7 @@
 
 `.workflow/state.json` contains the current stage. [`rules.json`](../workflow/rules.json) lists every permitted transition, who may make it, and the conditions that must hold on disk. It also defines the stages at which each skill may run. Anything not listed is rejected.
 
-```mermaid
-flowchart LR
-    Milestone --> Feature --> Planning --> Tasks --> Build --> UR[User Review]
-    UR -- small changes --> Build
-    UR -- large changes --> Tasks
-    UR -- accepted --> Documentation --> Close --> FC[Feature Closed]
-    FC -- next feature --> Planning
-    FC -- released --> Milestone
-```
+The stages are Milestone, Feature, Planning, Tasks, Build, User Review, Documentation, Close, and Feature Closed. The [workflow graph](../README.md#how-it-works) shows the paths between them. After a feature is closed, `/add-feature` starts the next one, and a release starts the next milestone.
 
 ## Pipeline
 

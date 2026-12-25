@@ -1,6 +1,6 @@
 # The status API
 
-Other programs, such as dashboards and notification services, can read the state of the workflow through files and commands. The status window uses the same interface. No server, port, or key is involved: a program on the same computer runs a command or reads a file.
+Other programs, such as dashboards and notification services, can read the state of the workflow through files and commands. The status window, implemented in [`window.py`](../workflow/reporting/window.py), uses the same interface. No server, port, or key is involved: a program on the same computer runs a command or reads a file.
 
 | Information | Command | File |
 |---|---|---|
@@ -18,15 +18,15 @@ Commands have the form `python .claude/workflow <command>` and run in the projec
 ```json
 {
   "schema": 1,
-  "project": "Bill",
+  "project": "Online Shop",
   "stage": "Build",
-  "feature": "feature-01-split-with-a-tip",
-  "milestone": "milestone-01-split-a-bill",
+  "feature": "feature-04-shopping-cart",
+  "milestone": "milestone-02-online-ordering",
   "state": "running",
-  "activity": "task-02: The command prints each share",
+  "activity": "task-02: The cart shows the total price",
   "step": "Running tests",
-  "run": {"label": "task-02-command", "kind": "task", "model": "sonnet", "started": "2026-12-24T06:41:10-08:00", "attempt": 1},
-  "tasks": [{"id": "task-01-split", "title": "The bill is split to the cent", "status": "Done"}],
+  "run": {"label": "task-02-total", "kind": "task", "model": "sonnet", "started": "2026-12-24T06:41:10-08:00", "attempt": 1},
+  "tasks": [{"id": "task-01-add", "title": "Products can be added to the cart", "status": "Done"}],
   "progress": {"done": 1, "total": 2, "percent": 50},
   "estimate": {"seconds": 240, "low": 180, "high": 360, "covers": "the tasks that are left, not the review after them"},
   "last_result": "task-01 done in 2 min, 12 tests green",
@@ -42,7 +42,7 @@ Commands have the form `python .claude/workflow <command>` and run in the projec
 One JSON object on each line, oldest first. [Schema](../workflow/schemas/event.schema.json).
 
 ```json
-{"schema": 1, "id": "9f0c…", "time": "2026-12-24T06:43:55-08:00", "type": "task.completed", "stage": "Build", "feature": "feature-01-split-with-a-tip", "data": {"task": "task-01-split", "tests": 12, "seconds": 131.4}}
+{"schema": 1, "id": "9f0c…", "time": "2026-12-24T06:43:55-08:00", "type": "task.completed", "stage": "Build", "feature": "feature-04-shopping-cart", "data": {"task": "task-01-add", "tests": 12, "seconds": 131.4}}
 ```
 
 | Type | When | `data` |

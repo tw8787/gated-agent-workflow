@@ -5,16 +5,31 @@ A workflow for developing software with [Claude Code](https://code.claude.com). 
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     classDef gate stroke-dasharray: 5 5;
-    P[Plan the feature] --> RS[[Review the spec]] --> A[Approve the spec]
-    A --> T[[Write the tasks]] --> B[[Build the tasks]] --> RB[[Review the build]] --> U[Try the feature]
-    U -->|feedback| B
-    U -->|accept| D[[Review the documentation]] --> C[Close the feature]
-    class P,A,U,C gate;
+    M["Milestone<br/>/add-milestone"] --> F["Feature<br/>/add-feature"]
+    F --> P["Planning<br/>/plan-feature"]
+    P --> RS[["Spec review"]]
+    RS --> A["Approve the spec"]
+    A -->|Changes| RS
+    A -->|Approved| T[["Write the tasks"]]
+    T --> B[["Build the tasks"]]
+    B --> RB[["Build review"]]
+    RB -->|Fix tasks| B
+    RB --> U["Try the feature<br/>/user-review"]
+    U -->|Small changes| B
+    U -->|Large changes: spec recheck| T
+    U -->|Accepted| D[["Documentation check and review"]]
+    D --> C["Close the feature<br/>/close-feature"]
+    C -->|Next feature| F
+    C -->|Milestone complete| R["Release check<br/>/release-check"]
+    R -->|Something is missing| F
+    R -->|Approved| N["Release"]
+    N -->|Next milestone| M
+    class M,F,P,A,U,C,R gate;
 ```
 
-Dashed boxes are **gates**, which only a person can pass. Double-bordered boxes run unattended.
+Dashed boxes require a person, who starts the step or decides there. Double-bordered boxes run unattended.
 
 | Stage | Work | Ends when |
 |---|---|---|
@@ -28,14 +43,6 @@ Dashed boxes are **gates**, which only a person can pass. Double-bordered boxes 
 ### Milestones and features
 
 A **milestone** is a version of the product and contains one or more **features**. Each feature passes through the stages above and is then merged into its milestone. When every feature is complete, a release check looks for faults between features, and the milestone is released.
-
-```mermaid
-flowchart LR
-    F1[Feature] --> M[Milestone]
-    F2[Feature] --> M
-    F3[Feature] --> M
-    M --> C[[Release check]] --> R[Release]
-```
 
 ### Principles
 
@@ -88,7 +95,7 @@ Steps 2 to 6 are repeated for each feature of the milestone.
 | [Usage](docs/usage.md) | Writing documents, running the workflow, resolving problems |
 | [Configuration](docs/configuration.md) | Conventions, folders and names, test commands, adapters, settings |
 | [Architecture](docs/architecture.md) | The pipeline, checks, guards, and code structure |
-| [Design decisions](docs/design-decisions.md) | The reasons behind the design, and the alternatives considered |
+| [Design decisions](docs/design-decisions.md) | How this workflow differs from others, and why |
 | [Status API](docs/status-api.md) | Reading status and events from other programs |
 | [Example](examples/split-a-bill/) | The files and commits produced for one small feature |
 

@@ -222,7 +222,6 @@ class HookTest(GuardTest):
     def test_the_guide_is_loaded_and_fits(self):
         text = self.ask("session-start", {}).stdout
         self.assertIn("## Skills", text)
-        self.assertNotIn("mermaid", text)
         self.assertLess(len(text), 10_000)
 
     def test_a_guard_that_fails_refuses(self):
