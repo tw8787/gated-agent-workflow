@@ -36,7 +36,7 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 - something reads a thing it changes or removes, and the spec does not say what happens to it;
 - behavior that must stay has no criterion marked `(no-change)`;
 - a criterion whose outcome is that nothing changes, also for a guard or a limit of the new behavior, is not marked `(no-change)`, or was left out because its test would pass before there is code;
-- an existing test must change, and the spec does not name it and its new expectation;
+- an existing test must change, and the spec does not name it and its new expectation. For each behavior the spec changes, search the tests for the ones that assert the old behavior, not only for the names it changes;
 - a shared part changes for the others that use it, with no pick or decision that allows it.
 
 **3. Is it all asked for?**
@@ -45,7 +45,8 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 - something the feature lists as out;
 - an invented name, system, or story;
 - something in neither scope list that a section builds;
-- work that reaches into a system the feature does not touch, with no pick or decision that allows it.
+- work that reaches into a system the feature does not touch, with no pick or decision that allows it;
+- the other way round: something the feature document asks for that the spec lost. Go through the feature document line by line, its scope, rules, edge cases, and done criteria, and find for each the section that builds it or the pick that replaces it. A rule for one case (what happens on a cancel, a refusal, or an end) is lost as easily as a whole feature. This is blocking.
 
 **4. Can it be built and tested from the section alone?**
 
