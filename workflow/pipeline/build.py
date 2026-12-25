@@ -17,6 +17,7 @@ from workflow.core import layout, project, rules, settings, state
 from workflow.core.files import GitError, current_branch, git, head, read_text, remove, write_text
 from workflow.core.paths import HANDOFF, SPEC, TASKS, skill
 from workflow.core.tasks import Task, add_found, next_task, read_tasks, set_status
+from workflow.pipeline import passing
 from workflow.pipeline.lock import hold
 from workflow.pipeline.stop import Stop
 from workflow.pipeline.task_check import check_already_done, check_done, make_commits
@@ -174,6 +175,8 @@ class Build:
 
     def build(self, task: Task) -> None:
         """Runs one task, checks it, and commits it. Raises Stop when it is not done."""
+        adapter, commits = self.project.adapter, []
+        before = passing.load(self.root, adapter)
         note = self.note_for(task)
         resumed = bool(note or task.feedback)
         prompt = PROMPT.format(
@@ -197,12 +200,13 @@ class Build:
         self.reject_unfinished(task, run)
 
         activity.update(self.root, step="Checking the task and running the full suite")
-        adapter, commits = self.project.adapter, []
         if run.result["already_done"]:
             problem, tests = check_already_done(self.root, adapter, self.branch, resumed, start)
+            suite = None
         else:
             planned = run.result["commits"]
-            problem, commits, tests = check_done(self.root, adapter, task, self.branch, start, planned)
+            problem, commits, suite = check_done(self.root, adapter, task, self.branch, start, planned, before)
+            tests = suite.tests if suite else 0
         if problem:
             detail = f"The run reported the task done, but the check found: {problem}"
             raise self.block(task, "failed the check", detail, run)
@@ -211,6 +215,8 @@ class Build:
         except GitError as error:
             detail = f"The task passed every check, but a commit failed. A commit hook is never bypassed. {error}"
             raise self.block(task, "a commit failed", detail, run) from error
+        if suite:
+            passing.save(self.root, suite.passed)
         self.finish(task, run, tests, time.monotonic() - clock - run.wait_seconds, timed=bool(commits) and not resumed)
 
     def finish(self, task: Task, run: Run, tests: int, seconds: float, timed: bool) -> None:

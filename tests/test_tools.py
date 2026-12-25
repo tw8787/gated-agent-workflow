@@ -186,11 +186,17 @@ class JunitTest(ProjectTest):
     def test_nested_suites_are_counted_once(self):
         inner = '<testsuite name="a" tests="2"><testcase name="x"/><testcase name="y"/></testsuite>'
         xml = f'<testsuites tests="2"><testsuite tests="2">{inner}</testsuite></testsuites>'
-        self.assertEqual(self.result(xml), base.SuiteResult(2, ""))
+        self.assertEqual((self.result(xml).tests, self.result(xml).problem), (2, ""))
 
     def test_an_error_is_a_failure(self):
         xml = '<testsuite name="a" tests="1"><testcase name="x"><error/></testcase></testsuite>'
         self.assertIn("a :: x", self.result(xml).problem)
+
+    def test_a_skipped_test_did_not_pass(self):
+        xml = '<testsuite name="a" tests="2"><testcase name="x"/><testcase name="y"><skipped/></testcase></testsuite>'
+        found = self.result(xml)
+        self.assertEqual((found.problem, found.passed, found.skipped), ("", {"a :: x"}, {"a :: y"}))
+        self.assertIn("Every test was skipped", self.result(xml.replace('"x"/>', '"x"><skipped/></testcase>')).problem)
 
     def test_no_tests_and_no_report_are_failures(self):
         self.assertIn("Zero tests", self.result('<testsuites><testsuite tests="0"/></testsuites>').problem)
@@ -226,6 +232,60 @@ class ProtectedTestsTest(ProjectTest):
         before = self.STUB.format("Stub().hit()")
         found = self.changes(before.replace("hit(self)", "hit(self, x=1)"), "test_b", SPLIT, before)
         self.assertEqual(found, ["tests/test_x.py: helper Stub, used by unlisted test_a"])
+
+    AROUND = (
+        "LIMIT = 5\nROWS = [\n    1,\n]\n\n\n@fixture\ndef box():\n    return [1]\n\n\n"
+        "def test_a(box):\n    assert len(box) < LIMIT\n\n\n@rows(\n    ROWS,\n)\ndef test_b(n):\n    assert n\n"
+    )
+
+    def test_what_a_test_rests_on(self):
+        for old, new, found in (
+            ("def test_a", "@skip\ndef test_a", "test_a (not on the task)"),
+            ("LIMIT = 5", "LIMIT = 500", "value LIMIT, used by unlisted test_a"),
+            ("    1,\n", "", "value ROWS, used by unlisted test_b"),
+            ("return [1]", "return []", "helper box, used by unlisted test_a"),
+            ("@fixture", "@fixture(1)", "helper box, used by unlisted test_a"),
+            ("LIMIT = 5", "LIMIT = 5\nbox = None", "helper box, used by unlisted test_a"),
+        ):
+            with self.subTest(new):
+                changed = self.changes(self.AROUND.replace(old, new, 1), "test_new", SPLIT, self.AROUND)
+                self.assertEqual(changed, [f"tests/test_x.py: {found}"])
+
+    def test_what_a_task_may_add_around_the_tests(self):
+        for old, new in (
+            ("LIMIT = 5", "import os\n\nLIMIT = 5\nOTHER = 6"),
+            ("    1,\n", "    1,\n    2,\n"),
+            ("assert n\n", "assert n\n\n\n@rows(\n    ROWS,\n)\ndef test_new(n):\n    assert n\n"),
+        ):
+            with self.subTest(new):
+                self.assertEqual(self.changes(self.AROUND.replace(old, new), "test_new", SPLIT, self.AROUND), [])
+
+    def lost(self, tests, passed, skipped=(), before=("t.py :: test_a[1]", "t.py :: test_a[2]", "t.py :: test_b")):
+        task = Task("task-01-a", "g", "", "", "", tests, "", "", "To do")
+        suite = base.SuiteResult(9, "", frozenset(passed), frozenset(skipped))
+        adapter = command.Adapter(self.root, {"test": ["pytest"], **SPLIT})
+        return task_check.lost_tests(self.root, adapter, task, [], frozenset(before), suite)
+
+    def test_a_test_that_no_longer_runs(self):
+        rows, other = ["t.py :: test_a[1]", "t.py :: test_a[2]"], "t.py :: test_b"
+        self.assertEqual(self.lost("test_c", [*rows, other]), [])
+        self.assertEqual(self.lost("test_c", rows), [other])
+        self.assertEqual(self.lost("test_b (gone)", rows), [])
+        self.assertEqual(self.lost("test_c", [rows[0], other]), [], "a table may have other rows")
+        self.assertEqual(self.lost("test_c", [rows[0], other], [rows[1]]), [rows[1]])
+        self.assertEqual(self.lost("new in `tests/test_b.py`: test_c", rows), [other], "a file's name lists no test")
+
+    def test_a_listed_file_that_is_protected_whole_may_lose_its_tests(self):
+        self.git_project()
+        self.write("tests/a.js", "it('adds two', () => {})\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "test(a): Start")
+        adapter = command.Adapter(self.root, {"test": ["x"]})
+        for listed, lost in (("tests/a.js", []), ("tests/b.js", ["a :: adds two"])):
+            task = Task("task-01-a", "g", "", "", "", listed, "", "", "To do")
+            suite = base.SuiteResult(1, "", frozenset({"a :: other"}))
+            found = task_check.lost_tests(self.root, adapter, task, ["tests/a.js"], frozenset({"a :: adds two"}), suite)
+            self.assertEqual(found, lost)
 
     def test_tests_may_have_other_names(self):
         before = self.BEFORE.replace("test_a", "adds_two")
