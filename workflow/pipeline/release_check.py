@@ -13,13 +13,9 @@ purpose, in a clone in the temp folder, never in the repository.
 Every end is a request to the user (reporting/requests.py).
 """
 
-import hashlib
 import os
 import re
-import shutil
-import stat
 import subprocess
-import tempfile
 from dataclasses import dataclass
 
 from workflow.agents.runner import WHY_FAILED, run_agent
@@ -27,6 +23,7 @@ from workflow.core import desktop, project, rules, settings, state
 from workflow.core.files import current_branch, git, head, read_text, remove, write_text
 from workflow.core.paths import RELEASE_CHECK as FOLDER
 from workflow.core.paths import skill
+from workflow.pipeline import clean_copy
 from workflow.pipeline.lock import Locked, hold
 from workflow.reporting import activity, events, requests
 from workflow.reporting.console import say
@@ -65,8 +62,7 @@ class ReleaseCheck:
 
     def __init__(self, root: str):
         self.root = root
-        name = hashlib.sha256(os.path.abspath(root).encode()).hexdigest()[:8]
-        self.clone = os.path.join(tempfile.gettempdir(), f"release-check-{name}")
+        self.clone = clean_copy.folder(root, "release-check")
 
     def path(self, name: str) -> str:
         """A file in the release check's folder."""
@@ -164,24 +160,6 @@ class ReleaseCheck:
             "step, or 'retry as is'.\n\n## Direction from the user\n",
         )
 
-    # --- The clone ---
-
-    def remove_clone(self) -> None:
-        """Deletes the clone. Git marks its object files read-only."""
-
-        def writable(function, path, _):
-            os.chmod(path, stat.S_IRWXU)
-            function(path)
-
-        if os.path.isdir(self.clone):
-            shutil.rmtree(self.clone, onerror=writable)
-
-    def make_clone(self) -> str:
-        """A fresh clone of this commit, ready for its tests. Returns the problem, or ""."""
-        self.remove_clone()
-        git(self.root, "clone", "--quiet", "--no-hardlinks", self.root, self.clone)
-        return self.adapter.prepare(self.clone)
-
     # --- The scripted checks ---
 
     def run_checks(self) -> None:
@@ -201,7 +179,7 @@ class ReleaseCheck:
             counts[variant.label] = suite.tests
             problems.append(suite.problem and f"{variant.label}: {suite.problem}")
         activity.update(self.root, step="Running the full suite in a clean clone")
-        problem = self.make_clone()
+        problem = clean_copy.make(self.root, self.adapter, self.clone)
         if not problem:
             suite = self.adapter.run_suite(self.clone, "release-clone")
             counts["a clean clone"] = suite.tests
@@ -280,7 +258,7 @@ class ReleaseCheck:
         """Runs one step and checks its claim. Raises Stop when it is not done."""
         model = settings.load(self.root).get("models.review" if step.kind == "look" else "models.build")
         if step.kind == "look" and step.look.startswith("hunt-"):
-            problem = self.make_clone()
+            problem = clean_copy.make(self.root, self.adapter, self.clone)
             if problem:
                 self.write_handoff(step.id, problem)
                 raise Stop(f"The release check stopped: {problem}")
@@ -344,7 +322,7 @@ class ReleaseCheck:
                     else:
                         self.run_step(step)
         finally:
-            self.remove_clone()
+            clean_copy.remove(self.clone)
 
 
 def run(root: str, window: bool = True) -> int:
