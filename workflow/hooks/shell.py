@@ -112,6 +112,7 @@ def deletes_for_good(command: str) -> str:
     """The target of a recursive delete that git could not undo, or "".
 
     A delete is refused when its target is, or holds, one of these:
+    - the root of any drive, wherever the project is;
     - the project itself, or the home folder;
     - its git folder;
     - a link, or the real folder behind it: a delete through a link empties the real one;
@@ -134,7 +135,9 @@ def deletes_for_good(command: str) -> str:
             path = re.sub(r"^/([A-Za-z])(?=/|$)", r"\1:", word) if os.name == "nt" else word  # a drive in Git Bash
             path = re.sub(r"^(~|\$HOME|\$\{HOME\})(?=/|$)", lambda _: os.path.expanduser("~"), path)
             path = re.sub(r"(^|/)\*$", r"\1.", path.replace("\\", "/"))  # all of a folder is the folder
-            target = slashes(os.path.normpath(os.path.join(project, path + "/"))).lower() + "/"
+            if re.fullmatch(r"([A-Za-z]:)?/*\.?", path) and path not in ("", "."):
+                return word
+            target = slashes(os.path.normpath(os.path.join(project, path))).lower() + "/"
             if any(folder.startswith(target) for folder in protected):
                 return word
     return ""
