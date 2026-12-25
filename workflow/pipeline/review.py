@@ -20,6 +20,7 @@ from workflow.agents.runner import READ_TOOLS, Run, run_agent
 from workflow.core import layout, project, reviews, settings, state
 from workflow.core.files import added_limitations, changed_files, read_text, work_fingerprint, write_json
 from workflow.core.paths import LOGS, SPEC, TASKS, skill
+from workflow.pipeline import test_support
 from workflow.pipeline.stop import Stop
 from workflow.reporting import activity, events
 from workflow.reporting.console import say
@@ -100,6 +101,12 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
         scope += (
             "\nThese changed files can hold settings of the linter or the tests. Check that none became less strict, and "
             "that no test is left out:\n" + "\n".join(f"- {one}" for one in shared)
+        )
+    support = test_support.changes(root, project.load(root).adapter, _milestone_branch(root)) if kind == "build" else []
+    if support:
+        scope += (
+            "\nThese changes can weaken tests that are themselves unchanged. Check for each that the tests relying on it "
+            "still prove what they did:\n" + "\n".join(f"- {one}" for one in support)
         )
     rejected = "\n".join(f"- {one['title']}: {one['reason']}" for one in reviews.rejected(root, kind)) or "None."
     common = {"kind": kind, "round": number, "guide": GUIDE, "skill": SKILLS[kind], "rejected": rejected}

@@ -129,10 +129,10 @@ def changed_paths(root: str) -> list[str]:
     return [entry[3:] for entry in entries if len(entry) > 3]
 
 
-def changed_files(root: str, base: str) -> list[str]:
+def changed_files(root: str, base: str, head: str = "HEAD") -> list[str]:
     """Every file the commits since a branch changed."""
     return [
-        path for path in git(root, "diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD").split("\0") if path
+        path for path in git(root, "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}").split("\0") if path
     ]
 
 
