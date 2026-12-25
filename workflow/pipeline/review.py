@@ -98,7 +98,7 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
     rejected = "\n".join(f"- {one['title']}: {one['reason']}" for one in reviews.rejected(root, kind)) or "None."
     shared = {"kind": kind, "round": number, "guide": GUIDE, "skill": SKILLS[kind], "rejected": rejected}
     events.emit(root, "review.started", {"review": kind, "round": number, "reviewers": count})
-    before = work_fingerprint(root), _plans(root)
+    before, spec = (work_fingerprint(root), _plans(root)), read_text(os.path.join(root, SPEC))
 
     def look(index: int) -> Run:
         prompt = REVIEWER_PROMPT.format(number=index, count=count, scope=scope, **shared)
@@ -126,6 +126,8 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
     _accept(triage, "triage")
     if work_fingerprint(root) != before[0]:
         raise ReviewFailed("The triage changed the project. It changes only the spec or the tasks.")
+    if kind != "spec" and read_text(os.path.join(root, SPEC)) != spec:
+        raise ReviewFailed("The triage changed the spec, which only the review of the spec may do.")
     verdicts = triage.result["verdicts"]
     write_json(written, {"schema": SCHEMA_VERSION, "summary": triage.summary, "verdicts": verdicts})
     if kind == "documentation":  # outlives the feature, for the release check

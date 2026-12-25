@@ -49,6 +49,54 @@ class TaskTest(Case):
                 result, _ = self.run_scenario({"run": "build", "files": s.ONE, "claude": [s.build(1, files=files)]})
                 self.assertIn(f"changed protected paths: {path}", result["check"])
 
+    def plan_after(self, *tasks, spec="# Spec\n"):
+        """Builds task 1 of 2 while its run writes a plan of its own. Returns the result and the plan that is left."""
+        do = [
+            s.write("src/new_1.py", s.CODE),
+            s.write(".workflow/tasks.md", s.task_file(*tasks)),
+            s.write(".workflow/spec.md", spec),
+        ]
+        files = {".workflow/tasks.md": s.task_file(s.task(1), s.task(2))}
+        box = harness.Sandbox({"run": "build", "files": files, "claude": [s.build(1, files=do), s.build(2)]})
+        self.addCleanup(box.close)
+        process = subprocess.run(
+            harness.command_for(box), cwd=box.root, env=box.environment(), capture_output=True,
+            encoding="utf-8", check=False,
+        )  # fmt: skip
+        plan = harness.read(box.root, ".workflow/tasks.md"), harness.read(box.root, ".workflow/spec.md")
+        return box.result(process), *plan
+
+    def test_a_run_that_changes_the_plan_is_blocked_and_the_plan_put_back(self):
+        one = s.task(1, status="In progress")
+        for name, tasks, spec in (
+            ("marks the next task done", (one, s.task(2, status="Done")), "# Spec\n"),
+            ("lets the next task change a test", (one, s.task(2, tests="test_new, test_old")), "# Spec\n"),
+            ("drops a task", (one,), "# Spec\n"),
+            ("rewrites the spec", (one, s.task(2)), "# Easier\n"),
+        ):
+            with self.subTest(name):
+                result, left, spec_left = self.plan_after(*tasks, spec=spec)
+                blocked = {"task-01-thing": "Blocked - the run changed the plan", "task-02-thing": "To do"}
+                self.assertEqual((result["tasks"], result["commits"], spec_left), (blocked, [], "# Spec\n"))
+                self.assertNotIn("test_old", left)
+
+    def test_a_run_may_note_a_fault_and_its_own_status_is_the_pipelines(self):
+        noted = "- Found: src/a.py leaks\n  when it is closed\n"
+        for status in ("In progress", "Done"):
+            with self.subTest(status):
+                result, left, _ = self.plan_after(s.task(1, status=status, extra=noted), s.task(2))
+                self.assertEqual(set(result["tasks"].values()), {"Done"}, result)
+                self.assertEqual(left.count("- Found: src/a.py leaks"), 1)
+
+    def test_a_plan_changed_before_a_cut_off_is_put_back(self):
+        kept = {"task": "task-01-thing", "spec": "# Spec\n", "tasks": s.task_file(s.task(1, "In progress"), s.task(2))}
+        files = {
+            ".workflow/plan-before-run.json": json.dumps(kept),
+            ".workflow/tasks.md": s.task_file(s.task(1, "In progress"), s.task(2, "Done")),
+        }
+        result, printed = self.run_scenario({"run": "build", "files": files, "claude": [s.build(1), s.build(2)]})
+        self.assertEqual((result["exit"], result["claude_runs"]), (0, 2), printed)
+
     def test_a_feedback_pass_that_commits_is_blocked(self):
         tasks = s.task_file(s.task(1, extra="- Feedback (1): make it blue\n"))
         do = [s.write("tests/test_a.py", WEAKER), COMMIT]
@@ -118,6 +166,7 @@ class ReviewTest(Case):
         added = s.write(".workflow/tasks.md", s.task_file(s.task(1), s.task(2)))
         self.assertEqual(self.round("build", [], s.ONE, [added])[0]["reviews"], {"build": "clean"})
         self.assertEqual(self.round("build", [], s.ONE, [s.write("src/a.py", "# x\n")])[0]["exit"], 1)
+        self.assertEqual(self.round("build", [], s.ONE, [s.write(".workflow/spec.md", "# x\n")])[0]["exit"], 1)
 
 
 class ReleaseCheckTest(Case):

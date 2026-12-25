@@ -77,15 +77,20 @@ def read_tasks(root: str) -> list[Task]:
     return tasks
 
 
-def set_status(root: str, task: str, status: str) -> None:
-    """Sets one task's Status line; no other line changes. Raises KeyError when there is none."""
-    path = os.path.join(root, TASKS)
-    text = read_text(path)
+def with_status(text: str, task: str, status: str) -> str:
+    """The task list with one task's Status line set. "" when it has no such task or no such line."""
     pattern = rf"(^### {re.escape(task)}:(?:(?!^### ).)*?^- Status: )[^\n]*"
     updated, count = re.subn(
         pattern, lambda found: found.group(1) + status, text, count=1, flags=re.MULTILINE | re.DOTALL
     )
-    if not count:
+    return updated if count else ""
+
+
+def set_status(root: str, task: str, status: str) -> None:
+    """Sets one task's Status line; no other line changes. Raises KeyError when there is none."""
+    path = os.path.join(root, TASKS)
+    updated = with_status(read_text(path), task, status)
+    if not updated:
         raise KeyError(f"The task list has no task {task} with a Status line.")
     write_text(path, updated)
 

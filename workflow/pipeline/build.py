@@ -15,9 +15,9 @@ import time
 from workflow.agents.runner import WHY_FAILED, Run, run_agent
 from workflow.core import layout, project, rules, settings, state
 from workflow.core.files import GitError, current_branch, git, head, read_text, remove, write_text
-from workflow.core.paths import HANDOFF, SPEC, TASKS, skill
+from workflow.core.paths import CHANGED_PLAN, HANDOFF, SPEC, TASKS, skill
 from workflow.core.tasks import Task, add_found, next_task, read_tasks, set_status
-from workflow.pipeline import passing
+from workflow.pipeline import passing, plan
 from workflow.pipeline.lock import hold
 from workflow.pipeline.stop import Stop
 from workflow.pipeline.task_check import check_already_done, check_done, make_commits
@@ -104,6 +104,9 @@ class Build:
         for task in read_tasks(self.root):
             if task.status != "In progress":
                 continue
+            changed = plan.restore(self.root, task.id)
+            if changed:
+                say(f"The run that was cut off had changed {', '.join(changed)}. It is as before; see {CHANGED_PLAN}/.")
             set_status(self.root, task.id, "To do")
             tree = git(self.root, "status", "--short").strip("\n")
             if tree:
@@ -196,8 +199,17 @@ class Build:
         say(f"{task.short_id} started ({number} of {len(tasks)}, {estimate.format_range(left)} left): {task.goal}")
         clock, start = time.monotonic(), head(self.root)
         model = settings.load(self.root).get("models.build")
+        plan.keep(self.root, task.id)
         run = run_agent(self.root, prompt, "result-task", model, task.id, "task")
+        changed_plan = plan.restore(self.root, task.id)
         self.reject_unfinished(task, run)
+        if changed_plan:
+            detail = (
+                f"The run changed {', '.join(changed_plan)}, which it is judged by. The plan is as it was before, and "
+                f"what the run wrote is in {CHANGED_PLAN}/. If the plan is wrong, change it with a direction. If only "
+                "the run was wrong, retry as is."
+            )
+            raise self.block(task, "the run changed the plan", detail, run)
 
         activity.update(self.root, step="Checking the task and running the full suite")
         if run.result["already_done"]:

@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - A task is blocked when a test that passed before no longer runs, or when a decorator, a fixture, or a shared value of a protected test changes. The full suite runs once more at the start of a build.
+- A task is blocked when its run changes the spec or the tasks, apart from noting a fault. The plan is put back.
 - A test run in which every test is skipped is a failure.
 
 ## [0.1.0] - 2026-12-25

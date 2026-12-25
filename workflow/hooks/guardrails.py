@@ -16,7 +16,7 @@ import sys
 from workflow import PACKAGE
 from workflow.core import layout, rules, state
 from workflow.core.files import read_text
-from workflow.core.paths import PROJECT_FILE, STATE
+from workflow.core.paths import PROJECT_FILE, SPEC, STATE
 from workflow.hooks import shell
 
 FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -102,6 +102,8 @@ def guard_run(action: Action) -> str:
         return ""
     if action.edits and NEVER_IN_A_RUN.search("/" + action.path):
         return f"{action.path} is not a run's to change. If the work needs that change, say so in your result."
+    if action.edits and action.path.lower() == SPEC and os.environ.get("CLAUDE_RUN_KIND") == "task":
+        return f"{SPEC} is what the user approved. If the task needs another spec, say so in your result."
     judge = shell.names_any(shell.judged_by())
     if judge and (judge.match("/" + action.path) if action.edits else action.writes and judge.search(action.command)):
         return "the project's conventions and its adapter are what this run is judged by, so it never changes them."

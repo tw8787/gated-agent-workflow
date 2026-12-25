@@ -125,6 +125,7 @@ class Pipeline:
             if reviews.open_questions(self.root, "spec"):
                 message = f"The review of the changed spec needs you.{self.questions('spec')}"
                 raise Stop("answer_questions", message, expected=True)
+        spec = read_text(os.path.join(self.root, SPEC))
         self.step(
             "create-tasks",
             f"Write the tasks from the spec. Read {skill('create-tasks')} and follow it, up to its self-check. Do not "
@@ -132,6 +133,9 @@ class Pipeline:
         )
         if not self.exists(TASKS):
             raise Stop("fix_setup", f"create-tasks finished but wrote no {TASKS}.")
+        if read_text(os.path.join(self.root, SPEC)) != spec:
+            write_text(os.path.join(self.root, SPEC), spec)
+            raise Stop("fix_setup", "create-tasks changed the spec you approved. The spec is as before. Run it again.")
         self.move("Build")
 
     def build(self) -> None:
