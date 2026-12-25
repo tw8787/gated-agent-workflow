@@ -14,7 +14,7 @@ import re
 import sys
 
 from workflow import PACKAGE
-from workflow.core import layout, rules, state
+from workflow.core import layout, project, rules, state
 from workflow.core.files import read_text
 from workflow.core.paths import PROJECT_FILE, SPEC, STATE
 from workflow.hooks import shell
@@ -105,8 +105,12 @@ def guard_run(action: Action) -> str:
     if action.edits and action.path.lower() == SPEC and os.environ.get("CLAUDE_RUN_KIND") == "task":
         return f"{SPEC} is what the user approved. If the task needs another spec, say so in your result."
     judge = shell.names_any(shell.judged_by())
-    if judge and (judge.match("/" + action.path) if action.edits else action.writes and judge.search(action.command)):
-        return "the project's conventions and its adapter are what this run is judged by, so it never changes them."
+    edited = action.edits and (judge.match("/" + action.path) or project.is_tool_settings(action.path))
+    if edited or (action.writes and judge.search(action.command)):
+        return (
+            "the project's conventions, its adapter, and the settings of its linter and tests are what this run is "
+            "judged by, so it never changes them. If the work needs that change, say so in your result."
+        )
     if not action.command:
         return ""
     if re.search(r"\bgit\b[^|;&\n]*--no-verify\b", action.command, re.IGNORECASE):

@@ -11,6 +11,7 @@ import re
 from workflow import REPOSITORY
 from workflow.core import project
 from workflow.core.paths import PROJECT_FILE
+from workflow.setup import detect
 
 WRITE_PATTERNS = [
     r">(?!&|\s*/dev/null|\s*\$null)",  # redirect into a file (not 2>&1, not /dev/null)
@@ -81,12 +82,13 @@ def protected_paths() -> list[str]:
 
 
 def judged_by() -> list[str]:
-    """The project's conventions and its own adapter, which an unattended run is judged by."""
+    """What an unattended run is judged by: the project's conventions and its adapter, and the settings of its tools."""
     try:
         with open(os.path.join(project_root(), PROJECT_FILE), encoding="utf-8-sig") as handle:
-            return [slashes(path) for path in project.judged_by(json.load(handle))]
+            own = [slashes(path) for path in project.judged_by(json.load(handle))]
     except FileNotFoundError:
-        return []
+        own = []
+    return [*own, *sorted(detect.TOOL_SETTINGS)]
 
 
 def names_any(paths: list[str]):

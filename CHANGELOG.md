@@ -6,11 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `judged_by` in `workflow.json` lists further files that unattended runs cannot change because their work is judged by them.
+
 ### Changed
 
 - A task is blocked when a test that passed before no longer runs, or when a decorator, a fixture, or a shared value of a protected test changes. The full suite runs once more at the start of a build.
 - A task is blocked when its run changes the spec or the tasks, apart from noting a fault. The plan is put back.
 - A review holds only for what it saw. When the spec or the code changes after it, the stage does not advance until the change is reviewed.
+- Unattended runs cannot change the settings of common linters, formatters, and test tools. Changes to files that also hold other things, such as `pyproject.toml`, are named to the reviewers of the build.
 - A test run in which every test is skipped is a failure.
 
 ## [0.1.0] - 2026-12-25

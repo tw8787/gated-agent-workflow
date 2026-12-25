@@ -17,8 +17,8 @@ from datetime import datetime
 
 from workflow import SCHEMA_VERSION
 from workflow.agents.runner import READ_TOOLS, Run, run_agent
-from workflow.core import layout, reviews, settings, state
-from workflow.core.files import added_limitations, read_text, work_fingerprint, write_json
+from workflow.core import layout, project, reviews, settings, state
+from workflow.core.files import added_limitations, changed_files, read_text, work_fingerprint, write_json
 from workflow.core.paths import LOGS, SPEC, TASKS, skill
 from workflow.pipeline.stop import Stop
 from workflow.reporting import activity, events
@@ -95,13 +95,19 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
     )
     if added:
         scope += "\nThe documents gained these limitations. Check each one:\n" + "\n".join(f"- {one}" for one in added)
+    shared = project.shared_settings(changed_files(root, _milestone_branch(root))) if kind == "build" else []
+    if shared:
+        scope += (
+            "\nThese changed files can hold settings of the linter or the tests. Check that none became less strict, and "
+            "that no test is left out:\n" + "\n".join(f"- {one}" for one in shared)
+        )
     rejected = "\n".join(f"- {one['title']}: {one['reason']}" for one in reviews.rejected(root, kind)) or "None."
-    shared = {"kind": kind, "round": number, "guide": GUIDE, "skill": SKILLS[kind], "rejected": rejected}
+    common = {"kind": kind, "round": number, "guide": GUIDE, "skill": SKILLS[kind], "rejected": rejected}
     events.emit(root, "review.started", {"review": kind, "round": number, "reviewers": count})
     before, spec = (work_fingerprint(root), _plans(root)), read_text(os.path.join(root, SPEC))
 
     def look(index: int) -> Run:
-        prompt = REVIEWER_PROMPT.format(number=index, count=count, scope=scope, **shared)
+        prompt = REVIEWER_PROMPT.format(number=index, count=count, scope=scope, **common)
         label = f"review-{kind}-{number}-{index}"
         return run_agent(root, prompt, "result-review", model, label, "review", READ_TOOLS)
 
@@ -121,7 +127,7 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
         write_json(written, {"schema": SCHEMA_VERSION, "summary": "No findings.", "verdicts": []})
         return []
     names = ", ".join(os.path.relpath(path, root).replace("\\", "/") for path in files)
-    prompt = TRIAGE_PROMPT.format(findings=names, **shared)
+    prompt = TRIAGE_PROMPT.format(findings=names, **common)
     triage = run_agent(root, prompt, "result-triage", model, f"triage-{kind}-{number}", "review")
     _accept(triage, "triage")
     if work_fingerprint(root) != before[0]:

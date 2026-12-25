@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 from workflow.core.files import GitError, git, read_text
 from workflow.core.paths import PROJECT_FILE
+from workflow.setup import detect
 
 
 class ConfigError(Exception):
@@ -46,12 +47,29 @@ def missing_fields(config: dict) -> str:
 
 
 def judged_by(config: dict) -> tuple:
-    """The project's files that say how a run's work is judged, which a run never changes: its conventions and adapter."""
+    """The project's files that say how a run's work is judged, which a run never changes.
+
+    They are its conventions, its adapter, and what workflow.json lists under "judged_by". The
+    settings of the common tools are known by name: see is_tool_settings.
+    """
     own = [
         config.get("conventions", ""),
         config.get("adapter", "") if str(config.get("adapter")).endswith(".py") else "",
     ]
-    return tuple(path.replace("\\", "/").removeprefix("./") for path in own if path)
+    listed = config.get("judged_by", [])
+    if not isinstance(listed, list) or not all(isinstance(path, str) and path.strip("./\\ ") for path in listed):
+        raise ValueError('"judged_by" must be a list of paths')
+    return tuple(path.replace("\\", "/").removeprefix("./").rstrip("/") for path in [*own, *listed] if path)
+
+
+def is_tool_settings(path: str) -> bool:
+    """True for a file that only holds the settings of a linter, a formatter, or a test tool."""
+    return path.replace("\\", "/").rpartition("/")[2] in detect.TOOL_SETTINGS
+
+
+def shared_settings(paths: list[str]) -> list[str]:
+    """Those of the paths that hold such settings beside other things."""
+    return [path for path in paths if path.rpartition("/")[2] in detect.SHARED_SETTINGS]
 
 
 @dataclass(frozen=True)

@@ -209,7 +209,9 @@ def check_done(
     protected = [
         path
         for path in changed
-        if PROTECTED.match(path) or any((path + "/").lower().startswith(name.lower() + "/") for name in listed)
+        if PROTECTED.match(path)
+        or project.is_tool_settings(path)
+        or any((path + "/").lower().startswith(name.lower() + "/") for name in listed)
     ]
     if protected:
         return fail(f"the run changed protected paths: {', '.join(protected)}")

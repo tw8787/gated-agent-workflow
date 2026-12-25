@@ -129,6 +129,13 @@ def changed_paths(root: str) -> list[str]:
     return [entry[3:] for entry in entries if len(entry) > 3]
 
 
+def changed_files(root: str, base: str) -> list[str]:
+    """Every file the commits since a branch changed."""
+    return [
+        path for path in git(root, "diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD").split("\0") if path
+    ]
+
+
 def added_limitations(root: str, base: str, folder: str) -> list[str]:
     """Every line under Limitations that the documents gained since a commit, with its document.
 
