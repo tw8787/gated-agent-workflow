@@ -22,7 +22,7 @@ The command `run` performs the unattended work between two gates. It determines 
 
 ## Task verification
 
-A task run writes the tests, the code, and the documentation, and proposes commits. The pipeline then performs these checks in order. The first failure blocks the task.
+A task run writes the tests, the code, and the documentation, and proposes commits. The pipeline then performs these checks in order. The first failure blocks the task. Before them, it compares the spec and the tasks with their state before the run: a run may only note faults there, and any other change is undone and blocks the task.
 
 1. The feature branch is checked out, and the run made no commits.
 2. Files were changed, and none of them is protected.
