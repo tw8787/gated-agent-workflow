@@ -102,8 +102,8 @@ The tests run the real pipeline in temporary repositories, with substitutes for 
 
 | Term | Definition |
 |---|---|
-| **Milestone** | A version of the product, reached by several features and released with a number |
-| **Feature** | One capability of the product, with one branch and one spec |
+| **Milestone** | A version of the product. It contains one or more features |
+| **Feature** | One capability of the product, with one branch and one spec. It belongs to one milestone |
 | **Spec** | The agreed description of what will be built. It exists while the feature is open |
 | **Pick** | An answer the user gave during planning. Picks are recorded in the spec and take precedence over the feature document |
 | **Decision** | A pick that could later be reversed by mistake. It is recorded permanently, with its reason |

@@ -25,7 +25,17 @@ Dashed boxes are **gates**, which only a person can pass. Double-bordered boxes 
 | Documentation | The documentation is verified against the code and reviewed | No serious finding is open |
 | Close | The feature branch is merged into the milestone branch | The merge succeeds and the tests pass |
 
-A milestone consists of several features. Before its release, a release check looks for faults that a review of a single feature cannot detect.
+### Milestones and features
+
+A **milestone** is a version of the product and contains one or more **features**. Each feature passes through the stages above and is then merged into its milestone. When every feature is complete, a release check looks for faults between features, and the milestone is released.
+
+```mermaid
+flowchart LR
+    F1[Feature] --> M[Milestone]
+    F2[Feature] --> M
+    F3[Feature] --> M
+    M --> C[[Release check]] --> R[Release]
+```
 
 ### Principles
 
@@ -57,9 +67,11 @@ A milestone consists of several features. Before its release, a release check lo
 
 ## Building a feature
 
+Steps 2 to 6 are repeated for each feature of the milestone.
+
 | Step | Command | Result |
 |---|---|---|
-| 1 | Write a milestone document, then run `/add-milestone` | The milestone branch is created |
+| 1 | Write a milestone document, then run `/add-milestone`. Required once for each milestone | The milestone branch is created |
 | 2 | Write a feature document, then run `/add-feature` | The feature branch is created |
 | 3 | `/plan-feature` | Open questions are resolved, and the spec is written and reviewed |
 | 4 | Approve the spec | The tasks are written, built, and reviewed without supervision |
@@ -67,7 +79,7 @@ A milestone consists of several features. Before its release, a release check lo
 | 6 | `/close-feature` | The feature is merged into the milestone |
 | 7 | `/release-check`, after the last feature | The milestone is checked and released |
 
-[Usage](docs/usage.md) describes the documents and each step in detail.
+[Usage](docs/usage.md) describes each step and contains example documents.
 
 ## Documentation
 

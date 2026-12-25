@@ -4,38 +4,92 @@ Skills, such as `/plan-feature`, are entered in Claude Code. Commands, such as `
 
 The paths and branch names on this page are the defaults. A project can [change them](configuration.md#folders-and-names).
 
-## Milestones
+## Milestones and features
 
-A milestone is a version of the product, consisting of several features. Its document is written by the user in `docs/milestones/milestone-01-<name>.md`:
+A **milestone** is a version of the product. A **feature** is one capability of the product. Each milestone contains one or more features, and each feature belongs to exactly one milestone. Features are built one at a time and merged into the milestone, which is released when all of them are complete.
+
+For example, an online shop could plan version 0.2.0 as one milestone with three features:
+
+```mermaid
+flowchart LR
+    M["Milestone: Online ordering (0.2.0)"] --> F1["Feature: Shopping cart"]
+    M --> F2["Feature: Checkout"]
+    M --> F3["Feature: Order history"]
+```
+
+The user writes one document for each milestone and each feature. In this example the files are:
+
+```
+docs/
+  milestones/
+    milestone-02-online-ordering.md
+  features/
+    feature-04-shopping-cart.md
+    feature-05-checkout.md
+    feature-06-order-history.md
+```
+
+By default, a file name consists of the type, a number, and a short name chosen by the user. Projects with another convention, such as `checkout.md` or `PROJ-123-checkout.md`, can [configure it](configuration.md#folders-and-names).
+
+### Milestone document
+
+The title and the three fields below it are required. The remaining content is free.
+
+Example, `milestone-02-online-ordering.md`:
 
 ```markdown
-# Milestone 01: <name>
+# Online ordering
 
-Last modified: 2026-01-01
+Last modified: 2026-01-15
 Status: In progress
-Version: 0.1.0
+Version: 0.2.0
 
 ## Goal
-...
+
+Customers can order products online without contacting the shop.
+
+## Features
+
+- Shopping cart
+- Checkout
+- Order history
 ```
 
 `/add-milestone` creates the branch, commits the document, sets the development version, and pushes the branch.
 
-## Features
+### Feature document
 
-A feature is one capability of the product. Its document is written by the user in `docs/features/feature-01-<name>.md`:
+The title and the two fields below it are required. The document states what is wanted and what complete means. Undecided points can be left open, because planning resolves them.
+
+Example, `feature-04-shopping-cart.md`:
 
 ```markdown
-# Feature 01: <name>
+# Shopping cart
 
-Last modified: 2026-01-01
-Purpose: <what a user can do when it is complete>
+Last modified: 2026-01-16
+Purpose: A customer can collect products before ordering them.
 
 ## Scope in
-...
+
+- Products can be added, removed, and changed in quantity.
+- The cart shows the total price.
+
+## Scope out
+
+- Discount codes.
+
+## Open
+
+- How long is a cart kept when the customer leaves?
+
+## Done
+
+- A cart with two products shows the correct total.
 ```
 
-The document states what is wanted and what complete means. Undecided points can be left open, because planning resolves them. `/add-feature` creates the branch. After this step the document is not edited: the spec replaces it.
+`/add-feature` creates the branch from the milestone branch. After this step the document is not edited: the spec replaces it.
+
+## Building a feature
 
 ### Planning
 
