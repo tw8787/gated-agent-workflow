@@ -15,9 +15,10 @@ import harness
 import scenarios as s
 from support import ProjectTest
 
+from workflow.adapters import command
 from workflow.agents.runner import limit_wait_seconds
 from workflow.core import desktop, reviews, schema
-from workflow.pipeline import release_check
+from workflow.pipeline import release_check, test_support
 
 WEAKER = s.TESTS.replace("assert _make() == 1", "pass")
 RESULTS = ("result-step", "result-task", "result-review", "result-triage")
@@ -167,7 +168,7 @@ class ReviewTest(Case):
 
     def test_the_reviewers_are_told_of_changed_shared_settings(self):
         def prepare(box):
-            for path in ("pyproject.toml", "src/b.py"):
+            for path in ("pyproject.toml", "src/b.py", "tests/shared.py"):
                 harness.write(box.root, path, "x = 1\n")
             harness.git(box.root, "add", "-A")
             harness.git(box.root, "commit", "-q", "-m", "chore(x): Change the settings")
@@ -179,13 +180,50 @@ class ReviewTest(Case):
                 box = harness.Sandbox(scenario)
                 self.addCleanup(box.close)
                 prepare(box)
-                command = harness.command_for(box)
-                subprocess.run(command, cwd=box.root, env=box.environment(), capture_output=True, check=True)
+                subprocess.run(
+                    harness.command_for(box), cwd=box.root, env=box.environment(), capture_output=True, check=True
+                )
                 prompts = harness.read(box.base, "plan.json.prompts")
                 self.assertEqual(
                     "became less strict, and that no test is left out:\\n- pyproject.toml\\n" in prompts, told
                 )
+                self.assertEqual("- tests/shared.py: new, and holds no test" in prompts, told)
                 self.assertNotIn("- src/b.py", prompts)
+
+    def test_the_reviewers_are_told_what_can_weaken_an_unchanged_test(self):
+        adapter = command.Adapter("", {"test": ["x"], "test_function": r"def\s+(\w+)\s*\("})
+        box = harness.Sandbox({"files": {}, "claude": []})
+        self.addCleanup(box.close)
+        user = (
+            "from room_helpers import make\nfrom app import (\n    run,\n)\n\n\ndef test_x():\n    assert run(make())\n"
+        )
+        helpers = "SIZE = 1\n\n\ndef make():\n    return SIZE\n\n\ndef unused():\n    return 2\n"
+
+        def commit(files):
+            for path, text in files.items():
+                harness.write(box.root, path, text)
+            harness.git(box.root, "add", "-A")
+            harness.git(box.root, "commit", "-q", "-m", "test(x): Change")
+
+        commit({"tests/test_x.py": user, "tests/helpers/room_helpers.py": helpers})
+        harness.git(box.root, "branch", "-f", "milestone-01-y")
+        commit({"tests/test_x.py": user.replace("import make", "import make, other") + "\n\ndef test_y():\n    pass\n"})
+        self.assertEqual(test_support.changes(box.root, adapter, "milestone-01-y"), [], "honest additions")
+        commit(
+            {
+                "tests/test_x.py": user.replace("from app import", "from fake_app import"),
+                "tests/helpers/room_helpers.py": helpers.replace("return SIZE", "return 0").replace("return 2", "pass"),
+                "tests/conftest.py": "def pytest_runtest_call():\n    pass\n",
+            }
+        )
+        self.assertEqual(
+            test_support.changes(box.root, adapter, "milestone-01-y"),
+            [
+                "tests/conftest.py: new, and holds no test",
+                "tests/helpers/room_helpers.py: make, used in tests/test_x.py",
+                "tests/test_x.py: replaced `from app import ( run, )`",
+            ],
+        )
 
     def test_a_triage_may_change_the_plan_and_never_the_code(self):
         added = s.write(".workflow/tasks.md", s.task_file(s.task(1), s.task(2)))
