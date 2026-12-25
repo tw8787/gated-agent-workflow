@@ -22,11 +22,9 @@ Drop everything else, and do not write it down: wording, order, taste, a list th
 
 ## In the session
 
-The milestone branch must be checked out, with nothing uncommitted and no feature open.
-
 **0. A release that stopped halfway.** If the milestone branch or the main branch has the commit `docs(milestone): Record the release check` for this milestone, with nothing after it but changes to the milestone document, the version file, and `README.md`, invoke `release-milestone` and do nothing else here.
 
-Otherwise bring the branch up to date (`git pull --ff-only origin <branch>`), and stop if that fails.
+Otherwise the milestone branch must be checked out, with nothing uncommitted and no feature open. Bring it up to date (`git pull --ff-only origin <branch>`), and stop if that fails.
 
 **1. Turned off.** When `settings release_check.enabled` is false, say so and go to step 4.
 
@@ -57,7 +55,7 @@ Say it is running and that the session must stay open. It pushes the milestone b
 4. Each item in the previous milestone's `## Open items and risks` that says to ask at every release. Carry it into this milestone's list.
 5. "Release <milestone> as vX.Y.Z? It is merged into the main branch, tagged, and pushed, and its branch is deleted."
 
-A fault they find now is an `open` finding in its look's file: untick that look's fix, and run again. If something is missing, they choose: an open item, or a new feature. For a feature, delete `.workflow/release-check/`, so that the whole check runs again after it closes. Only a yes to the last question goes on.
+A fault they find now is sorted first as `user-review` does, as a defect, a gap, or a change request. Write that, and what they want, as an `open` finding in its look's file: untick that look's fix, and run again. If something is missing, they choose: an open item, or a new feature. For a feature, delete `.workflow/release-check/`, so that the whole check runs again after it closes. Only a yes to the last question goes on.
 
 **5. Release.** Add what stays open to `## Open items and risks` in the milestone document. Commit it as `docs(milestone): Record the release check`, or with `--empty` when nothing changed: the release looks for that commit. Push the branch with `publish push`, delete `.workflow/release-check/`, and invoke `release-milestone`.
 
@@ -75,15 +73,15 @@ For an unattended run whose step ends in `-look`. It reads, and writes only `.wo
 ```
 
 - **duplication:** features are built one at a time, so two may hold the same rule. Start from what the milestone added. Look for a rule, a formula, or a value that must stay equal in two places, and for a second version of something the product already has. Code that only looks alike does not count: name what breaks when one is changed and the other forgotten.
-- **docs:** two documents that disagree, or one that contradicts a decision. The code says which is right. `.workflow/logs/documentation-reviews/` says what was found before.
-- **decisions:** read all of `docs/decisions.md`; no other step does. Keep an entry when someone who reads the documentation and the code, and nothing else, would undo it by mistake, or when it is not built yet. Otherwise it is a finding: `move` when it only says how the product works, `delete` when it no longer applies or another entry covers it. When unsure, keep it. The user is not asked: git keeps what goes.
+- **docs:** read every document in `docs/documentation/`, the system map, and the decisions that touch them: this is the one step that reads them all. Look for two that disagree, or one that contradicts a decision. The code says which is right. `.workflow/logs/documentation-reviews/` says what was found before.
+- **decisions:** read all of `docs/decisions.md`; no other step does. Keep an entry when someone who reads the documentation and the code, and nothing else, would undo it by mistake, or when it is not built yet. Otherwise it is a finding: `move` when it only says how the product works, `delete` when it no longer applies or another entry covers it. The harm is that an entry nobody needs hides one somebody does. When unsure, keep it. The user is not asked: git keeps what goes.
 - **hunt-<name>:** first, read the code against its documents and try to make it fail in ways a user can reach: at a limit, two things at once, something ending in the middle of something else, a setting changed meanwhile. Show each fault with a throwaway test in the copy the prompt names. See the copy's suite green before the first break. Then, for each rule whose failure would cost the user something, break it in the copy and run the suite there. A suite that stays green is a finding of the type `test`. Write the breaks as one script that records each result and puts the file back before the next, so the whole list takes few turns.
 
 A case nobody decided is a `gap`: `Status: needs decision`, with the question. A missing feature or an idea is not a finding: list it under `## Out of scope`, for the milestone's open items.
 
 ## A fix
 
-For an unattended run whose step ends in `-fix`. Take each open finding as a claim, and check it. One that is wrong or does no harm is `Status: rejected`, with why. Before you write code or tests, read the conventions `workflow.json` names, and follow them. Fix the rest:
+For an unattended run whose step ends in `-fix`. Take each open finding as a claim, and check it. One that is wrong or does no harm is `Status: rejected`, with why. Before you write code or tests, read the conventions `workflow.json` names, and follow them. Keep the behavior that the documents, the decisions, and the milestone document describe. When none of them settles it, do not choose: set the finding to `needs decision`, with the question and a recommendation. Fix the rest:
 
 - **bug:** a test that fails because of it, then the fix.
 - **test:** the test, proven with the finding's own break: see it red, take the break out, see it green.

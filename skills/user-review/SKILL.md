@@ -40,7 +40,7 @@ When the feedback is about code, read that code first.
 Then decide how it is applied:
 
 - **Minor:** a task that exists covers it: a value, a wording, a fix, a small change of behavior.
-- **Major:** it needs a new task, changes a decision, or changes what the feature is.
+- **Major:** it needs a new task, changes a decision, changes how something works at its core, even when a task covers it, or changes what the feature is.
 - **Later:** an idea for another feature. Note it for the user, and leave it.
 - **Accepted:** no change. A question is answered from the files.
 
@@ -53,7 +53,7 @@ Tell the user, for each: what it is, what you think of it and on what evidence, 
 One at a time:
 
 - Edit its task: the criterion, the tests, the value. A defect always adds its test, unless no test can see it, such as a look or a feel: then say so.
-- Edit the spec to match, in Design details and Constants. If it changes a pick, or replaces a line of the feature document, change or add the pick. The feature document itself is never edited.
+- Edit the spec to match, in Design details and Constants. A criterion reads word for word the same in the task and in the spec. If it changes a pick, or replaces a line of the feature document, change or add the pick. The feature document itself is never edited.
 - Add `- Feedback (<n>): <what they said, in one line>`, where n counts how often this same thing came up. For a defect, end it with `Got through: <why>`. For a change of structure only, begin it with `refactor, no behavior change`, and leave the spec alone.
 - Set the task's Status to `To do`.
 - Do not touch the code. The run needs to see its new test fail first.

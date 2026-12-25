@@ -37,11 +37,13 @@ def said(outcome="succeeded", summary="Did it.", needs="", tried="", **more):
 
 def built(*commits, already_done=False, found=()):
     named = [{"message": message, "files": files} for message, files in commits]
-    return said(already_done=already_done, commits=named, found=list(found))
+    return said(already_done=already_done, commits=named, found=list(found), limitations=[])
 
 
 def stuck(needs, outcome="blocked"):
-    return said(outcome, "It could not be done.", needs, "One thing.", already_done=False, commits=[], found=[])
+    return said(
+        outcome, "It could not be done.", needs, "One thing.", already_done=False, commits=[], found=[], limitations=[]
+    )
 
 
 def build(number, commits=None, files=None, result=None):
@@ -395,7 +397,7 @@ SCENARIOS = {
             {
                 "match": "create-tasks/SKILL.md",
                 "do": [write(".workflow/tasks.md", task_file(task(1)))],
-                "result": said(),
+                "result": said(problems=[]),
             },
             build(1),
             *clean_round("build"),
@@ -417,7 +419,10 @@ SCENARIOS = {
         "run": "pipeline",
         "stage": "Documentation",
         "files": {".workflow/tasks.md": task_file(task(1, status="Done"))},
-        "claude": [{"match": "verify-documentation/SKILL.md", "result": said()}, *clean_round("documentation")],
+        "claude": [
+            {"match": "verify-documentation/SKILL.md", "result": said(problems=[])},
+            *clean_round("documentation"),
+        ],
     },
     "pipeline-asks-what-the-documentation-review-left-open": {
         "run": "pipeline",
@@ -439,7 +444,10 @@ SCENARIOS = {
         "stage": "Tasks",
         "files": {},
         "claude": [
-            {"match": "create-tasks/SKILL.md", "result": said("needs_input", "The spec is unclear.", "Split it.")}
+            {
+                "match": "create-tasks/SKILL.md",
+                "result": said("needs_input", "The spec is unclear.", "Split it.", problems=[]),
+            }
         ],
     },
     "pipeline-has-nothing-to-run-after-the-close": {

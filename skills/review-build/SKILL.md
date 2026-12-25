@@ -9,7 +9,7 @@ user-invocable: false
 
 Checks what was built against what was asked, before the user tries it. `.claude/workflow/reviewing.md` holds how a run goes; this holds what to check.
 
-**What to read:** `.workflow/tasks.md` and `.workflow/spec.md`; the feature's scope lists and done criteria; the conventions; the diff against the milestone branch, with every changed file in full; the documentation the tasks name; and the index of `docs/decisions.md`, then every entry the diff touches. Search that file for the name of each system, constant, and behavior that changed: a rule set for all of something binds the new one too. Then search the code, the tests, and `docs/` for whatever uses a name the feature added, changed, or removed, and read those places too, in the diff or not.
+**What to read:** `.workflow/tasks.md` and `.workflow/spec.md`; the feature document's scope lists, rules, locked decisions, and done criteria; the conventions; the diff against the milestone branch, with every changed file in full; the documentation the tasks name; and the index of `docs/decisions.md`, then every entry the diff touches. Search that file for the name of each system, constant, and behavior that changed: a rule set for all of something binds the new one too. Then search the code, the tests, and `docs/` for whatever uses a name the feature added, changed, or removed, and read those places too, in the diff or not.
 
 Run the whole suite once (`python .claude/workflow test`, with a timeout of ten minutes) and `lint` on the changed files. Then search `artifacts/tests.log` for errors and warnings, also when the suite is green. Those this feature introduced are findings (`git blame` says which), but not an error that a test provokes on purpose.
 
@@ -33,13 +33,13 @@ First trace it. Match every criterion to its test, and read that test: does it s
 **2. Does the code do what was decided?**
 
 - it differs from the spec: a rule, an edge case, a missing input, a constant's name or value;
-- it breaks a decision, or a rule that holds for every section;
+- it breaks a decision, a rule of the feature document that no pick replaces, or a rule that holds for every section;
 - the spec, often after feedback, contradicts a decision or a rule of the feature document, and no pick says that it replaces it: that is a question for the user;
 - a side path gets around a rule: find every way to reach the behavior, not only the main one;
 - something that worked before changed without a pick or a decision, or something still reads what was removed;
 - a state it can reach and never leave, today;
 - a call that does not fit what it calls;
-- a limitation the feature added to the documentation that the spec or a decision rules out. The fault is in the code, not in the line.
+- a limitation the feature added to the documentation that the spec or a decision rules out, or that a user would simply call a fault. The prompt lists the ones that were added. Each is an item of its own: search the decisions for what it is about (for "keeps the angle it was fired at": arrow, projectile, rotation), and quote what you find. The fault is in the code, not in the line.
 
 **3. Was only what was asked for built?**
 

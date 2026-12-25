@@ -8,7 +8,7 @@ description: "Slices the spec into tasks in .workflow/tasks.md, or brings the ta
 
 Write the tasks that build the spec. Each is built by one run that sees the task, its section of the spec, and the code, and nothing else.
 
-Read `.workflow/spec.md`, the conventions, and `.workflow/tasks.md` and `.workflow/handoff-note.md` if they exist. The feature branch must be checked out. If a section has no criteria, or needs more than three tasks, stop and say so: the spec needs the work, not the task list.
+Read `.workflow/spec.md`, the conventions, and `.workflow/tasks.md` and `.workflow/handoff-note.md` if they exist. A note there is from an earlier run of this step that stopped: carry what it found into the tasks, unless the spec now says otherwise. The feature branch must be checked out. If a section has no criteria, or needs more than three tasks, stop and say so: the spec needs the work, not the task list.
 
 ## New tasks
 

@@ -17,8 +17,8 @@ from datetime import datetime
 
 from workflow import SCHEMA_VERSION
 from workflow.agents.runner import READ_TOOLS, Run, run_agent
-from workflow.core import reviews, settings
-from workflow.core.files import read_json, read_text, work_fingerprint, write_json
+from workflow.core import reviews, settings, state
+from workflow.core.files import added_limitations, read_text, work_fingerprint, write_json
 from workflow.core.paths import LOGS, SPEC, TASKS, skill
 from workflow.pipeline.stop import Stop
 from workflow.reporting import activity, events
@@ -67,6 +67,10 @@ def _accept(run: Run, who: str) -> None:
         raise ReviewFailed(f"Workflow files changed while the {who} ran: {', '.join(run.workflow_changes)}.")
 
 
+def _milestone_branch(root: str) -> str:
+    return state.branch_of(state.read_state(root).milestone)
+
+
 def reviewers_for(root: str, kind: str, number: int) -> int:
     """More for a first look at all of the work, fewer for a look at what changed."""
     first_look = number == 1 and not reviews.is_recheck(root, kind)
@@ -79,9 +83,14 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
     if not os.path.isfile(os.path.join(root, SKILLS[kind])):
         raise ReviewFailed(f"{SKILLS[kind]} is missing.")
     count, scope = reviewers_for(root, kind, number), reviews.scope_note(root, kind, number)
-    noted = read_json(os.path.join(folder, "verified.json")).get("summary", "") if number == 1 else ""
+    noted = reviews.verified_problems(root) if kind == "documentation" and number == 1 else []
     if noted:
-        scope += f"\nThe run that brought the documents together noted: {noted}"
+        scope += "\nThe run that brought the documents together noted these problems:\n" + "\n".join(
+            f"- {one}" for one in noted
+        )
+    added = added_limitations(root, _milestone_branch(root)) if kind == "build" else []
+    if added:
+        scope += "\nThe documents gained these limitations. Check each one:\n" + "\n".join(f"- {one}" for one in added)
     rejected = "\n".join(f"- {one['title']}: {one['reason']}" for one in reviews.rejected(root, kind)) or "None."
     shared = {"kind": kind, "round": number, "guide": GUIDE, "skill": SKILLS[kind], "rejected": rejected}
     events.emit(root, "review.started", {"review": kind, "round": number, "reviewers": count})

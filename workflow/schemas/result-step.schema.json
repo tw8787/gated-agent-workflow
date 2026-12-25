@@ -24,13 +24,21 @@
     "tried": {
       "type": "string",
       "description": "What was tried, what failed each time, and the suspected cause, so that the next run does not repeat it. Empty when the outcome is succeeded."
+    },
+    "problems": {
+      "type": "array",
+      "description": "What the step found wrong and was not allowed to fix, one entry each. Usually empty.",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [
     "outcome",
     "summary",
     "needs",
-    "tried"
+    "tried",
+    "problems"
   ],
   "additionalProperties": false
 }

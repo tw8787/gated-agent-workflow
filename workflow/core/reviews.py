@@ -132,6 +132,11 @@ def scope_note(root: str, kind: str, number: int) -> str:
     return "Check all of the work, every item of the checklist."
 
 
+def verified_problems(root: str) -> list[str]:
+    """What the run that brought the documents together found and could not fix."""
+    return read_json(os.path.join(folder(root, "documentation"), "verified.json")).get("problems", [])
+
+
 def as_text(root: str, kind: str) -> str:
     """The review for a person to read."""
     lines = [f"Review of the {kind}: {result(root, kind) or 'not finished'}, {rounds_done(root, kind)} round(s)"]

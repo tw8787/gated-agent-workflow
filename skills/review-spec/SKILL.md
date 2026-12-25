@@ -24,7 +24,7 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 - a decision in force, with no pick that says it replaces it;
 - a pick, or the feature document where no pick replaces it;
 - behavior the documentation says is built, with no pick or decision behind the change;
-- the code: a name, a signature, or an event with another shape than the spec assumes, or a name already used for something else;
+- the code: a name, a signature, or an event with another shape than the spec assumes, or a name already used for something else. Check each thing the spec says that an existing part is, means, or does: it is wrong when the code differs, documented or not;
 - a pick that changes a rule of the feature document or of a decision and does not say what it replaces;
 - itself: one value or rule stated two ways.
 

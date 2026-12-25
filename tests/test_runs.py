@@ -138,7 +138,7 @@ class ReleaseCheckTest(Case):
                 s.write(".workflow/release-check/plan.md", "- [x] duplication looked - [ ] fixed\n"),
                 s.write(".workflow/release-check/duplication.md", "- F1 minor. Status: rejected\n"),
             ],
-            "result": s.said(),
+            "result": s.said(problems=[]),
         }
         box, result, printed = self.check(looked)
         self.assertEqual((result["exit"], result["request"]), (0, "approve_release"), printed)
@@ -147,7 +147,7 @@ class ReleaseCheckTest(Case):
         self.assertIn("a clean clone", checks)
 
     def test_a_claim_the_files_do_not_show_stops_it(self):
-        box, result, _ = self.check({"match": "Step: duplication-look", "result": s.said()})
+        box, result, _ = self.check({"match": "Step: duplication-look", "result": s.said(problems=[])})
         self.assertEqual((result["exit"], result["request"]), (1, "unblock_release"))
         self.assertIn("do not show it", harness.read(box.root, ".workflow/release-check/handoff-note.md"))
 
@@ -216,7 +216,7 @@ class WaitTest(unittest.TestCase):
 class SchemaTest(unittest.TestCase):
     def test_what_the_scenarios_report_fits_the_schemas(self):
         for name, result in (
-            ("result-step", s.said()),
+            ("result-step", s.said(problems=[])),
             ("result-task", s.built(("feat(x): Y", ["a"]))),
             ("result-review", s.reviewer("spec", 1, 1)["result"]),
             ("result-triage", s.triage("spec", 1, [s.verdict("A")])["result"]),

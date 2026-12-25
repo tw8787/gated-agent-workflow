@@ -16,6 +16,8 @@ Run `git status` and `git diff`. If the prompt says an earlier run was cut off o
 
 Read the task's section of `.workflow/spec.md`, the rows of its Constants table for the names in the task, and the conventions. Use those names and values exactly, and never add a second constant for a value that has a row. Then read the code the task touches and what uses it.
 
+**Search `docs/decisions.md` before you write anything**, for every kind of thing the task touches: not only the names in the task, but what it is about, such as projectile, arrow, sprite, save, input. Read each entry you find. A rule made for all of something binds the new one too, whether the task says so or not. When the task gives an existing thing a new way to move, look, or end, ask what was decided about the old ways. A rule that applies gets a test, like a criterion.
+
 ## 3. Test first
 
 Write the tests the task lists, one for each criterion. Run only those files, and see each new test fail for the reason you expect. A run with zero tests is not red. No code before that.
@@ -44,7 +46,7 @@ Run `lint` on every file you changed until it is clean. Then read those files wh
 
 ## 6. Write it down
 
-If the behavior changed, invoke `write-documentation` once for each document the task names. Then match every line of behavior you added to a test that fails if it breaks. When there is none: if it is behavior, add the test, and prove that it can fail; if it is a detail of the code, take the line out. How something looks, where no test can see it, stays.
+If the behavior changed, invoke `write-documentation` once for each document the task names. Then look at every limitation you were about to write or have written: is it something a user would call a fault? Then it is one. Fix it now, test first. Then match every line of behavior you added to a test that fails if it breaks. When there is none: if it is behavior, add the test, and prove that it can fail; if it is a detail of the code, take the line out. How something looks, where no test can see it, stays.
 
 ## 7. Run everything once
 
@@ -55,5 +57,6 @@ Report `blocked` after three attempts, or as soon as the same failure comes twic
 ## Your result
 
 - `succeeded`, with `commits`: every changed path in exactly one commit, in an order that makes sense. The subject is `<type>(<system>): <summary>` with feat, fix, test, docs, refactor, or chore. Files in `docs/` go in `docs` commits, and in no other. One commit is one logical change, and tidying code you did not write is its own `refactor`, first. The summary is short and starts with a verb. The body says what and why, names each test you added beyond the task's list, and never names a task or the spec.
+- In `limitations`, every line you added under Limitations in a document, with what you searched the spec and the decisions for, and what they say about it. When they rule it out, it does not belong there: fix the code.
 - `succeeded` with `already_done`, when an earlier task or run did all of it and there is nothing to commit. Check first that every criterion is met and every listed test exists and passes, and say in the summary what provides each. When unsure, it is not done.
-- `blocked` or `needs_input`, with `needs` in words the user can answer, and `tried`: each attempt, what failed, what you decided on the way and why, and what you think the cause is. Leave the working tree as it is.
+- `blocked` or `needs_input`, with `needs` in words the user can answer, and `tried`: each attempt, with the tests that failed and the error they gave, what you decided on the way and why, and what you think the cause is. Leave the working tree as it is.

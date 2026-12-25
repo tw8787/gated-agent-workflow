@@ -61,6 +61,33 @@
       "items": {
         "type": "string"
       }
+    },
+    "limitations": {
+      "type": "array",
+      "description": "One for each line added under Limitations in a document. Empty when none was.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "description": "The line, as written."
+          },
+          "searched": {
+            "type": "string",
+            "description": "The words searched for in the spec and in docs/decisions.md."
+          },
+          "found": {
+            "type": "string",
+            "description": "What they say about it, quoted, or that nothing does."
+          }
+        },
+        "required": [
+          "line",
+          "searched",
+          "found"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
@@ -70,7 +97,8 @@
     "tried",
     "already_done",
     "commits",
-    "found"
+    "found",
+    "limitations"
   ],
   "additionalProperties": false
 }

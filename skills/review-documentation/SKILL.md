@@ -25,7 +25,7 @@ Checks that the documents of the feature say what the code does. Later plans and
 
 **Lines elsewhere that name a change.** List the names and the values the feature changed or removed, and search the other documents for them. Each line you find is one item, with one question: is it still true? Do not read those documents whole, or the code behind their other lines. Nothing there changed.
 
-**What the verifying run noted.** The prompt repeats it. Each problem there is one item.
+**What the verifying run noted.** The prompt lists it. Each problem there is one item, and a finding when it is true.
 
 Beyond that, lists, links, and wording are not part of this.
 

@@ -40,7 +40,7 @@ The severity is yours to correct. A round that accepts something blocking is fol
 
 ## Fix tasks
 
-The reviews of the build and the documentation apply a finding by adding a task at the end of `.workflow/tasks.md`, in the format `create-tasks` uses:
+The reviews of the build and the documentation apply a finding by adding a task at the end of `.workflow/tasks.md`, in the format of the tasks already there, with every field they have:
 
 - the next number, `Status: To do`, and `Depends on: none` unless it needs another fix;
 - an Acceptance that says what will be true, the tests that prove it, and the documents it changes;

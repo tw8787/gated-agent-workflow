@@ -16,8 +16,8 @@ import re
 from workflow import SCHEMA_VERSION
 from workflow.agents.runner import run_agent
 from workflow.core import desktop, reviews, settings, state
-from workflow.core.files import read_text, write_json
-from workflow.core.paths import REVIEWS, SPEC, TASKS, skill
+from workflow.core.files import changed_paths, read_text, remove, write_json, write_text
+from workflow.core.paths import HANDOFF, REVIEWS, SPEC, TASKS, skill
 from workflow.core.tasks import has_work
 from workflow.pipeline.build import build_tasks
 from workflow.pipeline.lock import Locked, hold
@@ -51,18 +51,23 @@ class Pipeline:
         except state.Refused as error:
             raise Stop("fix_setup", str(error)) from error
 
-    def step(self, name: str, instruction: str) -> str:
-        """Runs one skill in a fresh run. Returns its summary."""
+    def step(self, name: str, instruction: str) -> dict:
+        """Runs one skill in a fresh run. Returns its result. A step that stops leaves a note for the next try."""
         activity.update(self.root, activity=instruction.split(".")[0])
         say(f"{name} started")
         model = settings.load(self.root).get("models.plan")
+        note, title = os.path.join(self.root, HANDOFF), f"# Handoff note: {name}"
         run = run_agent(self.root, STEP_PROMPT.format(instruction=instruction), "result-step", model, name, "step")
         if run.outcome != "succeeded":
+            found = "\n".join(run.result.get(part, "") for part in ("needs", "tried"))
+            write_text(note, f"{title}\n\n{run.summary}\n{found}\n")
             raise Stop("fix_setup", f"{name} did not finish. {run.summary} {run.result.get('needs', '')}".strip())
         if run.workflow_changes:
             raise Stop("fix_setup", f"Workflow files changed while {name} ran: {', '.join(run.workflow_changes)}.")
         say(f"{name} done")
-        return run.summary
+        if read_text(note).startswith(title):
+            remove(note)
+        return run.result
 
     def build_fixes(self, kind: str) -> None:
         """Builds the fix tasks a review added."""
@@ -113,6 +118,9 @@ class Pipeline:
     def build(self) -> None:
         """Builds the tasks."""
         build_tasks(self.root)
+        left = changed_paths(self.root)
+        if left:
+            raise Stop("fix_setup", f"Every task is built, but these files are not committed: {', '.join(left)}.")
         self.move("User Review")
 
     def user_review(self) -> None:
@@ -126,14 +134,17 @@ class Pipeline:
     def documentation(self) -> None:
         """Verifies the documentation, has it reviewed, and ends."""
         if not self.exists(VERIFIED):
-            summary = self.step(
+            verified = self.step(
                 "verify-documentation",
                 f"Verify the documentation. Read {skill('verify-documentation')} and follow it, up to its commits. Do "
                 "not move the stage: the pipeline reviews the documentation next.",
             )
-            found = {"schema": SCHEMA_VERSION, "time": events.now(), "summary": summary}
+            found = {"schema": SCHEMA_VERSION, "time": events.now(), "problems": verified["problems"]}
             write_json(os.path.join(self.root, VERIFIED), found)
         self.review("documentation")
+        if reviews.result(self.root, "documentation") == "skipped":
+            for problem in reviews.verified_problems(self.root):
+                say(f"The documentation has a problem nobody reviewed: {problem}")
         if reviews.open_questions(self.root, "documentation"):
             message = f"The review of the documentation needs you.{self.questions('documentation')}"
             raise Stop("answer_questions", message, expected=True)

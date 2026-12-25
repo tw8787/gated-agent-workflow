@@ -19,14 +19,14 @@ Earlier tasks write limitations that later ones make untrue. For every "not yet"
 
 For each document the feature changed:
 
-- it has the form `write-documentation` gives: one system, a summary that stands alone, one rule for each bullet with its units, guesses marked, no code and no reasons;
+- it has the form `write-documentation` gives (read it), and is under 150 lines: one system, a summary that stands alone, one rule for each bullet with its units, guesses marked, no code and no reasons;
 - each file it lists exists, and each code and test file of the system is listed;
 - each dependency is one the code really has, and none is missing;
 - each link, there and in the system map and the milestone document, leads to a file and a heading that exist. Feature documents are left alone.
 
-Links are checked in all other documents too. Every document a task names exists, and every system that was built has one.
+In all other documents, check the links, and that every code and test file they list still exists. When a system is gone from the code, delete its document and every link to it. Every document a task names exists, and every system that was built has one.
 
-Fix what is a matter of a list or a link. What a document says about behavior is not yours to rewrite, and neither is a document that is missing. List each such problem in your summary, one line each with its document, however many there are: the review takes them from there.
+Fix what is a matter of a list or a link. What a document says about behavior is not yours to rewrite, and neither is a document that is missing. Put each such problem in `problems`, one entry each with its document, however many there are: the review takes them from there. A document over 150 lines is one too: it must be split.
 
 ## 3. The system map
 

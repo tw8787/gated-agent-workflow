@@ -26,7 +26,7 @@ Ask what the spec needs and nobody has decided: the behavior, the numbers, the e
 - Ask only when the answer changes what gets built. Look up what the files or the code can answer.
 - Recommend an answer to every question, and say why. For a choice between approaches, give two or three with what each costs, and recommend one.
 - Say what a thing is the first time you name it, in words the user would use.
-- Collect the questions with an obvious answer, and present them once near the end: "I will assume these unless you object."
+- Collect the questions that have an obvious answer and whose other answers the user would hardly notice. Present them once near the end: "I will assume these unless you object." Ask every other one on its own.
 
 **Write each answer into the spec as it is given.** On the first one, create `.workflow/spec.md` with its title, the line `Status: draft`, and a section `## Picks`. One bullet each: the question in a few words, then the answer. When the user changes their mind, edit the bullet: the section says what stands, not how it got there. Say two things on the bullet when they are true:
 

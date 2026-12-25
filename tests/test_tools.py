@@ -7,7 +7,7 @@ import unittest
 from support import ProjectTest
 
 from workflow.adapters import base, command
-from workflow.core import commit, publish, settings
+from workflow.core import commit, files, publish, settings
 from workflow.core.tasks import Task
 from workflow.pipeline import task_check
 
@@ -142,6 +142,23 @@ class SettingsTest(ProjectTest):
     def test_no_setting_turns_a_safety_rule_off(self):
         words = ("commit", "approve", "protect", "unattended", "hook", "gate")
         self.assertFalse([name for name in settings.KNOWN if any(word in name for word in words)])
+
+
+class LimitationTest(ProjectTest):
+    """What the documents gained under Limitations is handed to the reviewers by name."""
+
+    def test_only_the_lines_that_are_new(self):
+        self.git_project()
+        page = "# A\n\n## Limitations\n- Old.\n{}\n## Tests\n- `x`\n"
+        self.write("docs/documentation/a.md", page.format(""))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "docs(a): Start")
+        self.git("checkout", "-q", "-b", "feature-01-x")
+        self.write("docs/documentation/a.md", page.format("- It flies backwards.\n"))
+        self.write("docs/documentation/b.md", "# B\n\n## Limitations\nNone.\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "docs(a): Change")
+        self.assertEqual(files.added_limitations(self.root, "main"), ["docs/documentation/a.md: It flies backwards."])
 
 
 class JunitTest(ProjectTest):

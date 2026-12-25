@@ -7,7 +7,7 @@ user-invocable: false
 
 # release-milestone
 
-The user's yes in `release-check` is the approval for every merge and push here. A release can stop halfway, so look at git first, and begin at the first step that is not done. Never judge that from memory.
+The user's yes in `release-check` is the approval for every merge and push here. A release can stop halfway, so look at git first, and begin at the first step that is not done. Never judge that from memory. When the edit of a step is already in the working tree because its commit failed, check the diff, and make only that commit. Any other uncommitted change is a stop.
 
 `<main>` is `settings main_branch`. The version is the Version field of the milestone document. All commits go through `python .claude/workflow commit`, all merges and pushes through `python .claude/workflow publish`.
 

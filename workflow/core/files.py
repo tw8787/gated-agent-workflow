@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import subprocess
 import time
 
@@ -126,6 +127,22 @@ def changed_paths(root: str) -> list[str]:
     """Every path the working tree changes against HEAD, tracked or new."""
     entries = git(root, "status", "--porcelain", "--untracked-files=all", "--no-renames", "-z").split("\0")
     return [entry[3:] for entry in entries if len(entry) > 3]
+
+
+def added_limitations(root: str, base: str) -> list[str]:
+    """Every line under Limitations that the documents gained since a commit, with its document.
+
+    A run that meets a fault it does not want to fix writes it down as a limitation. These
+    lines go to the reviewers by name, so none is read past.
+    """
+    found = []
+    for path in git(root, "diff", "--name-only", f"{base}...HEAD", "--", "docs/documentation").split("\n"):
+        text = read_text(os.path.join(root, path)) if path else ""
+        section = re.search(r"^## Limitations[^\n]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+        lines = [line.strip() for line in section.group(1).split("\n")] if section else []
+        before = git(root, "show", f"{base}:{path}") if git_ok(root, "cat-file", "-e", f"{base}:{path}") else ""
+        found += [f"{path}: {line[2:]}" for line in lines if line.startswith("- ") and line not in before]
+    return [line for line in found if not line.endswith(": None.")]
 
 
 def work_fingerprint(root: str) -> str:
