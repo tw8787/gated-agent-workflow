@@ -102,10 +102,10 @@ class SnapshotTest(StatusCase):
         self.write(".workflow/pipeline.lock", f"{os.getpid()}\n")
         for stage, doing, feedback, phase, current in (
             ("Build", "task", False, "Building the feature", "Build"),
-            ("User Review", "review", False, "Reviewing the build", "Review"),
-            ("User Review", "task", False, "Fixing what the build review found", "Review"),
+            ("User Review", "review", False, "Reviewing the build", "Build Review"),
+            ("User Review", "task", False, "Fixing what the build review found", "Build Review"),
             ("Build", "task", True, "Building the changes from your feedback", "Build"),
-            ("User Review", "review", True, "Reviewing the changes from your feedback", "Review"),
+            ("User Review", "review", True, "Reviewing the changes from your feedback", "Build Review"),
             ("Tasks", "create-tasks", True, "Updating the tasks after your feedback", "Tasks"),
             ("Documentation", "verify-documentation", False, "Checking the documentation", "Documentation"),
             ("Documentation", "task", False, "Fixing what the documentation review found", "Documentation"),
@@ -138,7 +138,7 @@ class SnapshotTest(StatusCase):
             [sys.executable, path, "--root", self.root], capture_output=True, encoding="utf-8", check=False
         )
         self.assertEqual(shown.returncode, 0, shown.stderr)
-        for part in ("YOUR TURN", "► Plan", "Something happened.", "/plan-feature"):
+        for part in ("Waiting for you", "► Planning", "Something happened.", "/plan-feature"):
             self.assertIn(part, shown.stdout)
         self.assertNotIn("\x1b", shown.stdout)
 
@@ -149,7 +149,7 @@ class SnapshotTest(StatusCase):
             found = status.snapshot(self.root)
             self.assert_fits(found, "status")
             self.assertEqual((found["state"], found["request"]["id"]), ("waiting", opened["id"]))
-            self.assertIn("Your turn", text.as_text(found))
+            self.assertIn("Action required", text.as_text(found))
         requests.close(self.root)
         self.assertEqual(status.snapshot(self.root)["state"], "idle")
         self.assertEqual(events.read(self.root)[-1]["type"], "request.closed")

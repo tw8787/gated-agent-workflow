@@ -41,7 +41,7 @@ def as_text(status: dict) -> str:
         lines += ["", f"Last:  {status['last_result']}"]
     request = status["request"]
     if request:
-        lines += ["", f"Your turn: {request['title']}"]
+        lines += ["", f"Action required: {request['title']}"]
         lines += textwrap.wrap(request["message"], TEXT_WIDTH, initial_indent="  ", subsequent_indent="  ")
         if request["command"]:
             lines.append(f"  Then: {request['command']}")

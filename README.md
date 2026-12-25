@@ -20,7 +20,7 @@ flowchart TD
     T --> B[["Build the tasks"]]
     B --> RB[["Build review"]]
     RB -->|Fix tasks| B
-    RB --> U["Try the feature<br/>/user-review"]
+    RB --> U["User Review<br/>/user-review"]
     U -->|Small changes| B
     U -->|Large changes: spec recheck| T
     U -->|Accepted| D[["Documentation check and review"]]
@@ -40,7 +40,7 @@ Dashed boxes require a person, who starts the step or decides there. Double-bord
 | Planning | Claude interviews the user and writes a spec. Independent reviewers check it | The user approves the spec |
 | Tasks | The spec is divided into tasks, each with acceptance criteria and named tests | Every criterion is assigned to a task |
 | Build | Each task is built test-first by a new agent, checked, and committed | Every task is complete |
-| User Review | Independent reviewers check the build. The user tries the feature | The user accepts the feature |
+| User Review | Independent reviewers check the build. The user uses the feature and gives feedback | The user accepts the feature |
 | Documentation | The documentation is verified against the code and reviewed | No serious finding is open |
 | Close | The feature branch is merged into the milestone branch | The merge succeeds and the tests pass |
 

@@ -121,10 +121,10 @@ def fit(text: str, width: int) -> str:
 
 
 def heading(status: dict) -> tuple[str, str]:
-    """The state in one word, and its color."""
+    """The state, and its color."""
     if status["state"] == "running":
-        return ("PAUSED", YELLOW) if status["waiting"] else ("RUNNING", GREEN)
-    return ("YOUR TURN", MAGENTA) if status["state"] == "waiting" else ("IDLE", DIM)
+        return ("Paused", YELLOW) if status["waiting"] else ("Running", GREEN)
+    return ("Waiting for you", MAGENTA) if status["state"] == "waiting" else ("Idle", DIM)
 
 
 def now_lines(status: dict, width: int) -> list[str]:
@@ -168,6 +168,19 @@ def task_lines(status: dict, width: int) -> list[str]:
     return [*lines, paint(f"    and {hidden} more", DIM)] if hidden > 0 else lines
 
 
+def step_lines(steps: list[dict], width: int) -> list[str]:
+    """The steps of the feature, on more than one line when the window is narrow."""
+    lines, used = [""], 0
+    for step in steps:
+        needed = len(step["name"]) + 4
+        if used and used + needed > width:
+            lines, used = [*lines, ""], 0
+        mark, color = MARKS[step["status"]]
+        lines[-1] += f"{paint(mark, color)} {paint(step['name'], *([BOLD] if step['status'] == 'current' else []))}  "
+        used += needed
+    return lines
+
+
 def render(status: dict, events: list[dict], width: int) -> list[str]:
     """The whole window."""
     word, color = heading(status)
@@ -176,14 +189,7 @@ def render(status: dict, events: list[dict], width: int) -> list[str]:
     names = [name for name in (status["milestone"], status["feature"]) if name]
     lines.append(paint(fit(" / ".join(names) or "No feature is open", width), DIM))
     if status["steps"]:
-        marked = [(MARKS[step["status"]], step) for step in status["steps"]]
-        lines += [
-            "",
-            "  ".join(
-                f"{paint(mark, tint)} {paint(step['name'], *([BOLD] if step['status'] == 'current' else []))}"
-                for (mark, tint), step in marked
-            ),
-        ]
+        lines += ["", *step_lines(status["steps"], width)]
     request = status["request"]
     lines += ["", paint(request["title"] if request else status["phase"], BOLD, color)]
     if status["state"] == "running":
@@ -216,11 +222,11 @@ def watch(root: str, screen: Screen) -> None:
                 status, events = read(root)
             asked = time.monotonic()
         word = heading(status)[0]
-        if word == "YOUR TURN" and before and before != word:
+        if status["state"] == "waiting" and before and before != word:
             sys.stdout.write("\a")
         before = word
         width = min(shutil.get_terminal_size().columns - 1, WIDEST)
-        screen.draw(render(status, events, width), f"{word.capitalize()} - {status['feature'] or status['project']}")
+        screen.draw(render(status, events, width), f"{word} - {status['feature'] or status['project']}")
         time.sleep(1)
 
 

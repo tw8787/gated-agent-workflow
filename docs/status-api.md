@@ -24,7 +24,7 @@ Commands have the form `python .claude/workflow <command>` and run in the projec
   "milestone": "milestone-02-online-ordering",
   "state": "running",
   "phase": "Building the feature",
-  "steps": [{"name": "Plan", "status": "done"}, {"name": "Tasks", "status": "done"}, {"name": "Build", "status": "current"}],
+  "steps": [{"name": "Planning", "status": "done"}, {"name": "Tasks", "status": "done"}, {"name": "Build", "status": "current"}],
   "waiting": null,
   "activity": "task-02: The cart shows the total price",
   "step": "Running tests",
@@ -81,8 +81,8 @@ A request describes the action required from the user. At most one is open. [Sch
   "schema": 1,
   "id": "4be2…",
   "kind": "review_feature",
-  "title": "Play or try the feature",
-  "message": "Every task is built and reviewed. Try the feature, then say what you think.",
+  "title": "Review the feature",
+  "message": "Every task is built and reviewed. Use the feature, then give feedback or accept it.",
   "choices": ["accept", "give feedback"],
   "command": "/user-review",
   "opened": "2026-12-24T07:20:11-08:00",
@@ -94,7 +94,7 @@ A request describes the action required from the user. At most one is open. [Sch
 |---|---|
 | `approve_spec` | Approve the spec or request changes |
 | `answer_questions` | Decide what a review could not |
-| `review_feature` | Try the feature and give feedback |
+| `review_feature` | Use the feature, then give feedback or accept it |
 | `unblock_task` | Give a blocked task a direction |
 | `close_feature` | Close the finished feature |
 | `unblock_release` | Give the release check a direction |

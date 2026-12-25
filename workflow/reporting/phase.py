@@ -5,9 +5,9 @@ build, after a review, after the user's feedback, and for the documentation.
 from workflow.core import reviews
 from workflow.core.state import State
 
-STEPS = ("Plan", "Tasks", "Build", "Review", "Try", "Documentation", "Close")
+STEPS = ("Planning", "Tasks", "Build", "Build Review", "User Review", "Documentation", "Close")
 AT = {"Planning": 0, "Tasks": 1, "Build": 2, "User Review": 3, "Documentation": 5, "Close": 6, "Feature Closed": 7}
-TRY = STEPS.index("Try")
+USER_REVIEW = STEPS.index("User Review")
 
 
 def steps(where: State, running: bool) -> list[dict]:
@@ -16,7 +16,7 @@ def steps(where: State, running: bool) -> list[dict]:
         return []
     at = AT[where.stage]
     if where.stage == "User Review" and not running:
-        at = TRY
+        at = USER_REVIEW
     return [
         {"name": name, "status": "done" if index < at else "current" if index == at else "to do"}
         for index, name in enumerate(STEPS)

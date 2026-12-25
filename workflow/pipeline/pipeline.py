@@ -3,7 +3,7 @@
     Planning        reviews the spec                       then the user reads it
     Tasks           reviews a changed spec, writes tasks   then goes on
     Build           builds the tasks                       then goes on
-    User Review     reviews the build                      then the user tries it
+    User Review     reviews the build                      then the user reviews it
     Documentation   verifies and reviews the documents     then the user closes it
 
 Every step is derived from disk, so it goes on from wherever it stopped. The
@@ -141,11 +141,9 @@ class Pipeline:
         self.move("User Review")
 
     def user_review(self) -> None:
-        """The review of the build, then the user tries it."""
+        """The review of the build, then the user's."""
         self.review("build")
-        message = (
-            f"Every task is built and reviewed. Try the feature, then say what you think.{self.questions('build')}"
-        )
+        message = f"Every task is built and reviewed. Use the feature, then give feedback or accept it.{self.questions('build')}"
         raise Stop("review_feature", message, expected=True)
 
     def documentation(self) -> None:

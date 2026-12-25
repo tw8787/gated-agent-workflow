@@ -19,7 +19,7 @@ from workflow.reporting import events
 KINDS = {
     "approve_spec": ("Read the spec", "/plan-feature", ("approve", "ask for changes")),
     "answer_questions": ("Answer the open questions", "/user-review", ("answer",)),
-    "review_feature": ("Play or try the feature", "/user-review", ("accept", "give feedback")),
+    "review_feature": ("Review the feature", "/user-review", ("accept", "give feedback")),
     "unblock_task": ("A task is blocked", "/build-tasks", ("give a fix direction", "retry")),
     "close_feature": ("The feature is ready to close", "/close-feature", ("close",)),
     "unblock_release": ("The release check is stopped", "/release-check", ("give a fix direction", "retry")),
