@@ -126,7 +126,15 @@ def check(root: str, name: str, feature: str, milestone: str) -> str:
         return "" if exists(f"{REVIEWS}/documentation/verified.json") else "the documentation is not verified"
     if name in ("spec-reviewed", "build-reviewed", "documentation-reviewed"):
         kind = name.removesuffix("-reviewed")
-        return "" if reviews.is_finished(root, kind) else f"the review of the {kind} is not finished"
+        if not reviews.is_finished(root, kind):
+            return f"the review of the {kind} is not finished"
+        changed = reviews.changed_since(root, kind)
+        if not changed:
+            return ""
+        return (
+            f"{', '.join(changed)} changed after the review of the {kind}, which no longer holds. Undo or commit the "
+            f"change, run `reviews {kind} recheck`, and start the pipeline again: it checks only what changed"
+        )
     if name == "no-open-questions-documentation":
         return (
             "the review of the documentation has open questions"

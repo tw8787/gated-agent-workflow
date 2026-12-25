@@ -1,0 +1,42 @@
+{
+  "exit": 0,
+  "request": "close_feature",
+  "stage": "Close",
+  "reviews": {
+    "documentation": "clean"
+  },
+  "events": [
+    "pipeline.started",
+    "review.started",
+    "review.completed",
+    "task.started",
+    "task.completed",
+    "stage.changed",
+    "pipeline.stopped",
+    "request.opened"
+  ],
+  "tasks": {
+    "task-01-thing": "Done",
+    "task-02-thing": "Done"
+  },
+  "commits": [
+    [
+      "feat(thing): Add thing 2",
+      [
+        "A\tsrc/new_2.py"
+      ]
+    ]
+  ],
+  "uncommitted": [],
+  "handoff": [],
+  "check": "",
+  "claude_runs": 4,
+  "unused_answers": 0,
+  "outcomes": [
+    "succeeded",
+    "succeeded",
+    "succeeded",
+    "succeeded"
+  ],
+  "lock_left": false
+}

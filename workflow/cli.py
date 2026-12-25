@@ -102,7 +102,7 @@ def cmd_reviews(options) -> int:
     kind = options.kind
     if options.action == "recheck":
         kept = reviews.start_recheck(options.root, kind)
-        print(f"The next review of the {kind} checks only what changes from now on.")
+        print(f"The next review of the {kind} checks only what changed since the last one.")
         if kept:
             print(f"The last one is kept in {os.path.relpath(kept, options.root)}.")
     elif options.action == "answer":
