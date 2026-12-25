@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from workflow import VERSION
 from workflow.core import layout, project, rules, settings, state
 from workflow.core.files import git, git_ok, read_text
+from workflow.pipeline import clean_copy
 from workflow.setup import install
 
 OLDEST_PYTHON = (3, 10)
@@ -111,6 +112,15 @@ def _commands(root: str, quick: bool) -> list[Check]:
         found.append(Check("Tests", "problem", f"{result.problem}{fix}"))
     else:
         found.append(Check("Tests", "ok", f"{result.tests} passed"))
+        copy = clean_copy.run_suite(root, here.adapter, "doctor-clean-copy")
+        if copy.problem:
+            detail = (
+                f"The tests do not pass in a clean copy of the last commit, which every build checks: {copy.problem} "
+                'Commit what is new. When a copy needs packages first, give the commands under "command", as "prepare".'
+            )
+            found.append(Check("Clean copy", "warning", detail))
+        else:
+            found.append(Check("Clean copy", "ok", f"{copy.tests} passed"))
     if not here.adapter.has_lint():
         return [*found, Check("Lint", "ok", "no linter is configured, so style is checked only by the reviews")]
     lint = here.adapter.lint(here.adapter.source_files())

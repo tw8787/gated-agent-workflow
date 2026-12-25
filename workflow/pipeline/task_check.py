@@ -13,6 +13,7 @@ from workflow.core import layout, project
 from workflow.core.commit import Refused, check_subject
 from workflow.core.files import GitError, changed_paths, current_branch, git, head, read_text, remove, write_text
 from workflow.core.tasks import Task
+from workflow.pipeline.passing import family
 
 # The hook blocks these during the run, by matching text; this checks the diff.
 PROTECTED = re.compile(r"\.workflow/state\.json$|\.claude/|CLAUDE\.md$|workflow\.json$")
@@ -109,9 +110,6 @@ def lost_tests(
     test loads, or a line elsewhere in its file. A test that runs once for each
     row of a table is lost when no row is left, or when a row that passed is skipped.
     """
-
-    def family(test: str) -> str:
-        return re.sub(r"\[.*\]$", "", test, flags=re.DOTALL)
 
     # Without the paths: a file named after a test would list the test.
     listed = set(re.findall(r"\w+", re.sub(r"[^\s`,;]*[/.][^\s`,;]*", " ", task.tests)))

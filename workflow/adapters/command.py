@@ -3,6 +3,7 @@
     "command": {
       "test": ["pytest", "--junitxml={junit}"],
       "test_name": ["-k", "{name}"],
+      "prepare": [["npm", "ci"]],
       "lint": [["ruff", "check", "{files}"], ["ruff", "format", "--check", "{files}"]],
       "lint_files": "\\\\.py$",
       "test_files": "^tests/.+\\\\.py$",
@@ -11,7 +12,8 @@
     }
 
 Test files to run are added to the end of test; test_name is added to run one
-test. test_function finds a top-level function's first line, for languages that
+test. prepare holds the commands that make a new checkout ready, such as installing
+packages. test_function finds a top-level function's first line, for languages that
 indent a body. Without it a test file is protected whole: a task may change an
 existing one only when its Tests line names the file. test_prefix tells its tests
 from its helpers.
@@ -20,6 +22,7 @@ from its helpers.
 import os
 import re
 import shutil
+import subprocess
 
 from workflow.adapters.base import BaseAdapter, split_functions
 from workflow.core.files import git
@@ -31,7 +34,7 @@ class Adapter(BaseAdapter):
     def missing(self):
         if not self.config.get("test"):
             return 'workflow.json has no test command. Give it under "command", as "test".'
-        for command in [self.config["test"], *self._linters()]:
+        for command in [self.config["test"], *self._linters(), *(self.config.get("prepare") or [])]:
             if not shutil.which(command[0]):
                 return f"{command[0]} is not on PATH."
         return ""
@@ -40,6 +43,20 @@ class Adapter(BaseAdapter):
         first, *rest = self.config["test"]
         one = [part.replace("{name}", name) for part in self.config.get("test_name", [])] if name else []
         return [shutil.which(first) or first, *(part.replace("{junit}", junit) for part in rest), *one, *files]
+
+    def prepare(self, path):
+        if os.path.realpath(path) == os.path.realpath(self.root):
+            return ""  # the project itself is ready, or its own tests would not run
+        for command in self.config.get("prepare") or []:
+            first, *rest = command
+            result = subprocess.run(
+                [shutil.which(first) or first, *rest], cwd=path, stdin=subprocess.DEVNULL, capture_output=True,
+                text=True, encoding="utf-8", errors="replace", check=False,
+            )  # fmt: skip
+            if result.returncode:
+                last = "\n".join((result.stdout + result.stderr).strip().splitlines()[-5:])
+                return f"{' '.join(command)} failed (exit code {result.returncode}). {last}"
+        return ""
 
     def _linters(self):
         return [command for command in self.config.get("lint") or [] if command]

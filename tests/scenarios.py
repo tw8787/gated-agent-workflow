@@ -51,6 +51,8 @@ def build(number, commits=None, files=None, result=None):
     return {"match": f"Task: task-{number:02d}-thing", "do": files, "result": result or built(*commits)}
 
 
+# Code that needs a file git ignores: it works here, and in no other copy of the project.
+HIDDEN = [write("needs.txt", "tools/data.txt\n"), write("tools/data.txt", "x\n")]
 ONE = {".workflow/tasks.md": task_file(task(1))}
 NOT_GREEN = "# SUITEBAD\n"
 
@@ -398,6 +400,29 @@ SCENARIOS = {
             },
             build(1),
             *clean_round("build"),
+        ],
+    },
+    "pipeline-repairs-what-fails-in-a-clean-copy": {
+        "run": "pipeline",
+        "stage": "Build",
+        "files": ONE,
+        "claude": [
+            build(1, files=HIDDEN, commits=[("feat(thing): Read the data", ["needs.txt"])]),
+            {
+                "match": "task-02-clean-copy",
+                "do": [write("needs.txt", "src/a.py\n")],
+                "result": built(("fix(thing): Read a file git holds", ["needs.txt"])),
+            },
+            *clean_round("build"),
+        ],
+    },
+    "pipeline-asks-when-the-clean-copy-still-fails": {
+        "run": "pipeline",
+        "stage": "Build",
+        "files": ONE,
+        "claude": [
+            build(1, files=HIDDEN, commits=[("feat(thing): Read the data", ["needs.txt"])]),
+            {"match": "task-02-clean-copy", "result": built(already_done=True)},
         ],
     },
     "pipeline-builds-a-fix-task-then-checks-again": {
