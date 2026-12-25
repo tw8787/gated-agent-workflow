@@ -11,7 +11,7 @@ Checks that the documents of the feature say what the code does. Later plans and
 
 **The code is the truth.** A finding never asks for a change to the code.
 
-**What to read:** `.workflow/tasks.md`, for the documents the feature changed; those documents; the code and test files each one lists; and the diff against the milestone branch.
+**What to read:** `.workflow/tasks.md`, for the documents the feature changed; those documents; the code and test files each one lists; and the diff against the milestone branch. Of `docs/decisions.md`, only the entries a document links, and only to understand a line and to rank a missing test: never judge the document against them.
 
 **Blocking:** a missing or a wrong statement, and an untested one that matters (see `reviewing.md`).
 
@@ -27,7 +27,7 @@ Checks that the documents of the feature say what the code does. Later plans and
 
 **What the verifying run noted.** The prompt lists it. Each problem there is one item, and a finding when it is true.
 
-Beyond that, lists, links, and wording are not part of this.
+Beyond that, lists, links, and wording are not part of this. From round 2 on, check the lists and links in the documents that the fix tasks changed.
 
 ## Triage
 

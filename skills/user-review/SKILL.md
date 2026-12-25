@@ -27,9 +27,9 @@ If something is too vague to act on, ask what they did, what they saw, and what 
 
 ## 2. Sort
 
-Search the spec, the decisions, and the documentation for each thing they found by using the feature, and name what it is:
+Search the spec, the decisions, and the documentation for each thing they found by using the feature, and name what it is. You name it: never ask the user to.
 
-- **Defect:** it contradicts something decided, crashes, or breaks what worked. The workflow failed. Say in one line how it got through, and which test will stop it from coming back. If the same kind came back before (`git log --grep="Found by playing"`), one test is not enough: propose a lasting check to the user.
+- **Defect:** it contradicts something decided, crashes, or breaks what worked. The workflow failed. Say in one line how it got through, and which test will stop it from coming back. If the same kind came back before (`git log --grep="Found by playing"`), one test is not enough: propose a lasting check to the user. Only propose it: it is a change to the workflow, and not made here.
 - **Gap:** no one had decided it. The plan missed a case.
 - **Change request:** it works as decided, and they now want something else. Nothing failed.
 
@@ -50,7 +50,7 @@ Tell the user, for each: what it is, what you think of it and on what evidence, 
 
 ## 3. Apply the minor ones
 
-One at a time:
+One at a time, each with the smallest change that fixes it:
 
 - Edit its task: the criterion, the tests, the value. A defect always adds its test, unless no test can see it, such as a look or a feel: then say so.
 - Edit the spec to match, in Design details and Constants. A criterion reads word for word the same in the task and in the spec. If it changes a pick, or replaces a line of the feature document, change or add the pick. The feature document itself is never edited.
@@ -85,4 +85,4 @@ Then start the pipeline with the Bash tool in the background (`run_in_background
 python .claude/workflow run
 ```
 
-Report in plain words, for someone who uses the product and does not read the code: what was found (defects, gaps, change requests), what happens to each, and what they will be asked next. Say that the session must stay open.
+Report in plain words, for someone who uses the product and does not read the code: what was found (defects, gaps, change requests, with the defects of earlier rounds beside them), what happens to each, and what they will be asked next. Say that the session must stay open.

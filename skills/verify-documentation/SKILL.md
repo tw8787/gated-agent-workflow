@@ -30,7 +30,7 @@ Fix what is a matter of a list or a link. What a document says about behavior is
 
 ## 3. The system map
 
-Rebuild Relationships from the Dependencies of all documents. Add what this feature built to Build order, under its milestone and feature. Every document has a line under Systems, and every line a document, or the words "Not yet built, no document". These sections are rebuilt here and nowhere else. The map keeps this form:
+Rebuild Relationships from the Dependencies of all documents. Add what this feature built to Build order, under its milestone and feature. Correct each line under Systems that this feature made untrue. Every document has a line there, and every line a document, or the words "Not yet built, no document". These sections are rebuilt here and nowhere else. The map keeps this form:
 
 ```markdown
 ## Systems

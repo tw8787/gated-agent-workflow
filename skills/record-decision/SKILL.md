@@ -12,7 +12,7 @@ Record one decision the user has made. It is in the context: what was decided, w
 `docs/decisions.md` holds only what someone who reads the documentation and the code, and nothing else, would undo by mistake. If this one does not pass that test, say so and stop: it belongs in the spec, and then in the documentation. A rule of the workflow or a release is never a decision here.
 
 1. Read the index, and search the file for the subject. If an entry already says this, stop and report it.
-2. Append the entry. Ten lines or fewer:
+2. Append the entry, with the Edit tool. Ten lines or fewer, blank ones not counted:
 
    ```markdown
    ## <The decision in one plain sentence of 12 words or fewer>
@@ -23,12 +23,12 @@ Record one decision the user has made. It is in the context: what was decided, w
 
    **Why.** <Why this, and what was given up for it, in one to three sentences.>
 
-   **Rejected.** <Only what someone could plausibly propose again. Leave it out when there is nothing.>
+   **Rejected.** <Only what someone could plausibly propose again, or slip into without noticing. Leave it out when there is nothing.>
 
    - **<The option>:** <why it lost, in one sentence.>
    ```
 
-   A decision is known by its title, so no two are the same, and there are no numbers. Name systems and ideas, not files, tasks, or vendors. Link only to other entries or to a milestone.
+   A decision is known by its title, so no two are the same, and there are no numbers. Say what was decided, not what was not, in the present tense and in the words the documentation uses. Name systems and ideas, not files, tasks, or vendors. Link only to other entries or to a milestone.
 3. Add a row to the index: the linked title, and the date.
 4. If it replaces an entry, delete that entry and its row. Search `docs/documentation/`, `docs/system-map.md`, and the file itself for links to the old title (`#` and the title in lower case, with hyphens for spaces and no punctuation), and point them at the new one.
 5. If the user withdrew a decision and nothing replaces it, delete its entry and its row, and remove or repoint every link to it.

@@ -49,10 +49,14 @@ Slice the whole spec again, and compare by section and criteria, not by prose.
 - **Changed, and the task is Done:** add a new task with the new criteria. A Done task is never opened again: its work is committed.
 - **Changed, and it is not Done:** update the task in place.
 - **New:** add a task with the next number, where it must be built. Numbers are never changed.
-- **Gone, and not Done:** remove the task. **Gone, and Done:** keep it, and say so, because the code it left needs a decision.
+- **Gone, and not Done:** remove the task. **Gone, and Done:** keep it, and add `- Found: <the code it left, and that its section is gone>`, so that the user decides about it.
 
 Edit the file; do not write it anew.
 
+## When the user invokes it at the stage Build
+
+Change nothing. Compare the criteria of the spec and the tasks word for word, in both directions, and report every difference. Each goes back to `/user-review`.
+
 ## Check, then stop
 
-Every section has its tasks, and nothing out of scope has one. Every field is there. Every criterion and every new constant is in a task. Every id under Depends on is a task in the list, and no task depends on itself, directly or through others. The pipeline moves to the next stage; you do not.
+Every section has its tasks, and nothing out of scope has one. Every field is there. Every Spec section link leads to a heading that exists. Every criterion and every new constant is in a task. Every id under Depends on is a task in the list, and no task depends on itself, directly or through others. The pipeline moves to the next stage; you do not.

@@ -77,12 +77,13 @@ In `<the file they live in>`.
 
 - **A section** is one to three tasks. More is two sections. One run builds it from the section alone, so whatever that run would have to invent is missing here: a name, a signature, where a value comes from, how time or chance reaches the code.
 - **A criterion** becomes one test. It says what can be observed, not the behavior in other words. No vague word without a number: fast, small, soon, appropriate. Where timing matters, say which side of the limit counts. When the outcome is that nothing changes, mark it `(no-change)`, also for a guard or a limit of the new behavior, and never leave one out because its test would pass before there is code.
+- **Every section** says what happens with no input, with an empty and a full state, with a value at its limit, and when the target is gone, wherever that can happen.
 - **A number** has its unit, and stands in Constants with the same value. `(new)` marks a constant this feature adds: the build does not start until a task names it.
 - **The scope lists** hold every line of the feature document's Scope in and Scope out, unless a pick replaces it, and everything the user put off while planning. What is in neither list is ambiguous: put it in one.
-- **A placeholder** is called one where the number is stated, not only in the table.
+- **A placeholder** is any number that no pick, decision, or document gives. It is called one where the number is stated, not only in the table.
 - **An input** the behavior depends on, such as a key or an action, has its exact name.
 - **MUST, MUST NOT, MAY.** Never "should". One word for each thing.
-- Short sentences, one idea each. No code. Link to a rule that is written down elsewhere. Three to five pages, and never over ten: then the feature is too big, and the user splits it.
+- Short sentences, one idea each. No code. An option that was rejected is named only in Picks. Link to a rule that is written down elsewhere. Three to five pages, and never over ten: then the feature is too big, and the user splits it.
 
 ## 3. Check it
 

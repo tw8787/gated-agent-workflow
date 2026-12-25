@@ -33,12 +33,12 @@ First trace it. Match every criterion to its test, and read that test: does it s
 **2. Does the code do what was decided?**
 
 - it differs from the spec: a rule, an edge case, a missing input, a constant's name or value;
-- it breaks a decision, a rule of the feature document that no pick replaces, or a rule that holds for every section;
+- it breaks a decision, a rule of the feature document that no pick replaces, or a rule that holds for every section (where time comes from, parents, coordinates): search all the new code for that, not only where you expect it;
 - the spec, often after feedback, contradicts a decision or a rule of the feature document, and no pick says that it replaces it: that is a question for the user;
 - a side path gets around a rule: find every way to reach the behavior, not only the main one;
-- something that worked before changed without a pick or a decision, or something still reads what was removed;
+- something that worked before changed without a pick or a decision, or something still reads what was removed, or what now means something else;
 - a state it can reach and never leave, today;
-- a call that does not fit what it calls;
+- a call, a property, or an event whose arguments, type, or timing differ from what the code using it assumes;
 - a limitation the feature added to the documentation that the spec or a decision rules out, or that a user would simply call a fault. The prompt lists the ones that were added. Each is an item of its own: search the decisions for what it is about (for "keeps the angle it was fired at": arrow, projectile, rotation), and quote what you find. The fault is in the code, not in the line.
 
 **3. Was only what was asked for built?**
@@ -46,7 +46,7 @@ First trace it. Match every criterion to its test, and read that test: does it s
 - code no section asks for, or that the feature lists as out;
 - an invented name, system, or story;
 - feedback in a task that did not reach the code, the spec, or the criteria;
-- a done criterion of the feature that nothing builds;
+- a done criterion of the feature that nothing builds, or that is met only with another number than the feature gives, unless that number is a placeholder or a pick changed it;
 - a changed file no task names, or a file a task names that nobody touched, unless it is generated;
 - a Done task whose criteria contradict the spec as it is now;
 - a fault recorded as `- Found:` that no one has decided on is not a finding: the user will.

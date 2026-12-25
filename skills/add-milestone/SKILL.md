@@ -12,13 +12,13 @@ Start one milestone. The user has written its document. Its content is theirs: n
 
 ## 1. Find the document
 
-Take the file name the user gave. Otherwise it is the one new file in `docs/milestones/` (`git status --porcelain docs/milestones/`); with none or several, ask.
+Take the file name the user gave. Otherwise it is the one new file in `docs/milestones/` (`git status --porcelain docs/milestones/`); with none or several, ask. One milestone at a time.
 
 Stop, change nothing, and say what is wrong unless all of this holds:
 
 - The main branch is checked out (`settings main_branch` names it), and nothing but the document is uncommitted.
 - The name is `milestone-<nn>-<slug>.md` in lower case, and git does not track it yet.
-- Its header has Title, Last modified, Status, and Version, and Version is `X.Y.Z`.
+- Its header has Title, Last modified, Status, and Version, and Version is `X.Y.Z`, with the middle number one higher than the last release. If the user wants another number, that is their choice.
 - No branch has the document's name, here or on the remote (`git ls-remote --heads origin <branch>`).
 
 ## 2. Start it

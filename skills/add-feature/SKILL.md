@@ -12,7 +12,7 @@ Start one feature of the current milestone. The user has written its document.
 
 ## 1. Find the document
 
-Take the file name the user gave. Otherwise it is the one new file in `docs/features/` (`git status --porcelain docs/features/`); with none or several, ask.
+Take the file name the user gave. Otherwise it is the one new file in `docs/features/` (`git status --porcelain docs/features/`); with none or several, ask. One feature at a time.
 
 Stop, change nothing, and say what is wrong unless all of this holds:
 

@@ -16,7 +16,7 @@ Run `python .claude/workflow status`.
 
 - **Running:** say so and stop.
 - **Nothing is blocked:** go to step 3.
-- **A task is blocked:** step 2.
+- **A task is blocked:** step 2. If more than one is, name them all and stop: that should not happen. Never start the pipeline while a task is still Blocked.
 
 ## 2. Take the user's direction
 
@@ -28,7 +28,7 @@ Do not fix the code here, however small the fix is: the next run does it, test f
 
 Then, in this order:
 
-1. Add the direction to the note under `## Direction from the user`. The next run reads it.
+1. Add the direction to the note under `## Direction from the user`. The next run reads it. If there is no note for this task, write one that begins with the task's full id.
 2. If the direction lets the task change an existing test, add that test to the task's Tests line, and every other test that uses a helper the change touches.
 3. Set the task's Status to `To do`. Change nothing else in the list. The pipeline deletes the note when the task is done.
 
@@ -40,4 +40,4 @@ With the Bash tool in the background (`run_in_background: true`), never in the f
 python .claude/workflow run
 ```
 
-Say that it is running and that this session must stay open, and end the turn. When it exits, `status` says who is next: tell the user in plain words. If another task is blocked, begin again at step 2.
+Say that it is running and that this session must stay open, and end the turn. When it exits, `status` says who is next: tell the user in plain words. If another task is blocked, begin again at step 2. If it ended with an error and `status` names no next step, show the last lines it printed, and stop.

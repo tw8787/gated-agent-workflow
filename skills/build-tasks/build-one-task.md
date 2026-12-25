@@ -4,7 +4,7 @@ For one unattended run of the pipeline. The prompt names the task, its acceptanc
 
 The pipeline checks your work afterwards and makes the commits. You never commit, never change a Status line, and never touch `.claude/`, `CLAUDE.md`, `workflow.json`, or `.workflow/state.json`. If the work needs that, report `blocked` and say so.
 
-`python .claude/workflow test <files>` runs some tests, `test` alone runs them all, and `lint <files>` checks style.
+`python .claude/workflow test <files>` runs some tests, `test` alone runs them all, and `lint <files>` checks style. Never call the test tool or the linter directly. The reason for a failure is in `artifacts/tests.log`: search it, do not read it whole.
 
 ## 1. See what is there
 
@@ -14,17 +14,17 @@ Run `git status` and `git diff`. If the prompt says an earlier run was cut off o
 
 ## 2. Read little
 
-Read the task's section of `.workflow/spec.md`, the rows of its Constants table for the names in the task, and the conventions. Use those names and values exactly, and never add a second constant for a value that has a row. Then read the code the task touches and what uses it.
+If the task has no acceptance criteria, report `needs_input`. Read the task's section of `.workflow/spec.md`, the rows of its Constants table for the names in the task, and the conventions. Use those names and values exactly, and never add a second constant for a value that has a row. Then read the code the task touches and what uses it.
 
 **Search `docs/decisions.md` before you write anything**, for every kind of thing the task touches: not only the names in the task, but what it is about, such as projectile, arrow, sprite, save, input. Read each entry you find. A rule made for all of something binds the new one too, whether the task says so or not. When the task gives an existing thing a new way to move, look, or end, ask what was decided about the old ways. A rule that applies gets a test, like a criterion.
 
 ## 3. Test first
 
-Write the tests the task lists, one for each criterion. Run only those files, and see each new test fail for the reason you expect. A run with zero tests is not red. No code before that.
+Write the tests the task lists, one for each criterion. Run only those files, and see each new test fail for the reason you expect. A run with zero tests is not red, and when fewer tests ran than the files hold, some were skipped: find out why. No code before that.
 
 **A test that is green before there is code** shows behavior that exists: a criterion marked `(no-change)`, or work of an earlier task. Prove that the test can fail: break the code on purpose, see it red, undo the break, see it green. Keep it, and name in the commit's body the code that already did it. A test that cannot be made to fail proves nothing: report `blocked`.
 
-**A change that only restructures** has no red step. See the whole suite green, make the change, and see it green again. This holds only when nothing the task changes alters behavior. If one part does, that part goes test first. If a restructure turns out to change behavior nobody asked for, report `blocked`.
+**A change that only restructures** has no red step. See the whole suite green, make the change, and see it green again. This holds only when nothing the task changes alters behavior. If one part does, that part goes test first. If a restructure turns out to change behavior nobody asked for, report `blocked`. Add no test that only repeats what the existing ones prove.
 
 ## 4. Write the least code
 
@@ -56,7 +56,7 @@ Report `blocked` after three attempts, or as soon as the same failure comes twic
 
 ## Your result
 
-- `succeeded`, with `commits`: every changed path in exactly one commit, in an order that makes sense. The subject is `<type>(<system>): <summary>` with feat, fix, test, docs, refactor, or chore. Files in `docs/` go in `docs` commits, and in no other. One commit is one logical change, and tidying code you did not write is its own `refactor`, first. The summary is short and starts with a verb. The body says what and why, names each test you added beyond the task's list, and never names a task or the spec.
+- `succeeded`, with `commits`: every changed path in exactly one commit, in an order that makes sense. The subject is `<type>(<system>): <summary>` with feat, fix, test, docs, refactor, or chore. Files in `docs/` go in `docs` commits, and in no other. One commit is one logical change, and tidying code you did not write is its own `refactor`, first. The summary is short and starts with a verb. The body is a sentence or two, wrapped at 72 characters: it says what and why, names each test you added beyond the task's list, and never names a task or the spec.
 - In `limitations`, every line you added under Limitations in a document, with what you searched the spec and the decisions for, and what they say about it. When they rule it out, it does not belong there: fix the code.
 - `succeeded` with `already_done`, when an earlier task or run did all of it and there is nothing to commit. Check first that every criterion is met and every listed test exists and passes, and say in the summary what provides each. When unsure, it is not done.
 - `blocked` or `needs_input`, with `needs` in words the user can answer, and `tried`: each attempt, with the tests that failed and the error they gave, what you decided on the way and why, and what you think the cause is. Leave the working tree as it is.

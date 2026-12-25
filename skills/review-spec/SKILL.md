@@ -11,7 +11,9 @@ Checks `.workflow/spec.md` before anyone builds from it. `.claude/workflow/revie
 
 **What to read:** the spec, its Picks included; the feature document and the milestone document; the index of `docs/decisions.md`, then every entry the spec touches (search the file for each system, constant, and rule it changes); `docs/system-map.md`; the documentation of the systems it touches; and, of the code, only the parts it names and what reads them.
 
-A pick is settled, and wins over the feature document. A stale line in the feature document is never a finding.
+If the feature document or the milestone document is missing, report `blocked`. A pick is settled, and wins over the feature document. A stale line in the feature document is never a finding.
+
+Evidence quotes the spec and what it conflicts with, or says that no source exists. For something that would break, it names the file and line that reads it.
 
 **Blocking:** a contradiction, something that works today and would break, something nobody asked for, a criterion that cannot be tested, a gap a build run would have to fill by inventing, or a spec that is too long.
 
@@ -21,7 +23,8 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 
 **1. Does it contradict something?**
 
-- a decision in force, with no pick that says it replaces it;
+- a decision in force that it contradicts, or treats as still open, with no pick that says it replaces it;
+- a link to a decision that is not in `docs/decisions.md`;
 - a pick, or the feature document where no pick replaces it;
 - behavior the documentation says is built, with no pick or decision behind the change;
 - the code: a name, a signature, or an event with another shape than the spec assumes, or a name already used for something else. Check each thing the spec says that an existing part is, means, or does: it is wrong when the code differs, documented or not;
@@ -33,7 +36,7 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 - something reads a thing it changes or removes, and the spec does not say what happens to it;
 - behavior that must stay has no criterion marked `(no-change)`;
 - an existing test must change, and the spec does not name it and its new expectation;
-- a shared part changes for the others that use it.
+- a shared part changes for the others that use it, with no pick or decision that allows it.
 
 **3. Is it all asked for?**
 
@@ -41,12 +44,12 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 - something the feature lists as out;
 - an invented name, system, or story;
 - something in neither scope list that a section builds;
-- work that reaches into a system the feature does not touch.
+- work that reaches into a system the feature does not touch, with no pick or decision that allows it.
 
 **4. Can it be built and tested from the section alone?**
 
 - a section with no criteria, or one that needs more than three tasks;
-- a criterion that names nothing a test can read, uses a vague word with no number, restates the behavior, or leaves a limit open so that two correct builds disagree;
+- a criterion that names nothing a test can read, uses a vague word with no number, leaves out the state it starts from or the event that triggers it, restates the behavior, or leaves a limit open so that two correct builds disagree;
 - a criterion that covers more than its author meant, so that it cannot hold as written;
 - something it relies on that is not in the code and that no section builds;
 - a second path or copied logic, where it could use something the code already has;
@@ -54,7 +57,8 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 - a number without a unit, or that is not in Constants;
 - anything a build run would have to invent: a name, a signature, how time or chance or a reference reaches the code;
 - an order that builds a section before one it needs;
-- something under Try it that a test could prove.
+- something under Try it that a test could prove;
+- an open question, an assumption that does not say what would decide it and what changes if it is wrong, or two words for one thing (minor when it changes nothing that is built).
 
 **5. Is it short enough?** Up to ten pages of prose, about 5,000 words without tables. Over that, the finding is to split the feature.
 
