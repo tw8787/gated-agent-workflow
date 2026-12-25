@@ -2,15 +2,18 @@
 
 import argparse
 import os
+import shutil
+import stat
 import sys
 import unittest
+from unittest import mock
 
 from support import ProjectTest
 
 from workflow.adapters import base, command
 from workflow.core import commit, files, publish, settings
 from workflow.core.tasks import Task
-from workflow.pipeline import task_check
+from workflow.pipeline import clean_copy, task_check
 
 SPLIT = {"test_function": r"def\s+(\w+)\s*\("}
 
@@ -324,6 +327,31 @@ class CommandTest(ProjectTest):
         self.assertEqual((os.listdir(self.root), os.listdir(copy)), ([], ["ready.txt"]))
         failing = command.Adapter(self.root, {"test": ["x"], "prepare": [[sys.executable, "-c", "exit('no network')"]]})
         self.assertIn("no network", failing.prepare(copy))
+
+    def test_a_copy_that_cannot_be_deleted_does_not_stop_the_work(self):
+        self.git_project()
+        adapter, copy = command.Adapter(self.root, {"test": ["x"]}), os.path.join(self.base, "copy")
+        self.assertEqual(clean_copy.make(self.root, adapter, copy), "")
+        held = os.path.join(copy, "workflow.json")
+        os.chmod(held, stat.S_IREAD)
+        clean_copy.remove(copy)
+        self.assertFalse(os.path.exists(copy), "a read-only file is deleted")
+        clean_copy.make(self.root, adapter, copy)
+        with mock.patch.object(clean_copy, "WAIT_SECONDS", 0):
+            with mock.patch.object(clean_copy.shutil, "rmtree", side_effect=PermissionError):
+                clean_copy.remove(copy)
+                self.assertIn("cannot be deleted", clean_copy.make(self.root, adapter, copy))
+            delete, tries = shutil.rmtree, []
+
+            def held_at_first(path, **options):
+                tries.append(path)
+                if len(tries) == 1:
+                    raise PermissionError
+                delete(path, **options)
+
+            with mock.patch.object(clean_copy.shutil, "rmtree", held_at_first):
+                clean_copy.remove(copy)
+        self.assertFalse(os.path.exists(copy))
 
     def test_a_folder_that_is_no_project(self):
         result = self.workflow("test")
