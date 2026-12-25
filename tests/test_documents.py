@@ -7,7 +7,7 @@ import unittest
 
 import harness
 
-from workflow import cli
+from workflow import VERSION, cli
 from workflow.adapters.base import BaseAdapter
 from workflow.core import layout, rules, settings
 from workflow.reporting import events, requests
@@ -46,6 +46,9 @@ class LinkTest(unittest.TestCase):
 
 
 class ContentTest(unittest.TestCase):
+    def test_the_changelog_has_the_version(self):
+        self.assertIn(f"\n## {VERSION}", read("CHANGELOG.md"))
+
     def test_every_setting_is_documented_with_its_default(self):
         text = read("docs/configuration.md")
         for name, default in settings.KNOWN.items():

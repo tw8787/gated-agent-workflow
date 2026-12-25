@@ -7,6 +7,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
+from workflow import VERSION
 from workflow.core import layout, project, rules, settings, state
 from workflow.core.files import git, git_ok, read_text
 from workflow.setup import install
@@ -32,7 +33,7 @@ def _version(command: str) -> str:
 
 
 def _tools() -> list[Check]:
-    found = []
+    found = [Check("Workflow", "ok", VERSION)]
     here = ".".join(map(str, sys.version_info[:3]))
     if sys.version_info < OLDEST_PYTHON:
         found.append(Check("Python", "problem", f"{here} is too old. Install 3.10 or later."))

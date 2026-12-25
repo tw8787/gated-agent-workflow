@@ -84,16 +84,6 @@ The guardrails prevent mistakes. They are not a sandbox: hooks inspect the text 
 | `examples/` | A completed feature |
 | `tests/` | The automated tests |
 
-## Development
-
-```
-python tests/run_all.py
-ruff check .
-ruff format --check .
-```
-
-The tests run the real pipeline in temporary repositories, with substitutes for Claude and the test tools. They require only Python and take less than a minute. `tests/scenarios.py` describes the situations, and `tests/expected/` contains the required result of each. The code is linted and formatted with [Ruff](https://docs.astral.sh/ruff/).
-
 ## Terms
 
 | Term | Definition |

@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+
+# Personal notes for Claude
+CLAUDE.local.md

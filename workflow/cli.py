@@ -11,6 +11,7 @@ import json
 import os
 import sys
 
+from workflow import VERSION
 from workflow.core import commit, layout, project, publish, reviews, rules, settings, state
 from workflow.core.files import remove
 from workflow.core.paths import HANDOFF, REVIEWS, SPEC, TASKS
@@ -250,6 +251,7 @@ def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(
         prog="workflow", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
+    top.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     commands = top.add_subparsers(dest="command", required=True, metavar="<command>")
 
     def add(name: str, handler, hidden: bool = False) -> argparse.ArgumentParser:

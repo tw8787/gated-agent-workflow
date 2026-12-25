@@ -155,4 +155,6 @@ The complete output of each test run is stored in `artifacts/`.
 
 ## Updating and removing
 
+`doctor` shows the installed version, and the [changelog](../CHANGELOG.md) lists what changed in each. The workflow must not be updated while unattended work is running.
+
 After updating the workflow repository, run `python workflow install --root <project>` in it to list the required changes, and again with `--apply` to make them. `--remove` deletes the links from the project. The project's own files are not changed.
