@@ -9,11 +9,12 @@ code 0 means yes or done, 1 no or refused, and 2 that it could not be tried.
 import argparse
 import json
 import os
+import re
 import sys
 
 from workflow import VERSION
 from workflow.core import commit, layout, project, publish, reviews, rules, settings, state
-from workflow.core.files import remove
+from workflow.core.files import git, remove
 from workflow.core.paths import HANDOFF, REVIEWS, SPEC, TASKS
 
 
@@ -188,6 +189,17 @@ def cmd_commit(options) -> int:
     return 0
 
 
+def cmd_check_message(options) -> int:
+    """Check the message of a commit that Git is about to make, for a commit-msg hook."""
+    with open(options.file, encoding="utf-8") as handle:
+        subject = handle.readline().strip()
+    if re.match(r"(Merge|Revert) ", subject):
+        return 0
+    staged = git(options.root, "diff", "--cached", "--name-only", "--no-renames").splitlines()
+    commit.check_subject(subject, staged, layout.load(options.root))
+    return 0
+
+
 def cmd_publish(options) -> int:
     """Make a merge or a push the workflow defines, and no other."""
     return publish.run(options.root, options)
@@ -293,6 +305,8 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("-m", "--message", required=True, help="<type>(<system>): <summary>, and a body if needed")
     one.add_argument("files", nargs="*")
     one.add_argument("--empty", action="store_true", help="a commit that only records something")
+    one = add("check-message", cmd_check_message)
+    one.add_argument("file", help="the file that holds the message")
     publish.add_arguments(add("publish", cmd_publish))
     add("clear-feature", cmd_clear_feature)
     one = add("release-check", cmd_release_check)

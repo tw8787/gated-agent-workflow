@@ -11,7 +11,7 @@ import re
 from workflow.core import layout, settings
 from workflow.core.files import GitError, current_branch, git
 
-SUBJECT = re.compile(r"(feat|fix|test|docs|refactor|chore)\(([a-z0-9-]+)\): \S.*")
+SUBJECT = re.compile(r"(feat|fix|test|docs|refactor|chore)\(([a-z0-9-]+)\)!?: \S.*")
 CODE_TYPES = ("feat", "fix", "test", "refactor")
 # A commit outlives the plan it came from, so its system is a part of the project.
 TEMPORARY = re.compile(r"(task|feature|milestone)-?\d+|\d{4}-\d{2}-\d{2}")
@@ -33,7 +33,8 @@ def check_subject(subject: str, files: list[str], places: layout.Layout) -> None
         raise Refused(f"'{system}' is temporary. Name the part of the project the commit changes.")
     for path in files:
         is_docs = places.is_document(path)
-        if kind == "docs" and not is_docs:
+        is_readme = "/" not in path and path.endswith(".md")  # the README and its like go with either
+        if kind == "docs" and not is_docs and not is_readme:
             raise Refused(f"The docs commit '{subject}' holds {path}, which is not documentation.")
         if kind in CODE_TYPES and is_docs:
             raise Refused(f"The code commit '{subject}' holds {path}. Documentation goes in its own commit.")
