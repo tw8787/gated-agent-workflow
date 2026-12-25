@@ -29,7 +29,7 @@ def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed:
     Compares each function and class with its version at HEAD. A changed helper
     or stub class counts when a test the task does not list uses it.
     """
-    listed = set(re.findall(r"\btest_\w+|\w*[Tt]est\w*", task.tests))
+    listed = set(re.findall(r"\w+", task.tests))
     problems = []
     for path in changed:
         if not adapter.is_test_file(path):
@@ -48,14 +48,14 @@ def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed:
         for name, body in before.items():
             if after.get(name) == body:
                 continue
-            if name.lower().startswith("test"):
+            if adapter.is_test(name):
                 if name not in listed:
                     problems.append(f"{path}: {name} (not on the task)")
                 continue
             use = rf"\b{name}\b" if body.startswith("class") else rf"\b{name}\("
             callers = [
                 test for test, text in before.items()
-                if test.lower().startswith("test") and test not in listed and re.search(use, text)
+                if adapter.is_test(test) and test not in listed and re.search(use, text)
             ]  # fmt: skip
             if callers:
                 problems.append(f"{path}: helper {name}, used by unlisted {', '.join(callers)}")

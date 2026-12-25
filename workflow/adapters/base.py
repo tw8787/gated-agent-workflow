@@ -82,6 +82,10 @@ class BaseAdapter:
         """A test file's functions, name to body, or None when it cannot be split."""
         return None
 
+    def is_test(self, name: str) -> bool:
+        """True when a function of a test file is a test, and not a helper."""
+        return name.lower().startswith("test")
+
     def sidecar_source(self, path: str) -> str:
         """The file a generated file belongs to, or "" when the path is not generated."""
         return ""

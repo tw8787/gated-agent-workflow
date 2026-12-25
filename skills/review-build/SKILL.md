@@ -70,4 +70,4 @@ The relationships and the build order in `docs/system-map.md` are rebuilt later.
 
 ## Triage
 
-Apply an accepted finding as a fix task, as `reviewing.md` describes. One that needs a pick, a decision, or a change to the feature is a question.
+Apply an accepted finding as a fix task, as `reviewing.md` describes. One that needs a pick, a decision, or a change to the feature is a question. So is a pick marked as a decision that the decisions file does not hold: no run may record one, and `user-review` does it when the user says so.

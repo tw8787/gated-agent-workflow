@@ -6,13 +6,15 @@
       "lint": [["ruff", "check", "{files}"], ["ruff", "format", "--check", "{files}"]],
       "lint_files": "\\\\.py$",
       "test_files": "^tests/.+\\\\.py$",
-      "test_function": "def\\\\s+(\\\\w+)\\\\s*\\\\("
+      "test_function": "def\\\\s+(\\\\w+)\\\\s*\\\\(",
+      "test_prefix": "test"
     }
 
 Test files to run are added to the end of test; test_name is added to run one
 test. test_function finds a top-level function's first line, for languages that
 indent a body. Without it a test file is protected whole: a task may change an
-existing one only when its Tests line names the file.
+existing one only when its Tests line names the file. test_prefix tells its tests
+from its helpers.
 """
 
 import os
@@ -60,6 +62,9 @@ class Adapter(BaseAdapter):
     def functions(self, text):
         pattern = self.config.get("test_function")
         return split_functions(text, pattern) if pattern else None
+
+    def is_test(self, name):
+        return name.lower().startswith(self.config.get("test_prefix", "test").lower())
 
     def source_files(self):
         return self._linted(git(self.root, "ls-files").splitlines())

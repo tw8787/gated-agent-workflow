@@ -129,7 +129,7 @@
       "to": "Tasks",
       "by": ["skill"],
       "checks": ["spec-exists", "spec-reviewed", "docs-committed"],
-      "note": "spec written, spec reviewed, user approved the spec, decisions committed in docs/decisions.md"
+      "note": "spec written, spec reviewed, user approved the spec, decisions committed"
     },
     {
       "from": "Tasks",

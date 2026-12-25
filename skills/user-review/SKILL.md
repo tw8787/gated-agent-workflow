@@ -68,7 +68,7 @@ The pipeline reviews the changed sections, and then brings the tasks in line.
 
 ## 5. Go on
 
-Record the answer to each open question: `reviews <kind> answer <id> "<answer>"`.
+Record the answer to each open question: `reviews <kind> answer <id> "<answer>"`. When a question was about a decision of the spec that was never recorded, and they want it, invoke `record-decision`, and commit it as `docs(decisions): Record <the title>`.
 
 | What happened | Before | Move to |
 |---|---|---|

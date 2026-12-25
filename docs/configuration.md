@@ -90,6 +90,7 @@ With `"adapter": "command"`, the commands are given in `command`. `python .claud
 | `lint_files` | A pattern for the files to lint |
 | `test_files` | A pattern for the files that contain tests |
 | `test_function` | A pattern for the first line of a function, with the name as its first group. For languages with indented blocks |
+| `test_prefix` | The beginning of a test's name, which distinguishes tests from helpers. The default is `test`. With an empty text, every function in a test file counts as a test |
 
 The result is taken from the report, not from the exit code. A report without tests is a failure.
 
@@ -135,7 +136,7 @@ class Adapter(BaseAdapter):
 | `lint(paths)` | The problems in the given files, or an empty text |
 | `is_test_file(path)` | Whether the file contains tests |
 
-Optional methods extend the checks: `functions()` protects individual tests, `sidecar_source()` associates a generated file with its source, `prepare()` prepares a new checkout, `source_files()` lists the files to lint, `variants()` runs the suite in several configurations before a release, and `leftovers()` lists what a finished milestone must not contain.
+Optional methods extend the checks: `functions()` protects individual tests, `is_test()` distinguishes them from helpers when their names do not begin with `test`, `sidecar_source()` associates a generated file with its source, `prepare()` prepares a new checkout, `source_files()` lists the files to lint, `variants()` runs the suite in several configurations before a release, and `leftovers()` lists what a finished milestone must not contain.
 
 Unattended runs cannot change the adapter file. This protection does not extend to other files that it imports.
 

@@ -213,6 +213,15 @@ class ProtectedTestsTest(ProjectTest):
         found = self.changes(before.replace("hit(self)", "hit(self, x=1)"), "test_b", SPLIT, before)
         self.assertEqual(found, ["tests/test_x.py: helper Stub, used by unlisted test_a"])
 
+    def test_tests_may_have_other_names(self):
+        before = self.BEFORE.replace("test_a", "adds_two")
+        after = before.replace("assert helper()", "pass")
+        for prefix, found in (("", 1), ("adds", 1), ("test", 0)):
+            with self.subTest(prefix):
+                config = {**SPLIT, "test_prefix": prefix}
+                self.assertEqual(len(self.changes(after, "other_name", config, before)), found)
+                self.assertEqual(self.changes(after, "adds_two", config, before), [])
+
     def test_a_file_that_cannot_be_split_is_protected_whole(self):
         self.assertEqual(len(self.changes(self.BEFORE + "#\n", "test_b", {})), 1)
 
