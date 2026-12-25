@@ -143,6 +143,7 @@ The complete output of each test run is stored in `artifacts/`.
 | "the run changed tests the task does not list" | Inspect the change. If it is correct, state in `/build-tasks` that the task may change that test |
 | "tests that passed before no longer run" | A setting or a shared file switches the named tests off. If they are meant to go, state in `/build-tasks` that the task may remove them |
 | "the run changed the plan" | The spec and the tasks were restored, and the version of the run is in `.workflow/changed-plan/`. State in `/build-tasks` what the plan should say, or retry as is |
+| "changed after the review" | Undo the change, or commit it, run `reviews <kind> recheck`, and start the pipeline again. Only the change is reviewed |
 | "used all its turns" | The task is too large or unclear. State how to divide it, or supply what is missing |
 | A usage limit is reached | The pipeline waits and continues. To stop instead, set `usage_limit.action` to `stop` |
 | The session was closed or the computer restarted | Run the skill of the current stage again. Partial work is kept |
