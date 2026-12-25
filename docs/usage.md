@@ -4,6 +4,8 @@ Skills, such as `/plan-feature`, are entered in Claude Code. Commands, such as `
 
 The paths and branch names on this page are the defaults. A project can [change them](configuration.md#folders-and-names).
 
+If the project has a remote repository, branches and releases are pushed to the remote named `origin`, which is the default name in Git. Without one, all work stays on the local computer.
+
 ## Milestones and features
 
 A **milestone** is a version of the product. A **feature** is one capability of the product. Each milestone contains one or more features, and each feature belongs to exactly one milestone. Features are built one at a time and merged into the milestone, which is released when all of them are complete.

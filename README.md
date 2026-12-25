@@ -66,7 +66,7 @@ A **milestone** is a version of the product and contains one or more **features*
 | Optional | Without it |
 |---|---|
 | Linter | Style is checked only by the reviews |
-| Remote repository named `origin` | Nothing is pushed, and all work stays on the local computer |
+| Remote repository, such as GitHub | Nothing is pushed, and all work stays on the local computer |
 | Coding conventions | Setup creates a short starting version |
 | Reviews and release check | Each can be [disabled](docs/configuration.md#settings) |
 | A particular document format | Milestones and features can be described in any form, such as a user story, a ticket, or notes |
@@ -119,3 +119,7 @@ Steps 2 to 6 are repeated for each feature of the milestone.
 - **Claude Code only.** The guardrails depend on Claude Code hooks.
 - **Guardrails prevent mistakes, not misuse.** They inspect the text of commands and are not a sandbox. Data that cannot be lost should be backed up in a location Claude cannot access.
 - **Platform coverage.** The workflow is used on Windows. On macOS and Linux only its automated tests have been run.
+
+## License
+
+This project is released under the [MIT License](LICENSE).
