@@ -52,14 +52,12 @@ def cmd_release_check(options) -> int:
 
 def cmd_status(options) -> int:
     """Show where the work is, what runs, and who is next."""
-    from workflow.reporting import status, window  # noqa: PLC0415
+    from workflow.reporting import status, text  # noqa: PLC0415
 
-    if options.watch:
-        window.watch(options.root, options.interval, options.owner)
-    elif options.json:
+    if options.json:
         _json(status.snapshot(options.root))
     else:
-        print(window.as_text(status.snapshot(options.root)))
+        print(text.as_text(status.snapshot(options.root)))
     return 0
 
 
@@ -239,9 +237,9 @@ def cmd_doctor(options) -> int:
 
 def cmd_hook(options) -> int:
     """Answer Claude Code before it acts. Not for people."""
-    from workflow.hooks import guards  # noqa: PLC0415
+    from workflow.hooks import guardrails  # noqa: PLC0415
 
-    return guards.run(options.event)
+    return guardrails.run(options.event)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -263,9 +261,6 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("--no-window", action="store_true", help="do not open the status window")
     one = add("status", cmd_status)
     one.add_argument("--json", action="store_true", help="the whole status, for another program")
-    one.add_argument("--watch", action="store_true", help="redraw it until Ctrl+C")
-    one.add_argument("--interval", type=float, default=3.0, help="seconds between redraws")
-    one.add_argument("--owner", type=int, default=0, help=argparse.SUPPRESS)
     one = add("events", cmd_events)
     one.add_argument("--follow", action="store_true", help="go on with every new event, until Ctrl+C")
     one.add_argument("--last", type=int, default=50, help="how many past events to print first (default 50)")

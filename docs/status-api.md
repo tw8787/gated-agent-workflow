@@ -1,6 +1,6 @@
 # The status API
 
-Other programs, such as dashboards and notification services, can read the state of the workflow through files and commands. The status window, implemented in [`window.py`](../workflow/reporting/window.py), uses the same interface. No server, port, or key is involved: a program on the same computer runs a command or reads a file.
+Other programs, such as dashboards and notification services, can read the state of the workflow through files and commands. The [status window](../examples/status-window/) is an example of such a program. No server, port, or key is involved: a program on the same computer runs a command or reads a file.
 
 | Information | Command | File |
 |---|---|---|

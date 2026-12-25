@@ -13,7 +13,7 @@ from workflow.core import files
 from workflow.setup import links
 
 
-class GuardTest(ProjectTest):
+class GuardrailTest(ProjectTest):
     """A linked project. ask() is what Claude Code does before a tool call."""
 
     def setUp(self):
@@ -55,7 +55,7 @@ class GuardTest(ProjectTest):
         return os.path.join(self.root, *parts)
 
 
-class SkillTest(GuardTest):
+class SkillTest(GuardrailTest):
     def test_a_skill_at_the_wrong_stage(self):
         self.assertFalse(self.allowed("Skill", skill="close-feature"))
         self.stage("Close")
@@ -79,14 +79,14 @@ class SkillTest(GuardTest):
         self.assertTrue(self.allowed("Skill", skill="plugin:close-feature"))
 
 
-class StateTest(GuardTest):
+class StateTest(GuardrailTest):
     def test_only_the_stage_command_writes_the_state(self):
         self.assertFalse(self.allowed("Write", file_path=self.path(".workflow", "state.json")))
         self.assert_commands(False, "echo x > .workflow/state.json", "cd .workflow && rm state.json")
         self.assert_commands(True, "cat .workflow/state.json", "python .claude/workflow stage --to Build")
 
 
-class RunTest(GuardTest):
+class RunTest(GuardrailTest):
     """An unattended run."""
 
     def test_a_run_never_changes_the_workflow(self):
@@ -138,7 +138,7 @@ class RunTest(GuardTest):
         self.assertTrue(self.allowed("Edit", file_path=os.path.join(harness.WORKFLOW, "rules.json")))
 
 
-class ProtectedTest(GuardTest):
+class ProtectedTest(GuardrailTest):
     """The paths a project protects come from workflow.json, by whatever name it gives them."""
 
     def test_a_listed_path_is_read_only(self):
@@ -183,7 +183,7 @@ class ProtectedTest(GuardTest):
         self.assertTrue({"Edit(/workflow.json)", "Edit(/.claude/**)"} <= set(asked), "the user is asked")
 
 
-class DeleteTest(GuardTest):
+class DeleteTest(GuardrailTest):
     def test_a_folder_inside_the_project_may_go(self):
         self.assert_commands(
             True,
@@ -218,13 +218,13 @@ class DeleteTest(GuardTest):
         self.assert_commands(False, "rm -rf tools")
 
 
-class HookTest(GuardTest):
+class HookTest(GuardrailTest):
     def test_the_guide_is_loaded_and_fits(self):
         text = self.ask("session-start", {}).stdout
         self.assertIn("## Skills", text)
         self.assertLess(len(text), 10_000)
 
-    def test_a_guard_that_fails_refuses(self):
+    def test_a_guardrail_that_fails_refuses(self):
         self.write("workflow.json", "{}")
         self.assertEqual(self.ask("pre-tool-use", {"tool_name": "Bash", "tool_input": "not an object"}).returncode, 2)
 

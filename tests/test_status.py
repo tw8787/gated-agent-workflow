@@ -13,7 +13,7 @@ from support import ProjectTest
 
 from workflow.core import reviews, schema
 from workflow.core.tasks import Task
-from workflow.reporting import activity, estimate, events, requests, status, window
+from workflow.reporting import activity, estimate, events, requests, status, text
 
 
 def write_many(root):
@@ -70,7 +70,7 @@ class SnapshotTest(StatusCase):
         found = status.snapshot(self.root)
         self.assert_fits(found, "status")
         self.assertEqual((found["state"], found["stage"], found["tasks"]), ("idle", "", []))
-        self.assertIn("Not started", window.as_text(found))
+        self.assertIn("Not started", text.as_text(found))
 
     def test_work_that_runs(self):
         self.git_project()
@@ -92,9 +92,20 @@ class SnapshotTest(StatusCase):
         self.assertEqual((found["project"], found["state"]), ("Test", "running"))
         self.assertEqual(found["progress"], {"done": 1, "total": 2, "percent": 50})
         self.assertAlmostEqual(found["estimate"]["seconds"], 90, delta=5)
-        text = window.as_text(found)
+        shown = text.as_text(found)
         for part in ("Test / feature-01-x", "1 of 2 tasks", "task-02: Second", "Running tests", "Nothing needs you."):
-            self.assertIn(part, text)
+            self.assertIn(part, shown)
+
+    def test_the_example_window_reads_only_the_api_and_ends_with_the_work(self):
+        requests.open_request(self.root, "approve_spec", "Something happened.")
+        path = os.path.join(harness.KIT, "examples", "status-window", "status_window.py")
+        code = f"import runpy, sys; m = runpy.run_path({path!r}); g = m['main'].__globals__; g['START_SECONDS'] = 0; "
+        code += "g['CLOSE_AFTER_SECONDS'] = 0; sys.argv = ['x', '--root', sys.argv[1]]; m['main']()"
+        run = [sys.executable, "-c", code, self.root]
+        shown = subprocess.run(run, capture_output=True, encoding="utf-8", check=False)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertIn("Action required", shown.stdout)
+        self.assertIn("The work has stopped", shown.stdout)
 
     def test_a_request_is_who_is_next(self):
         for kind in requests.KINDS:
@@ -103,7 +114,7 @@ class SnapshotTest(StatusCase):
             found = status.snapshot(self.root)
             self.assert_fits(found, "status")
             self.assertEqual((found["state"], found["request"]["id"]), ("waiting", opened["id"]))
-            self.assertIn("You are next", window.as_text(found))
+            self.assertIn("You are next", text.as_text(found))
         requests.close(self.root)
         self.assertEqual(status.snapshot(self.root)["state"], "idle")
         self.assertEqual(events.read(self.root)[-1]["type"], "request.closed")

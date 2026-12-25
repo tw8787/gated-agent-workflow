@@ -1,6 +1,6 @@
 """What a shell command would do, read from its text.
 
-These are guards against accidents, not a sandbox. They match text, so they err
+These are guardrails against accidents, not a sandbox. They match text, so they err
 on the side of blocking, and a script that hides what it does gets past them.
 """
 

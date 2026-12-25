@@ -1,8 +1,12 @@
 # Gated Agent Workflow
 
-A workflow for developing software with [Claude Code](https://code.claude.com). A person makes the decisions: what to build, whether the plan is right, and whether the result is accepted. Agents work unattended between those decisions, and deterministic checks, not agents, determine whether a piece of work is complete.
+A human-in-the-loop agent harness for [Claude Code](https://code.claude.com). It orchestrates multiple agents through a state graph, from spec to release.
+
+A person makes the decisions: what to build, whether the plan is right, and whether the result is accepted. Agents work unattended between those decisions, and deterministic checks, not agents, determine whether a piece of work is complete.
 
 ## How it works
+
+Development is spec-driven: no code is written before a spec is reviewed and approved. The graph shows every stage and the loops between them.
 
 ```mermaid
 flowchart TD
@@ -94,14 +98,15 @@ Steps 2 to 6 are repeated for each feature of the milestone.
 |---|---|
 | [Usage](docs/usage.md) | Writing documents, running the workflow, resolving problems |
 | [Configuration](docs/configuration.md) | Conventions, folders and names, test commands, adapters, settings |
-| [Architecture](docs/architecture.md) | The pipeline, checks, guards, and code structure |
+| [Architecture](docs/architecture.md) | The pipeline, checks, guardrails, and code structure |
 | [Design decisions](docs/design-decisions.md) | How this workflow differs from others, and why |
 | [Status API](docs/status-api.md) | Reading status and events from other programs |
-| [Example](examples/split-a-bill/) | The files and commits produced for one small feature |
+| [Example feature](examples/split-a-bill/) | The files and commits produced for one small feature |
+| [Example status window](examples/status-window/) | A small program built on the status API |
 
 ## Limitations
 
 - **Overhead.** A small feature requires about a dozen agent runs. The workflow is intended for features with several tasks, not for quick fixes.
-- **Claude Code only.** The guards depend on Claude Code hooks.
-- **Guards prevent mistakes, not misuse.** They inspect the text of commands and are not a sandbox. Data that cannot be lost should be backed up in a location Claude cannot access.
+- **Claude Code only.** The guardrails depend on Claude Code hooks.
+- **Guardrails prevent mistakes, not misuse.** They inspect the text of commands and are not a sandbox. Data that cannot be lost should be backed up in a location Claude cannot access.
 - **Platform coverage.** The workflow is used on Windows. On macOS and Linux only its automated tests have been run.

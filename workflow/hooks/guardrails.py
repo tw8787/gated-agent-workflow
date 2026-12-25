@@ -1,4 +1,4 @@
-"""The guards: each looks at one action and returns why it is refused, or "".
+"""The guardrails: each looks at one action and returns why it is refused, or "".
 
 One process answers for all of them. Claude Code runs it before a tool is used
 (pre-tool-use), before a typed slash command (prompt), and when a session
@@ -166,13 +166,13 @@ def guard_layout(action: Action) -> str:
     return f"this project keeps that document at {right}." if right else ""
 
 
-GUARDS = (guard_skills, guard_stage, guard_run, guard_protected, guard_layout, guard_deletes)
+GUARDRAILS = (guard_skills, guard_stage, guard_run, guard_protected, guard_layout, guard_deletes)
 
 
 def refusal(payload: dict) -> str:
     """Why the action is refused, or ""."""
     action = Action(payload)
-    return next((reason for guard in GUARDS if (reason := guard(action))), "")
+    return next((reason for guardrail in GUARDRAILS if (reason := guardrail(action))), "")
 
 
 def pre_tool_use(payload: dict) -> int:

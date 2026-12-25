@@ -97,7 +97,7 @@ Purpose: A customer can collect products before ordering them.
 
 ### Building
 
-After approval, the pipeline writes the tasks, builds them, and reviews the result. On Windows a status window shows the progress. A notification appears when input is required.
+After approval, the pipeline writes the tasks, builds them, and reviews the result. On Windows a [status window](../examples/status-window/) shows the progress. It can be disabled with the setting `notifications.window`. A notification appears when input is required.
 
 The session that started the pipeline must remain open. Closing it stops the work, which continues from the same point when it is started again.
 

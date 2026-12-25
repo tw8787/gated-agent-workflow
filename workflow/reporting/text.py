@@ -1,20 +1,12 @@
-"""The status for a person: one screen of text, redrawn until the work ends.
+"""The status as text, which `status` prints."""
 
-The first reader of the status API. It knows nothing the snapshot does not say.
-"""
-
-import os
-import sys
 import textwrap
-import time
 
-from workflow.core.desktop import process_name
 from workflow.reporting.estimate import format_duration
-from workflow.reporting.status import seconds_since, snapshot
+from workflow.reporting.status import seconds_since
 
 BAR_WIDTH = 30
 TEXT_WIDTH = 76
-CLOSE_AFTER_SECONDS = 10
 
 
 def _ago(since: str | None) -> str:
@@ -54,22 +46,3 @@ def as_text(status: dict) -> str:
     elif status["state"] == "running":
         lines += ["", "Nothing needs you."]
     return "\n".join(lines)
-
-
-def _draw(root: str, footer: str) -> None:
-    text = as_text(snapshot(root))
-    os.system("cls" if os.name == "nt" else "clear")
-    print(f"{text}\n\n{footer}", flush=True)
-
-
-def watch(root: str, interval: float = 3.0, owner: int = 0) -> None:
-    """Redraws the status until Ctrl+C, or until the process that opened the window ends."""
-    footer = "This window closes when the work ends." if owner else "Ctrl+C closes this; the work goes on."
-    try:
-        while not owner or process_name(owner):
-            _draw(root, footer)
-            time.sleep(interval)
-        _draw(root, f"The work has stopped. This window closes in {CLOSE_AFTER_SECONDS} s.")
-        time.sleep(CLOSE_AFTER_SECONDS)
-    except KeyboardInterrupt:
-        sys.exit(0)

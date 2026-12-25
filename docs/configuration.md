@@ -177,10 +177,10 @@ Values are applied in this order, and each level overrides the previous one:
 | `runs.retries` | `2` | The number of times an interrupted run is restarted |
 | `runs.suite_timeout_seconds` | `600` | The time limit for the full test suite |
 | `notifications.desktop` | `true` | Whether a notification appears when input is required |
-| `notifications.window` | `true` | Whether a status window is shown during the work (Windows) |
+| `notifications.window` | `true` | Whether the [status window](../examples/status-window/) opens during the work (Windows) |
 | `keep_awake` | `true` | Whether the computer is kept awake during the work |
 | `main_branch` | `main` | The branch that receives releases |
 
 Models are given by any name that the `--model` option of Claude Code accepts.
 
-The checks before a commit, the protection of tests, the guards, and the gates cannot be disabled.
+The checks before a commit, the protection of tests, the guardrails, and the gates cannot be disabled.

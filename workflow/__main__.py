@@ -14,7 +14,7 @@ if __name__ == "__main__":
     except Exception as error:
         if sys.argv[1:2] != ["hook"]:
             raise
-        # Claude Code lets an action pass when a hook crashes. A guard that cannot answer refuses.
-        print(f"Blocked: the workflow's guard failed ({type(error).__name__}: {error}).", file=sys.stderr)
+        # Claude Code lets an action pass when a hook crashes. A guardrail that cannot answer refuses.
+        print(f"Blocked: the workflow's guardrail failed ({type(error).__name__}: {error}).", file=sys.stderr)
         code = 2
     sys.exit(code)

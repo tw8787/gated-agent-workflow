@@ -65,7 +65,7 @@ def file_lock(path: str, timeout: float = 10.0):
     """Holds <path>.lock, so parallel runs never write the same log at once.
 
     A lock older than the timeout belongs to a writer that died: the writes it
-    guards take milliseconds.
+    guardrails take milliseconds.
     """
     lock = path + ".lock"
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
