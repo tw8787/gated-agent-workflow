@@ -112,7 +112,7 @@ def deletes_for_good(command: str) -> str:
     """The target of a recursive delete that git could not undo, or "".
 
     A delete is refused when its target is, or holds, one of these:
-    - the project itself;
+    - the project itself, or the home folder;
     - its git folder;
     - a link, or the real folder behind it: a delete through a link empties the real one;
     - a path workflow.json protects.
@@ -120,7 +120,7 @@ def deletes_for_good(command: str) -> str:
     """
     project = project_root()
     links = _links(project)
-    protected = [project, os.path.join(project, ".git"), *links, *links.values(), REPOSITORY]
+    protected = [project, os.path.expanduser("~"), os.path.join(project, ".git"), *links, *links.values(), REPOSITORY]
     protected += [os.path.join(project, path) for path in protected_paths()]
     protected = [slashes(path).lower() + "/" for path in protected]
     for part in re.split(r"[;&|\n()]+", command):
@@ -131,7 +131,7 @@ def deletes_for_good(command: str) -> str:
         for word in words[verb + 1 :]:
             if word.startswith("-"):
                 continue
-            path = re.sub(r"^/([A-Za-z])(?=/|$)", r"\1:", word)  # as Git Bash writes a drive
+            path = re.sub(r"^/([A-Za-z])(?=/|$)", r"\1:", word) if os.name == "nt" else word  # a drive in Git Bash
             path = re.sub(r"^(~|\$HOME|\$\{HOME\})(?=/|$)", lambda _: os.path.expanduser("~"), path)
             path = re.sub(r"(^|/)\*$", r"\1.", path.replace("\\", "/"))  # all of a folder is the folder
             target = slashes(os.path.normpath(os.path.join(project, path + "/"))).lower() + "/"
