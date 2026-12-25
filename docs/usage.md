@@ -33,9 +33,9 @@ By default, a file name consists of the type, a number, and a short name chosen 
 
 ### Milestone document
 
-The title and the three fields below it are required. The remaining content is free.
+The document can have any form. It should state the purpose of the milestone. If it does not contain a version number, `/add-milestone` proposes one.
 
-Example, `milestone-02-online-ordering.md`:
+One possible form, `milestone-02-online-ordering.md`:
 
 ```markdown
 # Online ordering
@@ -57,11 +57,13 @@ Customers can order products online without contacting the shop.
 
 `/add-milestone` creates the branch, commits the document, sets the development version, and pushes the branch.
 
+Every feature is merged into a milestone. A project that does not plan versions can use a single milestone and keep it open. A release is not required.
+
 ### Feature document
 
-The title and the two fields below it are required. The document states what is wanted and what complete means. Undecided points can be left open, because planning resolves them.
+The document can have any form, such as a user story, a ticket, or a few notes. It should state what a user can do when the feature is complete. Undecided points can be left open, because planning resolves them. `/add-feature` can also write the document from a description given in Claude Code.
 
-Example, `feature-04-shopping-cart.md`:
+One possible form, `feature-04-shopping-cart.md`:
 
 ```markdown
 # Shopping cart

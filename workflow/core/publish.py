@@ -14,6 +14,9 @@ command is allowed instead, because it, not the permission, decides what may hap
     push-tag <vX.Y.Z>                   an annotated tag that exists locally
     delete-remote <branch>              a feature or milestone branch, once merged
 
+Without a remote called origin, what would be pushed is skipped, and the work
+stays on this computer.
+
 main is the branch the settings call main_branch. It never forces, never moves
 a tag, and never skips a hook.
 """
@@ -35,6 +38,7 @@ def kind_of(root: str, main: str):
     return lambda branch: "main" if branch == main else places.kind(branch)
 
 
+REMOTE = ("push", "push-tag", "delete-remote")
 MERGES = {("feature", "milestone"), ("milestone", "main"), ("main", "milestone"), ("milestone", "feature")}
 
 
@@ -109,6 +113,9 @@ def run(root: str, options: argparse.Namespace) -> int:
     except (Refused, layout.LayoutError, settings.SettingsError, project.ConfigError) as error:
         print(f"Refused: {error}")
         return 1
+    if options.operation in REMOTE and "origin" not in output(root, "remote").split():
+        print("Skipped: there is no remote called origin, so the work stays on this computer.")
+        return 0
     if subprocess.run(["git", "-C", root, *command], check=False).returncode:
         print(f"Failed: git {' '.join(command)}")
         return 1

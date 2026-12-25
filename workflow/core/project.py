@@ -30,6 +30,21 @@ class ConfigError(Exception):
     """workflow.json is missing or wrong."""
 
 
+def missing_fields(config: dict) -> str:
+    """What a workflow.json lacks or has wrong, in words, or ""."""
+    version = config.get("version")
+    for name, about in (
+        ("name", "the name of the project"),
+        ("adapter", 'how to test it: "command", or the path of an adapter'),
+        ("conventions", "the file with the coding conventions"),
+    ):
+        if not isinstance(config.get(name), str) or not config[name]:
+            return f'{PROJECT_FILE} needs "{name}": {about}.'
+    if not isinstance(version, dict) or not all(isinstance(version.get(part), str) for part in ("file", "pattern")):
+        return f'{PROJECT_FILE} needs "version": the "file" that holds the version, and the "pattern" that finds it.'
+    return ""
+
+
 def judged_by(config: dict) -> tuple:
     """The project's files that say how a run's work is judged, which a run never changes: its conventions and adapter."""
     own = [
@@ -89,6 +104,9 @@ def load(root: str) -> Project:
         raise ConfigError(f"{PROJECT_FILE} is missing from the project root.")
     try:
         config = json.loads(text)
+        lacks = missing_fields(config)
+        if lacks:
+            raise ConfigError(lacks)
         kind = config["adapter"]
         version = config["version"]
         if kind.endswith(".py"):

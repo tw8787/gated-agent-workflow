@@ -69,7 +69,7 @@ def _project(root: str) -> list[Check]:
     except settings.SettingsError as error:
         found.append(Check("Settings", "problem", str(error)))
     if "origin" not in git(root, "remote").split():
-        found.append(Check("Remote", "warning", "There is no remote called origin, which the branches are pushed to."))
+        found.append(Check("Remote", "ok", "none called origin, so the work stays on this computer"))
     try:
         stage = state.read_state(root).stage
         known = stage in rules.load()["stages"]
@@ -110,6 +110,8 @@ def _commands(root: str, quick: bool) -> list[Check]:
         found.append(Check("Tests", "problem", f"{result.problem}{fix}"))
     else:
         found.append(Check("Tests", "ok", f"{result.tests} passed"))
+    if not here.adapter.has_lint():
+        return [*found, Check("Lint", "ok", "no linter is configured, so style is checked only by the reviews")]
     lint = here.adapter.lint(here.adapter.source_files())
     if lint:
         first = lint.strip().splitlines()

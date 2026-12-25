@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from functools import partial
 
 from workflow import REPOSITORY
-from workflow.core import layout, state
+from workflow.core import layout, project, state
 from workflow.core.files import git, git_ok, read_text, write_json, write_text
 from workflow.core.paths import PROJECT_FILE, STATE
 from workflow.setup import detect, links
@@ -83,6 +83,8 @@ def plan(root: str, config: dict | None = None) -> list[Change]:
     """Every change the project still needs. Raises CannotInstall."""
     if not git_ok(root, "rev-parse", "--is-inside-work-tree"):
         raise CannotInstall(f"{root} is not a git repository. Run git init, and make a first commit.")
+    if not git_ok(root, "rev-parse", "--verify", "--quiet", "HEAD"):
+        raise CannotInstall(f"{root} has no commit yet. Make a first one: every check compares with it.")
     top = git(root, "rev-parse", "--show-toplevel").strip()
     if os.path.normcase(os.path.realpath(top)) != os.path.normcase(os.path.realpath(root)):
         raise CannotInstall(f"{root} is inside the repository {top}. Set up the repository itself.")
@@ -101,7 +103,13 @@ def plan(root: str, config: dict | None = None) -> list[Change]:
         config = config or detect.detect(root)["proposal"]
         add(f"Write {PROJECT_FILE}", lambda: write_json(path(PROJECT_FILE), config))
     else:
-        config = json.loads(read_text(path(PROJECT_FILE)))
+        try:
+            config = json.loads(read_text(path(PROJECT_FILE)))
+        except ValueError as error:
+            raise CannotInstall(f"{PROJECT_FILE} is not valid JSON: {error}") from error
+    lacks = project.missing_fields(config) if isinstance(config, dict) else f"{PROJECT_FILE} must hold an object."
+    if lacks:
+        raise CannotInstall(lacks)
     ignored = _ignored(root)
     if ignored:
 

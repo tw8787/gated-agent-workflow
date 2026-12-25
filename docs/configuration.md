@@ -96,6 +96,8 @@ The result is taken from the report, not from the exit code. A report without te
 
 With `test_function`, existing tests are protected individually. Without it, an existing test file is protected as a whole, and a task must list the file to change it.
 
+A project without a linter omits `lint`. Style is then checked only by the reviews.
+
 If a tool does not accept the report path as an argument, a small script in the project can accept it and call the tool.
 
 ## Adapters
@@ -136,7 +138,7 @@ class Adapter(BaseAdapter):
 | `lint(paths)` | The problems in the given files, or an empty text |
 | `is_test_file(path)` | Whether the file contains tests |
 
-Optional methods extend the checks: `functions()` protects individual tests, `is_test()` distinguishes them from helpers when their names do not begin with `test`, `sidecar_source()` associates a generated file with its source, `prepare()` prepares a new checkout, `source_files()` lists the files to lint, `variants()` runs the suite in several configurations before a release, and `leftovers()` lists what a finished milestone must not contain.
+Optional methods extend the checks: `functions()` protects individual tests, `is_test()` distinguishes them from helpers when their names do not begin with `test`, `sidecar_source()` associates a generated file with its source, `prepare()` prepares a new checkout, `source_files()` lists the files to lint, `has_lint()` returns `False` for a project without a linter, `variants()` runs the suite in several configurations before a release, and `leftovers()` lists what a finished milestone must not contain.
 
 Unattended runs cannot change the adapter file. This protection does not extend to other files that it imports.
 

@@ -45,6 +45,13 @@ class PublishTest(ProjectTest):
         pushed = ["push", "-u", "origin", "feature-01-x"]
         self.assertEqual(self.plan("push feature-01-x --set-upstream", "feature-01-x"), pushed)
 
+    def test_without_a_remote_a_push_is_skipped_and_a_wrong_one_still_refused(self):
+        self.git_project()
+        self.git("checkout", "-q", "-b", "milestone-01-y")
+        pushed = self.workflow("publish", "push", "milestone-01-y", "--set-upstream")
+        self.assertEqual((pushed.returncode, pushed.stdout[:7]), (0, "Skipped"), pushed.stdout)
+        self.assertEqual(self.workflow("publish", "push", "topic").returncode, 1)
+
     def test_the_main_branch_has_the_name_the_settings_give_it(self):
         self.assertEqual(self.plan("push main", "main"), ["push", "origin", "main"])
         self.assertIsNone(self.plan("push main", "main", main="trunk"))

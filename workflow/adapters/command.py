@@ -29,9 +29,9 @@ class Adapter(BaseAdapter):
     """See the module text."""
 
     def missing(self):
-        if "test" not in self.config:
-            return 'workflow.json has no "test" command.'
-        for command in [self.config["test"], *self.config.get("lint", [])]:
+        if not self.config.get("test"):
+            return 'workflow.json has no test command. Give it under "command", as "test".'
+        for command in [self.config["test"], *self._linters()]:
             if not shutil.which(command[0]):
                 return f"{command[0]} is not on PATH."
         return ""
@@ -41,6 +41,12 @@ class Adapter(BaseAdapter):
         one = [part.replace("{name}", name) for part in self.config.get("test_name", [])] if name else []
         return [shutil.which(first) or first, *(part.replace("{junit}", junit) for part in rest), *one, *files]
 
+    def _linters(self):
+        return [command for command in self.config.get("lint") or [] if command]
+
+    def has_lint(self):
+        return bool(self._linters())
+
     def _linted(self, paths):
         return [path for path in paths if re.search(self.config.get("lint_files", "."), path)]
 
@@ -49,7 +55,7 @@ class Adapter(BaseAdapter):
         if not files:
             return ""
         problems = []
-        for command in self.config.get("lint", []):
+        for command in self._linters():
             expanded = []
             for part in command:
                 expanded += files if part == "{files}" else [part]

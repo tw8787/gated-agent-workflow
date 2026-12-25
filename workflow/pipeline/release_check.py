@@ -310,8 +310,9 @@ class ReleaseCheck:
         if note:
             remove(self.path("handoff-note.md"))
         if head(self.root) != before:
-            pushed = subprocess.run(["git", "-C", self.root, "push", "origin", self.branch], check=False)
-            if pushed.returncode:
+            has_remote = "origin" in git(self.root, "remote").split()
+            push = ["git", "-C", self.root, "push", "origin", self.branch]
+            if has_remote and subprocess.run(push, check=False).returncode:
                 say(f"Pushing {self.branch} failed. The commits are safe here, and the next fix pushes again.")
         if step.kind == "checks-fix":  # the checks run again even when the fix needed no commit
             text = read_text(self.path("checks.md"))

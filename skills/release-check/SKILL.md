@@ -24,7 +24,7 @@ Drop everything else, and do not write it down: wording, order, taste, a list th
 
 **0. A release that stopped halfway.** If the milestone branch or the main branch has the commit `docs(milestone): Record the release check` for this milestone, with nothing after it but changes to the milestone document, the version file, and `README.md`, invoke `release-milestone` and do nothing else here.
 
-Otherwise the milestone branch must be checked out, with nothing uncommitted and no feature open. Bring it up to date (`git pull --ff-only origin <branch>`), and stop if that fails.
+Otherwise the milestone branch must be checked out, with nothing uncommitted and no feature open. When there is a remote, bring it up to date (`git pull --ff-only origin <branch>`), and stop if that fails.
 
 **1. Turned off.** When `settings release_check.enabled` is false, say so and go to step 4.
 
@@ -57,7 +57,7 @@ Say it is running and that the session must stay open. It pushes the milestone b
 
 A fault they find now is sorted first as `user-review` does, as a defect, a gap, or a change request. Write that, and what they want, as an `open` finding in its look's file: untick that look's fix, and run again. If something is missing, they choose: an open item, or a new feature. For a feature, delete `.workflow/release-check/`, so that the whole check runs again after it closes. Only a yes to the last question goes on.
 
-**5. Release.** Add what stays open to `## Open items and risks` in the milestone document. Commit it as `docs(milestone): Record the release check`, or with `--empty` when nothing changed: the release looks for that commit. Its body gives the number of tests, and how many breaks were tried and noticed. Push the branch with `publish push`, delete `.workflow/release-check/`, and invoke `release-milestone`.
+**5. Release.** Add what stays open to `## Open items and risks` in the milestone document, a section you add when there is none. Commit it as `docs(milestone): Record the release check`, or with `--empty` when nothing changed: the release looks for that commit. Its body gives the number of tests, and how many breaks were tried and noticed. Push the branch with `publish push`, delete `.workflow/release-check/`, and invoke `release-milestone`.
 
 ## A look
 

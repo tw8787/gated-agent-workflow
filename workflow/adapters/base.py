@@ -74,6 +74,10 @@ class BaseAdapter:
         """The lint and format problems in the given files, or ""."""
         raise NotImplementedError
 
+    def has_lint(self) -> bool:
+        """False for a project without a linter, so that nobody is told its style was checked."""
+        return True
+
     def is_test_file(self, path: str) -> bool:
         """True when the path holds tests."""
         raise NotImplementedError

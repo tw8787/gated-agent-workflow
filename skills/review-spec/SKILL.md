@@ -46,7 +46,7 @@ First trace the spec: for every scope bullet, section, and constant, note the pi
 - an invented name, system, or story;
 - something in neither scope list that a section builds;
 - work that reaches into a system the feature does not touch, with no pick or decision that allows it;
-- the other way round: something the feature document asks for that the spec lost. Go through the feature document line by line, its scope, rules, edge cases, and done criteria, and find for each the section that builds it or the pick that replaces it. A rule for one case (what happens on a cancel, a refusal, or an end) is lost as easily as a whole feature. This is blocking.
+- the other way round: something the feature document asks for that the spec lost. Go through the feature document line by line, whatever its form: what it wants, its rules, its edge cases, and what it calls done. Find for each the section that builds it or the pick that replaces it. A rule for one case (what happens on a cancel, a refusal, or an end) is lost as easily as a whole feature. This is blocking.
 
 **4. Can it be built and tested from the section alone?**
 

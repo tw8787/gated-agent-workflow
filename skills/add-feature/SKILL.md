@@ -18,9 +18,12 @@ Stop, change nothing, and say what is wrong unless all of this holds:
 
 - The milestone branch is checked out (`stage` names the milestone), and nothing but the document is uncommitted.
 - The name fits the project's pattern for features, which is `feature-<nn>-<slug>.md` in lower case unless `workflow.json` has another under `branches`, and git does not track it yet.
-- Its header has Title, Last modified, and Purpose.
 - Its branch does not exist, here or on the remote.
 - `.workflow/spec.md` and `.workflow/tasks.md` do not exist: they would belong to a feature that is not closed.
+
+**The document may have any form:** a user story, a ticket, a page of notes, a few lines. Never ask the user to rewrite it. It has to say what someone can do when the feature is there. When it does not, ask, and offer to add that in their words. The rest is what planning is for.
+
+When the name does not fit, or the file is not Markdown, propose a name or a copy that does, and make it after a yes. When there is no document at all, but the user says or pastes what they want, write it down in their words, and show it to them before you go on. When it describes several features, say so, and propose where to split it.
 
 Read the document through once. Tell the user about anything that will make planning hard, such as two rules that contradict each other or a goal nobody could check, and offer to wait. Do not edit it yourself. This is the last moment to edit it: from here on the spec replaces it.
 

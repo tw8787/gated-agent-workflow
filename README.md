@@ -57,10 +57,19 @@ A **milestone** is a version of the product and contains one or more **features*
 
 ## Requirements
 
-- Python 3.10 or later. There are no other dependencies.
-- Git, with a remote named `origin`.
-- Claude Code.
-- A project whose tests can produce a JUnit report. Python, JavaScript, TypeScript, and Go projects are detected automatically. Any other project can supply its own commands or an [adapter](docs/configuration.md#adapters).
+| Required | Reason |
+|---|---|
+| Python 3.10 or later, Git, and Claude Code | The workflow has no other dependencies |
+| Tests that can produce a JUnit report | Completion is verified by tests. Python, JavaScript, TypeScript, and Go projects are detected automatically, and any other project can supply its own commands or an [adapter](docs/configuration.md#adapters) |
+| Approval of the spec, the feature, and the release | These decisions cannot be automated or disabled |
+
+| Optional | Without it |
+|---|---|
+| Linter | Style is checked only by the reviews |
+| Remote repository named `origin` | Nothing is pushed, and all work stays on the local computer |
+| Coding conventions | Setup creates a short starting version |
+| Reviews and release check | Each can be [disabled](docs/configuration.md#settings) |
+| A particular document format | Milestones and features can be described in any form, such as a user story, a ticket, or notes |
 
 ## Installation
 

@@ -192,7 +192,9 @@ def detect(root: str) -> dict:
     if not branch:
         at.unsure.append("This is not a git repository. The workflow needs one, with a first commit.")
     elif not git(root, "remote").strip():
-        at.unsure.append("There is no remote called origin. Milestone and feature branches are pushed to it.")
+        at.unsure.append(
+            "There is no remote called origin, so nothing is pushed and the work stays on this computer. That is fine to start with."
+        )
     settings = {"preset": "standard", **({"main_branch": branch} if branch not in ("", "main") else {})}
     proposal = {
         "name": os.path.basename(os.path.abspath(root)),

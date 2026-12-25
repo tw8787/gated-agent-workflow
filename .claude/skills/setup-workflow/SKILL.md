@@ -18,7 +18,7 @@ python workflow detect --root <project>
 
 It gives the kind of project, a proposed `workflow.json`, and a list of what it is unsure about. If `set_up` is true, this is an update: go to step 4.
 
-A project needs git with a first commit, and tests that can write a JUnit report. Without tests, say plainly that the workflow checks everything with them, and offer to add a first one with the usual tool for the language. Do that only after a yes.
+A project needs git with a first commit, and tests that can write a JUnit report. Nothing else is required: without a linter, leave `lint` empty, and without a remote the work stays on this computer. Say once what they miss, and go on. Without tests, say plainly that the workflow checks everything with them, and offer to add a first one with the usual tool for the language. Do that only after a yes.
 
 ## 2. Ask
 
@@ -64,6 +64,6 @@ It runs the tests and the linter for real. Fix each problem with the user and ru
 Offer to commit what changed, as `chore(workflow): Set up the workflow`. Then tell them:
 
 1. Open Claude Code in the project once, and accept that it is trusted. Until then its permissions do not apply.
-2. Write the first milestone in `docs/milestones/milestone-01-<name>.md`. Offer to write it with them. It needs `# Title`, `Last modified:`, `Status: In progress`, and `Version: 0.1.0`, then the goal and what it delivers.
+2. Write the first milestone in `docs/milestones/milestone-01-<name>.md`. Offer to write it with them. It may have any form: what the milestone is for, and the version it leads to, such as 0.1.0.
 3. `/add-milestone`, then a feature document in `docs/features/`, `/add-feature`, and `/plan-feature`.
 4. `python .claude/workflow status` says at any time where things are and who is next.

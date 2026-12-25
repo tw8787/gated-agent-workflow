@@ -152,6 +152,9 @@ def cmd_test(options) -> int:
 def cmd_lint(options) -> int:
     """Check lint and format, changing nothing."""
     adapter = project.load(options.root).adapter
+    if not adapter.has_lint():
+        print("No linter is configured, so nothing was checked.")
+        return 0
     problems = adapter.lint([path.replace("\\", "/") for path in options.files] or adapter.source_files())
     print(problems or "Clean.")
     return 1 if problems else 0

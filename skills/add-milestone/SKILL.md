@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 # add-milestone
 
-Start one milestone. The user has written its document. Its content is theirs: never change it.
+Start one milestone. The user has written its document. Its content is theirs: change nothing in it that they did not ask for.
 
 ## 1. Find the document
 
@@ -18,8 +18,14 @@ Stop, change nothing, and say what is wrong unless all of this holds:
 
 - The main branch is checked out (`settings main_branch` names it), and nothing but the document is uncommitted.
 - The name fits the project's pattern for milestones, which is `milestone-<nn>-<slug>.md` in lower case unless `workflow.json` has another under `branches`, and git does not track it yet.
-- Its header has Title, Last modified, Status, and Version, and Version is `X.Y.Z`, with the middle number one higher than the last release. If the user wants another number, that is their choice.
-- Its branch does not exist, here or on the remote (`git ls-remote --heads origin <branch>`).
+- Its branch does not exist, here or on the remote (`git ls-remote --heads origin <branch>`, when there is a remote).
+
+**The document may have any form.** What the workflow needs from it is little, so never ask the user to rewrite it:
+
+- **What the milestone is for.** When the document is empty or does not say, ask, and offer to add it in their words.
+- **Its version, `X.Y.Z`.** Take it from wherever the document gives one. When it gives none, propose the last release with the middle number one higher (`git tag --list`, or the version file), and ask. The version file keeps the answer.
+
+When the name does not fit, or the file is not Markdown, propose a name or a copy that does, and make it after a yes. When there is no document at all, but the user says or pastes what they want, write it down in their words, and show it to them before you go on.
 
 ## 2. Start it
 
@@ -30,7 +36,7 @@ git checkout -b <branch>
 python .claude/workflow commit -m "docs(milestone): Add <branch>" docs/milestones/<file>
 ```
 
-Set the version to `<Version>-dev` in the version file `workflow.json` names, and in `README.md` where it states the version. If that changed anything, commit those files as `chore(version): Set the version to X.Y.Z-dev`.
+Set the version to `<X.Y.Z>-dev` in the version file `workflow.json` names (when that file does not exist, make it, if it is one that holds only the version; otherwise ask), and in `README.md` where it states the version. If that changed anything, commit those files as `chore(version): Set the version to X.Y.Z-dev`.
 
 ```
 python .claude/workflow publish push <branch> --set-upstream

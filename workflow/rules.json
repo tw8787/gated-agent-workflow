@@ -114,7 +114,7 @@
       "by": ["skill"],
       "set": "milestone-from-branch",
       "checks": ["milestone-file", "milestone-branch"],
-      "note": "milestone added, committed on the milestone branch, branch pushed"
+      "note": "milestone added, committed on the milestone branch"
     },
     {
       "from": "Feature",
@@ -122,7 +122,7 @@
       "by": ["skill"],
       "set": "feature-from-branch",
       "checks": ["feature-file", "feature-branch"],
-      "note": "feature added, committed on the feature branch, branch pushed"
+      "note": "feature added, committed on the feature branch"
     },
     {
       "from": "Planning",
@@ -187,7 +187,7 @@
       "last_completed": "Feature",
       "set": "feature-from-branch",
       "checks": ["feature-file", "feature-branch"],
-      "note": "feature added, committed on the feature branch, branch pushed"
+      "note": "feature added, committed on the feature branch"
     },
     {
       "from": "Feature Closed",

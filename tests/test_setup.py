@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 import unittest
 
 import harness
@@ -142,6 +143,36 @@ class InstallTest(ProjectTest):
         self.assertIn("ask Bash(git push); hook SessionStart", printed)
         self.assertIn("Link .claude/skills/add-feature", printed)
 
+    def test_what_is_missing_is_said_in_words(self):
+        self.write("workflow.json", {"name": "x", "adapter": "command", "conventions": "a.md"})
+        self.assertIn('needs "version"', self.install().stdout)
+        self.write("workflow.json", {"name": "x"})
+        self.assertIn('needs "adapter"', self.install().stdout)
+        self.write("workflow.json", "{")
+        self.assertIn("not valid JSON", self.install().stdout)
+
+    def test_a_repository_without_a_commit_is_refused(self):
+        self.git("update-ref", "-d", "HEAD")
+        self.assertIn("has no commit yet", self.install("--apply").stdout)
+
+    def test_a_project_without_a_linter_or_a_remote_is_ready_and_told(self):
+        version = {"file": "pyproject.toml", "pattern": '^version = "([^"]+)"'}
+        test = [sys.executable, os.path.join(harness.FAKES, "fake_pytest.py"), "--junitxml={junit}"]
+        given = {"name": "x", "adapter": "command", "conventions": "docs/conventions.md", "version": version}
+        self.write("tests/test_a.py", "def test_a():\n    assert True\n")
+        for lint in ({}, {"lint": []}):
+            with self.subTest(lint):
+                self.write("workflow.json", {**given, "command": {"test": test, "test_files": "^tests/", **lint}})
+                self.install("--apply")
+                found = {check["name"]: check for check in json.loads(self.workflow("doctor", "--json").stdout)}
+                self.assertEqual({one["status"] for name, one in found.items() if name != "Trust"}, {"ok"}, found)
+                self.assertIn("no linter", found["Lint"]["detail"])
+                self.assertIn("stays on this computer", found["Remote"]["detail"])
+                self.assertIn("nothing was checked", self.workflow("lint").stdout)
+        self.write("workflow.json", {**given, "command": {"test": []}})
+        found = {check["name"]: check for check in json.loads(self.workflow("doctor", "--json").stdout)}
+        self.assertIn("no test command", found["Tools"]["detail"])
+
     def test_a_skill_that_is_gone_loses_its_link(self):
         self.install("--apply")
         old = os.path.join(self.root, ".claude", "skills", "old-name")
@@ -174,7 +205,7 @@ class InstallTest(ProjectTest):
         self.write("workflow.json", {"name": "x"})
         found = {check["name"]: check for check in json.loads(self.workflow("doctor", "--json").stdout)}
         self.assertEqual(found["workflow.json"]["status"], "problem")
-        self.assertIn("Run install", found["Installation"]["detail"])
+        self.assertIn('needs "adapter"', found["Installation"]["detail"])
 
 
 if __name__ == "__main__":

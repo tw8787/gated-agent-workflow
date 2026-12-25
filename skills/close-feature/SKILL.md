@@ -39,7 +39,7 @@ python .claude/workflow publish delete-remote <feature-branch>
 python .claude/workflow publish push <milestone-branch>
 ```
 
-The upstream is unset because git would compare the branch with its first push, and refuse. Never use `-D`. If a push fails, go on, and give the user the command for later.
+Without a remote, the branch has no upstream to unset, and `publish` skips its two lines. The upstream is unset because git would compare the branch with its first push, and refuse. Never use `-D`. If a push fails, go on, and give the user the command for later.
 
 ## 4. Finish
 
