@@ -1,5 +1,6 @@
 """Runs one scenario in a throwaway repository and returns what happened, as plain data."""
 
+import contextlib
 import json
 import os
 import re
@@ -52,6 +53,17 @@ def fake_command(folder, name, script):
         os.chmod(path, 0o755)
 
 
+def rmtree(path):
+    """Deletes a throwaway folder. Git marks its files read-only, and one may go by itself meanwhile."""
+
+    def writable(function, name, _):
+        with contextlib.suppress(FileNotFoundError):
+            os.chmod(name, 0o700)
+            function(name)
+
+    shutil.rmtree(path, onerror=writable)
+
+
 def link_folder(target, link):
     """Links a folder the way install does."""
     if os.name == "nt":
@@ -99,7 +111,12 @@ class Sandbox:
         write(root, "workflow.json", json.dumps(self.config(), indent=2) + "\n")
         write(root, "tests/test_a.py", scenarios.TESTS)
         git(root, "init", "-q", "-b", "main")
-        for key, value in (("user.name", "t"), ("user.email", "t@example.com"), ("core.autocrlf", "false")):
+        for key, value in (
+            ("user.name", "t"),
+            ("user.email", "t@example.com"),
+            ("core.autocrlf", "false"),
+            ("maintenance.auto", "false"),
+        ):
             git(root, "config", key, value)
         git(root, "add", "-A")
         git(root, "commit", "-q", "-m", "chore(repo): Start")
@@ -190,11 +207,7 @@ class Sandbox:
         }
 
     def close(self):
-        def writable(function, path, _):
-            os.chmod(path, 0o700)
-            function(path)
-
-        shutil.rmtree(self.base, onerror=writable)
+        rmtree(self.base)
 
 
 def run(name):
