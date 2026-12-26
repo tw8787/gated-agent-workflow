@@ -8,6 +8,7 @@ reads the reason. Anything that goes wrong here refuses too.
 An unattended run is one the pipeline started: CLAUDE_UNATTENDED=1.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -18,6 +19,7 @@ from workflow.core import layout, project, rules, state
 from workflow.core.files import read_text
 from workflow.core.paths import PROJECT_FILE, SPEC, STATE
 from workflow.hooks import shell
+from workflow.reporting import events
 
 FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
@@ -178,7 +180,20 @@ GUARDRAILS = (guard_skills, guard_stage, guard_run, guard_protected, guard_layou
 def refusal(payload: dict) -> str:
     """Why the action is refused, or ""."""
     action = Action(payload)
-    return next((reason for guardrail in GUARDRAILS if (reason := guardrail(action))), "")
+    for guardrail in GUARDRAILS:
+        reason = guardrail(action)
+        if reason:
+            if action.unattended:
+                _report(action, guardrail.__name__.removeprefix("guard_"))
+            return reason
+    return ""
+
+
+def _report(action: Action, rule: str) -> None:
+    """Logs that a run was refused something, without what it was. A refusal never depends on the log."""
+    with contextlib.suppress(OSError, ValueError):
+        run = os.environ.get("CLAUDE_RUN_ID") or None
+        events.emit(action.root, "action.refused", {"run": run, "tool": action.tool, "rule": rule})
 
 
 def pre_tool_use(payload: dict) -> int:
@@ -213,7 +228,7 @@ def session_start(_: dict) -> int:
     return 0
 
 
-EVENTS = {"pre-tool-use": pre_tool_use, "prompt": prompt, "session-start": session_start}
+ANSWERS = {"pre-tool-use": pre_tool_use, "prompt": prompt, "session-start": session_start}
 
 
 def run(event: str) -> int:
@@ -222,4 +237,4 @@ def run(event: str) -> int:
         payload = json.load(sys.stdin)
     except ValueError:
         return 0  # not a payload this knows
-    return EVENTS[event](payload if isinstance(payload, dict) else {})
+    return ANSWERS[event](payload if isinstance(payload, dict) else {})

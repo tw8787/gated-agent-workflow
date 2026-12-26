@@ -31,6 +31,25 @@
       "items": {
         "type": "string"
       }
+    },
+    "breaks": {
+      "type": "object",
+      "description": "Only for a bug hunt: how many rules were broken on purpose, and how many of these breaks the tests noticed.",
+      "properties": {
+        "tried": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "noticed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "tried",
+        "noticed"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

@@ -15,6 +15,7 @@ KIT = os.path.dirname(TESTS_DIR)
 FAKES = os.path.join(TESTS_DIR, "fakes")
 WORKFLOW = os.path.join(KIT, "workflow")
 sys.path.insert(0, KIT)
+REPORTS = ("run.", "tests.", "work.", "action.")  # what runs, not what the work comes to
 
 
 def write(root, relative, text):
@@ -159,6 +160,11 @@ class Sandbox:
         found = re.search(r"the check found: (.+)", handoff)
         used = [name for name in os.listdir(self.base) if ".used-" in name]
         events = [json.loads(line) for line in read(self.root, ".workflow/logs/events.jsonl").splitlines()]
+        from workflow.core import schema  # noqa: PLC0415 - after the path is set
+
+        wrong = [f"{event['type']}: {one}" for event in events for one in schema.event_problems(event)]
+        if wrong:
+            raise AssertionError(f"events that do not fit the schema: {wrong}")
         runs = [event["data"] for event in events if event["type"] == "run.finished"]
         request = json.loads(read(self.root, ".workflow/request.json") or "{}")
         reviews = {}
@@ -171,7 +177,7 @@ class Sandbox:
             "request": request.get("kind", ""),
             "stage": json.loads(read(self.root, ".workflow/state.json"))["stage"],
             "reviews": reviews,
-            "events": [event["type"] for event in events if not event["type"].startswith("run.")],
+            "events": [event["type"] for event in events if not event["type"].startswith(REPORTS)],
             "tasks": dict(re.findall(r"^### (task-\S+):.*?^- Status: ([^\n]+)", tasks, re.MULTILINE | re.DOTALL)),
             "commits": commits,
             "uncommitted": git(self.root, "status", "--porcelain").splitlines(),

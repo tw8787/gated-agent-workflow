@@ -7,6 +7,7 @@ window off (the tests, a server).
 
 import ctypes
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -103,6 +104,29 @@ def process_name(pid: int) -> str:
         return os.path.basename(buffer.value).lower() or "(unknown)"
     finally:
         kernel.CloseHandle(handle)
+
+
+def memory_mb() -> tuple[int, int] | None:
+    """The computer's memory in MB, all of it and what is free, or None when the system does not say."""
+    try:
+        if WINDOWS:
+            status = (ctypes.c_ulonglong * 8)()  # MEMORYSTATUSEX: two 32-bit numbers, then seven 64-bit ones
+            ctypes.cast(status, ctypes.POINTER(ctypes.c_ulong))[0] = ctypes.sizeof(status)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return None
+            return status[1] >> 20, status[2] >> 20
+        if sys.platform == "darwin":
+            total = int(
+                subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, check=True).stdout
+            )
+            text = subprocess.run(["vm_stat"], capture_output=True, text=True, check=True).stdout
+            page = int(re.search(r"page size of (\d+)", text)[1])
+            free = sum(int(re.search(rf"Pages {kind}:\s+(\d+)", text)[1]) for kind in ("free", "inactive"))
+            return total >> 20, free * page >> 20
+        found = dict(re.findall(r"^(MemTotal|MemAvailable):\s+(\d+) kB", read_text("/proc/meminfo"), re.MULTILINE))
+        return int(found["MemTotal"]) >> 10, int(found["MemAvailable"]) >> 10
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError):
+        return None
 
 
 def open_window(root: str) -> None:

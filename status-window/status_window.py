@@ -20,15 +20,29 @@ from datetime import datetime
 
 WORKFLOW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "workflow")
 OWN_ID = ".workflow/logs/window.pid"  # the workflow opens no second window while this process runs
-POLL_SECONDS = {"running": 2, "waiting": 5, "idle": 10}
+POLL_SECONDS = {"running": 2, "paused": 5, "needs_user": 5, "cut_off": 10, "idle": 10}
 WIDEST = 96
 BAR_WIDTH = 32
 MOST_TASKS = 8
 MOST_EVENTS = 5
 
 BOLD, DIM, GREEN, YELLOW, CYAN, MAGENTA = "1", "2", "32", "33", "36", "35"
-MARKS = {"done": ("√", GREEN), "current": ("►", CYAN), "to do": ("·", DIM), "blocked": ("!", YELLOW)}
-TASK_MARKS = {"Done": "done", "In progress": "current", "Blocked": "blocked"}
+MARKS = {
+    "done": ("√", GREEN),
+    "current": ("►", CYAN),
+    "in_progress": ("►", CYAN),
+    "todo": ("·", DIM),
+    "optional": ("·", DIM),
+    "blocked": ("!", YELLOW),
+    "unknown": ("?", YELLOW),
+}
+HEADINGS = {
+    "running": ("Running", GREEN),
+    "paused": ("Paused", YELLOW),
+    "needs_user": ("Waiting for you", MAGENTA),
+    "cut_off": ("Cut off", YELLOW),
+    "idle": ("Idle", DIM),
+}
 
 
 # --- Reading ---
@@ -58,6 +72,14 @@ def duration(seconds: float) -> str:
     return f"{minutes} min" if minutes < 60 else f"{minutes // 60} h {minutes % 60:02d} min"
 
 
+def usual(seconds: dict | None) -> str:
+    """How long it took before, such as "usually 8 to 22 min", or "" when that is not known."""
+    if not seconds:
+        return ""
+    low, high = max(round(seconds["low"] / 60), 1), max(round(seconds["high"] / 60), 1)
+    return f"usually {low} min" if low == high else f"usually {low} to {high} min"
+
+
 def seconds_since(moment: str) -> float:
     """Seconds from a time of the API until now. Negative when it lies ahead."""
     return (datetime.now().astimezone() - datetime.fromisoformat(moment)).total_seconds()
@@ -68,15 +90,31 @@ def tell(event: dict) -> str:
     data = event["data"]
     if event["type"] == "task.completed":
         return f"{data['title']} ({data['tests']} tests pass)"
+    if event["type"] == "task.refused":
+        return f"Repairing, attempt {data['attempt'] + 1} of {data['attempts']}: {data['title']}"
     if event["type"] == "task.blocked":
         return f"Blocked: {data['title']}"
     if event["type"] == "review.completed":
-        found = data["accepted"] + data["rejected"] + data["question"]
-        counts = f"{data['accepted']} of {found} findings accepted" if found else "no findings"
+        found = [one["verdict"] for one in data["findings"]]
+        counts = f"{found.count('accepted')} of {len(found)} findings accepted" if found else "no findings"
         return f"Review of the {data['review']}, round {data['round']}: {counts}"
-    if event["type"] == "run.waiting":
+    if event["type"] == "look.completed":
+        breaks = data["breaks"]
+        tests = f", the tests noticed {breaks['noticed']} of {breaks['tried']} breaks" if breaks else ""
+        return f"{name_of(data['look'])}: {len(data['findings'])} findings{tests}"
+    if event["type"] == "checks.completed":
+        return "Final checks passed" if data["passed"] else f"Final checks: {data['problems']} problems to fix"
+    if event["type"] == "run.paused":
         return "Paused for the usage limit"
+    if event["type"] == "pipeline.cut_off":
+        return "The work was cut off"
     return ""
+
+
+def name_of(look: str) -> str:
+    """A look of the release check in words."""
+    words = look.replace("-", " ")
+    return f"Bug hunt {words.removeprefix('hunt ')}" if look.startswith("hunt-") else words.capitalize()
 
 
 # --- Drawing ---
@@ -120,50 +158,61 @@ def fit(text: str, width: int) -> str:
     return text if len(text) <= width else text[: width - 1] + "…"
 
 
-def heading(status: dict) -> tuple[str, str]:
-    """The state, and its color."""
-    if status["state"] == "running":
-        return ("Paused", YELLOW) if status["waiting"] else ("Running", GREEN)
-    return ("Waiting for you", MAGENTA) if status["state"] == "waiting" else ("Idle", DIM)
+def bar(done: int, total: int, what: str) -> str:
+    """How much of a known number is done."""
+    filled = BAR_WIDTH * done // total
+    return f"{paint('█' * filled, GREEN)}{paint('░' * (BAR_WIDTH - filled), DIM)}  {done} of {total} {what}"
 
 
 def now_lines(status: dict, width: int) -> list[str]:
     """What runs, or how long it is paused."""
-    if status["waiting"]:
-        until = status["waiting"]["until"]
+    if status["pause"]:
+        until = status["pause"]["until"]
         left = duration(-seconds_since(until))
         return [f"Usage limit reached. Work continues at about {until[11:16]}, in {left}.", "Nothing needs to be done."]
-    lines, run = [fit(status["activity"], width)], status["run"]
-    if run:
-        again = f", attempt {run['attempt']}" if run["attempt"] > 1 else ""
-        lines.append(
-            paint(
-                fit(f"{status['step']}  ({run['model']}, {duration(seconds_since(run['started']))}{again})", width), DIM
-            )
-        )
-    if status["estimate"]:
-        lines.append(
-            paint(f"About {duration(status['estimate']['seconds'] + 59)} of building left, pauses not included", DIM)
-        )
+    lines, titles = [], {task["id"]: task["title"] for task in status["tasks"]}
+    for one in status["active"]:
+        if one["task"] in titles:
+            lines.append(fit(titles[one["task"]], width))
+        again = f"attempt {one['attempt']}" if (one["attempt"] or 1) > 1 else ""
+        notes = [one["model"], duration(seconds_since(one["started"])), usual(one["usual"]), again]
+        lines.append(paint(fit(f"{one['doing']}  ({', '.join(note for note in notes if note)})", width), DIM))
+    left = status["estimate"]
+    if left:
+        about, low, high = (duration(left[name] + 59) for name in ("seconds", "low", "high"))
+        lines.append(paint(f"About {about} left ({low} to {high}), pauses not included", DIM))
+    return lines
+
+
+def part_lines(status: dict, width: int) -> list[str]:
+    """The checklist of a review, the documentation, or the release check."""
+    parts = status["parts"]
+    if not parts:
+        return []
+    lines = [""]
+    if not any(one["state"] == "optional" for one in parts):  # the number is known, so it can be counted
+        lines.append(bar(sum(one["state"] == "done" for one in parts), len(parts), "parts done"))
+    for one in parts:
+        mark, color = MARKS[one["state"]]
+        note = "only if needed" if one["state"] == "optional" else usual(one["usual"])
+        note = duration(one["seconds"]) if one["seconds"] and one["state"] == "done" else note
+        name = paint(f"{one['name']:<30}", *([BOLD] if one["state"] == "current" else []))
+        lines.append(f"  {paint(mark, color)} {name} {paint(note, DIM)}".rstrip())
     return lines
 
 
 def task_lines(status: dict, width: int) -> list[str]:
     """The progress, and the tasks around the current one."""
-    tasks, progress = status["tasks"], status["progress"]
-    if not progress:
+    tasks = status["tasks"]
+    if not tasks:
         return []
-    filled = BAR_WIDTH * progress["done"] // progress["total"]
-    bar = paint("█" * filled, GREEN) + paint("░" * (BAR_WIDTH - filled), DIM)
-    lines = ["", f"{bar}  {progress['done']} of {progress['total']} tasks done"]
-    first_open = next((index for index, task in enumerate(tasks) if task["status"] != "Done"), len(tasks))
+    lines = ["", bar(sum(task["state"] == "done" for task in tasks), len(tasks), "tasks done")]
+    first_open = next((index for index, task in enumerate(tasks) if task["state"] != "done"), len(tasks))
     start = max(0, min(first_open - 2, len(tasks) - MOST_TASKS))
     for task in tasks[start : start + MOST_TASKS]:
-        kind = TASK_MARKS.get(task["status"], "to do")
-        mark, color = MARKS[kind]
-        lines.append(
-            f"  {paint(mark, color)} {paint(fit(task['title'], width - 4), *([BOLD] if kind == 'current' else []))}"
-        )
+        mark, color = MARKS[task["state"]]
+        strong = [BOLD] if task["state"] == "in_progress" else []
+        lines.append(f"  {paint(mark, color)} {paint(fit(task['title'], width - 4), *strong)}")
     hidden = len(tasks) - MOST_TASKS
     return [*lines, paint(f"    and {hidden} more", DIM)] if hidden > 0 else lines
 
@@ -175,15 +224,15 @@ def step_lines(steps: list[dict], width: int) -> list[str]:
         needed = len(step["name"]) + 4
         if used and used + needed > width:
             lines, used = [*lines, ""], 0
-        mark, color = MARKS[step["status"]]
-        lines[-1] += f"{paint(mark, color)} {paint(step['name'], *([BOLD] if step['status'] == 'current' else []))}  "
+        mark, color = MARKS[step["state"]]
+        lines[-1] += f"{paint(mark, color)} {paint(step['name'], *([BOLD] if step['state'] == 'current' else []))}  "
         used += needed
     return lines
 
 
 def render(status: dict, events: list[dict], width: int) -> list[str]:
     """The whole window."""
-    word, color = heading(status)
+    word, color = HEADINGS[status["state"]]
     project = fit(status["project"], width - len(word) - 2)
     lines = [paint(project, BOLD) + " " * (width - len(project) - len(word)) + paint(word, BOLD, color)]
     names = [name for name in (status["milestone"], status["feature"]) if name]
@@ -191,17 +240,24 @@ def render(status: dict, events: list[dict], width: int) -> list[str]:
     if status["steps"]:
         lines += ["", *step_lines(status["steps"], width)]
     request = status["request"]
-    lines += ["", paint(request["title"] if request else status["phase"], BOLD, color)]
-    if status["state"] == "running":
-        lines += now_lines(status, width)
-    if request:
+    asked = request and status["state"] == "needs_user"
+    lines += ["", paint(request["title"] if asked else status["summary"], BOLD, color)]
+    lines += now_lines(status, width) if status["state"] in ("running", "paused") else []
+    cut = status["cut_off"]
+    if cut:
+        lines += [f"The last sign was at {cut['last_seen'][11:16]}. Finished work is kept."]
+        lines += ["", f"To go on: {paint(cut['continue_with'], BOLD, CYAN)}"]
+    if asked:
         lines += textwrap.wrap(request["message"], width)
         if request["command"]:
             lines += ["", f"Next: {paint(request['command'], BOLD, CYAN)}"]
+    lines += part_lines(status, width)
     if status["stage"] in ("Build", "User Review", "Documentation"):
         lines += task_lines(status, width)
     recent = [
-        (event["time"][11:16], tell(event)) for event in events if event["feature"] == status["feature"] and tell(event)
+        (event["time"][11:16], tell(event))
+        for event in events
+        if (event["feature"], event["milestone"]) == (status["feature"], status["milestone"]) and tell(event)
     ]
     if recent:
         lines += ["", paint("Recent", BOLD)]
@@ -221,8 +277,8 @@ def watch(root: str, screen: Screen) -> None:
             with contextlib.suppress(subprocess.CalledProcessError, ValueError):  # keep the last one, and ask again
                 status, events = read(root)
             asked = time.monotonic()
-        word = heading(status)[0]
-        if status["state"] == "waiting" and before and before != word:
+        word = HEADINGS[status["state"]][0]
+        if status["state"] == "needs_user" and before and before != word:
             sys.stdout.write("\a")
         before = word
         width = min(shutil.get_terminal_size().columns - 1, WIDEST)

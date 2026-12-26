@@ -219,7 +219,7 @@ class ProtectedTestsTest(ProjectTest):
         self.write("tests/test_x.py", after)
         task = Task("task-01-a", "g", "", "", "", tests, "", "", "To do")
         adapter = command.Adapter(self.root, {"test": ["pytest"], **config})
-        return task_check.protected_test_changes(self.root, adapter, task, ["tests/test_x.py"])
+        return list(map(str, task_check.protected_test_changes(self.root, adapter, task, ["tests/test_x.py"])))
 
     def test_an_unlisted_test(self):
         self.assertEqual(len(self.changes(self.BEFORE.replace("assert helper()", "pass"), "test_b", SPLIT)), 1)

@@ -14,7 +14,7 @@ To do, its partial work kept.
 import os
 import time
 
-from workflow.agents.runner import WHY_FAILED, Run, run_agent
+from workflow.agents.runner import WHY_FAILED, Run, Work, run_agent
 from workflow.core import layout, project, reviews, rules, settings, state
 from workflow.core.files import GitError, current_branch, git, head, read_text, remove, work_fingerprint, write_text
 from workflow.core.paths import CHANGED_PLAN, HANDOFF, SPEC, TASKS, skill
@@ -23,7 +23,7 @@ from workflow.pipeline import passing, plan
 from workflow.pipeline.lock import hold
 from workflow.pipeline.stop import Stop
 from workflow.pipeline.task_check import Checked, check_already_done, check_done, make_commits
-from workflow.reporting import activity, estimate, events
+from workflow.reporting import activity, committed, estimate, events
 from workflow.reporting.console import say
 
 INSTRUCTIONS = skill("build-tasks", "build-one-task.md")
@@ -146,8 +146,8 @@ class Build:
         start = self.note_for(task) or f"# Handoff note: {task.id}\n\n{task.goal}\n"
         write_text(self.path(HANDOFF), f"{start}\n{section}")
 
-    def block(self, task: Task, reason: str, detail: str, run: Run) -> Stop:
-        """Blocks the task, its reason in the handoff note. Returns the Stop to raise."""
+    def block(self, task: Task, reason: str, detail: str, run: Run, code: str) -> Stop:
+        """Blocks the task, its reason in the handoff note, and as a code for a program. Returns the Stop to raise."""
         tree = git(self.root, "status", "--short").strip("\n") or "None."
         needs = run.result.get("needs") or "A direction for this task, or 'retry as is'."
         parts = [f"## Stopped: {reason}", detail, "## Needed from the user", needs]
@@ -159,7 +159,8 @@ class Build:
         self.add_to_note(task, "\n\n".join(parts) + "\n")
         add_found(self.root, task.id, run.result.get("found", []))
         set_status(self.root, task.id, f"Blocked - {reason}")
-        events.emit(self.root, "task.blocked", {"task": task.id, "title": task.goal, "reason": reason})
+        data = {"task": task.id, "title": task.goal, "code": code, "message": detail}
+        events.emit(self.root, "task.blocked", data)
         return Stop("unblock_task", f"{task.short_id} ({task.goal}): {reason}. {needs}")
 
     # --- One task ---
@@ -181,16 +182,16 @@ class Build:
     def reject_unfinished(self, task: Task, run: Run) -> None:
         """Raises Stop when the run did not report the task done."""
         if run.outcome == "failed":
-            raise self.block(task, FAILED_AS[run.reason], WHY_FAILED[run.reason], run)
+            raise self.block(task, FAILED_AS[run.reason], WHY_FAILED[run.reason], run, run.reason)
         if run.workflow_changes:
             detail = (
                 f"These workflow files changed while the run worked: {', '.join(run.workflow_changes)}. A run never "
                 "changes them. If you changed them yourself, retry as is."
             )
-            raise self.block(task, "workflow files changed during the run", detail, run)
+            raise self.block(task, "workflow files changed during the run", detail, run, "workflow_changed")
         if run.outcome != "succeeded":
             reason = "needs a decision" if run.outcome == "needs_input" else "the run could not finish it"
-            raise self.block(task, reason, run.summary, run)
+            raise self.block(task, reason, run.summary, run, run.outcome)
 
     def build(self, task: Task) -> None:
         """Runs one task, checks it, and commits it. Raises Stop when it is not done."""
@@ -208,10 +209,7 @@ class Build:
         left = estimate.seconds_per_unit(self.root) * sum(estimate.units(one) for one in tasks if one.status != "Done")
         set_status(self.root, task.id, "In progress")
         began = events.emit(self.root, "task.started", {"task": task.id, "title": task.goal, "resumed": resumed})
-        activity.update(
-            self.root, activity=f"{task.short_id}: {task.goal}", doing="task", task=task.id,
-            task_started=began["time"],
-        )  # fmt: skip
+        activity.update(self.root, doing="task", task=task.id, task_started=began["time"])
         say(f"{task.short_id} started ({number} of {len(tasks)}, {estimate.format_range(left)} left): {task.goal}")
         clock, start, waited = time.monotonic(), head(self.root), 0.0
         refused, red = "", None
@@ -226,16 +224,17 @@ class Build:
                 break
             if attempt == ATTEMPTS or not checked.repairable:
                 detail = f"The run reported the task done, but the check found: {checked.problem}"
-                raise self.block(task, "failed the check", detail, run)
-            self.refuse(task, run, checked.problem, attempt)
+                raise self.block(task, "failed the check", detail, run, checked.code)
+            self.refuse(task, run, checked, attempt)
             red = (checked.suite.problem, work_fingerprint(self.root)) if checked.suite else None
             refused = REFUSED.format(attempt=attempt + 1, attempts=ATTEMPTS, problem=checked.problem)
         try:
             make_commits(self.root, checked.commits)
         except GitError as error:
             detail = f"The task passed every check, but a commit failed. A commit hook is never bypassed. {error}"
-            raise self.block(task, "a commit failed", detail, run) from error
+            raise self.block(task, "a commit failed", detail, run, "commit_failed") from error
         reviews.carry_over(self.root, start)
+        committed.report(self.root, start, task=task.id, step="build-task")
         if checked.commits:
             passing.save(self.root, checked.suite.passed)
         timed = bool(checked.commits) and not resumed and attempt == 1
@@ -244,7 +243,8 @@ class Build:
     def run(self, task: Task, prompt: str) -> Run:
         """One run of the task, the plan kept as it was. Raises Stop when the run did not report the task done."""
         plan.keep(self.root, task.id)
-        run = run_agent(self.root, prompt, "result-task", settings.load(self.root).get("models.build"), task.id, "task")
+        model, work = settings.load(self.root).get("models.build"), Work("task", "build-task", task=task.id)
+        run = run_agent(self.root, prompt, "result-task", model, task.id, work)
         changed_plan = plan.restore(self.root, task.id)
         self.reject_unfinished(task, run)
         if changed_plan:
@@ -253,24 +253,26 @@ class Build:
                 f"what the run wrote is in {CHANGED_PLAN}/. If the plan is wrong, change it with a direction. If only "
                 "the run was wrong, retry as is."
             )
-            raise self.block(task, "the run changed the plan", detail, run)
+            raise self.block(task, "the run changed the plan", detail, run, "plan_changed")
         return run
 
     def check(self, task: Task, run: Run, start: str, before: frozenset, resumed: bool) -> Checked:
         """The pipeline's own look at a task the run reported done."""
-        activity.update(self.root, step="Checking the task and running the full suite")
         adapter = self.project.adapter
         if run.result["already_done"]:
             return check_already_done(self.root, adapter, self.branch, resumed, start)
         return check_done(self.root, adapter, task, self.branch, start, run.result["commits"], before)
 
-    def refuse(self, task: Task, run: Run, problem: str, attempt: int) -> None:
+    def refuse(self, task: Task, run: Run, checked: Checked, attempt: int) -> None:
         """Records why the check refused the work. The note outlives a pipeline that is stopped."""
-        self.add_to_note(task, f"## Refused by the check, attempt {attempt} of {ATTEMPTS}\n\n{problem}\n")
+        self.add_to_note(task, f"## Refused by the check, attempt {attempt} of {ATTEMPTS}\n\n{checked.problem}\n")
         add_found(self.root, task.id, run.result["found"])
-        data = {"task": task.id, "title": task.goal, "reason": problem, "attempt": attempt, "attempts": ATTEMPTS}
+        why = {"code": checked.code, "message": checked.problem, "tests": list(checked.tests)}
+        data = {"task": task.id, "title": task.goal, "attempt": attempt, "attempts": ATTEMPTS, **why}
         events.emit(self.root, "task.refused", data)
-        say(f"{task.short_id} failed the check, attempt {attempt} of {ATTEMPTS}. Another run repairs it: {problem}")
+        say(
+            f"{task.short_id} failed the check, attempt {attempt} of {ATTEMPTS}. Another run repairs it: {checked.problem}"
+        )
 
     def finish(self, task: Task, run: Run, tests: int, seconds: float, timed: bool) -> None:
         """Marks the task Done and says so."""
@@ -280,10 +282,9 @@ class Build:
             remove(self.path(HANDOFF))
         how = "had been done already" if run.result["already_done"] else f"done in {estimate.format_duration(seconds)}"
         result = f"{task.short_id} {how}, {tests} tests green"
-        activity.update(self.root, last_result=result)
         data = {"task": task.id, "title": task.goal, "summary": run.summary, "tests": tests}
         # A resumed task is only part of one, so it says nothing about how long a task takes.
-        timing = {"seconds": round(seconds, 1), "units": estimate.units(task), "timed": timed}
+        timing = {"seconds": round(seconds, 1), "size": estimate.units(task), "measured": timed}
         events.emit(self.root, "task.completed", {**data, **timing})
         say(result)
 

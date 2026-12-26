@@ -15,6 +15,7 @@ from workflow.core.commit import Refused, check_subject
 from workflow.core.files import GitError, changed_paths, current_branch, git, head, read_text, remove, write_text
 from workflow.core.tasks import Task
 from workflow.pipeline.passing import family
+from workflow.reporting import suites
 
 # The hook blocks these during the run, by matching text; this checks the diff.
 PROTECTED = re.compile(r"\.workflow/state\.json$|\.claude/|CLAUDE\.md$|workflow\.json$")
@@ -30,12 +31,15 @@ class PlanError(Exception):
 class Checked:
     """What the check found.
 
-    problem is why the task is not done, or "". repairable is False when another run must not
+    problem is why the task is not done, or "", and code the same for a program. tests names the
+    tests it is about, when it is about tests. repairable is False when another run must not
     try: the rules were broken, or the task list is wrong, and the user has to know. suite is
     the last run of the tests, when the check came that far.
     """
 
     problem: str = ""
+    code: str = ""
+    tests: tuple = ()
     repairable: bool = True
     commits: list[dict] = field(default_factory=list)
     suite: SuiteResult | None = None
@@ -59,6 +63,17 @@ def _users(parts: dict[str, str], functions: dict[str, str], name: str) -> set[s
         found |= new
         look += new
     return found - {name}
+
+
+@dataclass(frozen=True)
+class Change:
+    """A change to an existing test, or to what it uses, and the tests it touches."""
+
+    text: str
+    tests: tuple
+
+    def __str__(self) -> str:
+        return self.text
 
 
 def tests_using(adapter: BaseAdapter, text: str, name: str) -> list[str] | None:
@@ -92,7 +107,7 @@ def _only_added(before: list[str], after: list[str]) -> bool:
     return True
 
 
-def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed: list[str]) -> list[str]:
+def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed: list[str]) -> list[Change]:
     """The existing tests a task changed that its Tests line does not list.
 
     Compares each function and class, and each value defined outside them, with
@@ -112,13 +127,13 @@ def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed:
         before = adapter.functions(before_text)
         if before is None:
             if path not in task.tests:
-                problems.append(f"{path} (not on the task)")
+                problems.append(Change(f"{path} (not on the task)", (path,)))
             continue
         after = adapter.functions(after_text)
         values, values_after = adapter.definitions(before_text), adapter.definitions(after_text)
 
-        def callers(name: str, text: str = before_text) -> str:
-            return ", ".join(test for test in tests_using(adapter, text, name) or [] if test not in listed)
+        def callers(name: str, text: str = before_text) -> tuple:
+            return tuple(test for test in tests_using(adapter, text, name) or [] if test not in listed)
 
         for name, body in before.items():
             replaced = name in values_after and name not in values
@@ -126,12 +141,12 @@ def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed:
                 continue
             if adapter.is_test(name):
                 if name not in listed:
-                    problems.append(f"{path}: {name} (not on the task)")
+                    problems.append(Change(f"{path}: {name} (not on the task)", (name,)))
             elif used := callers(name):
-                problems.append(f"{path}: helper {name}, used by unlisted {used}")
+                problems.append(Change(f"{path}: helper {name}, used by unlisted {', '.join(used)}", used))
         for name, texts in values.items():
             if not _only_added(texts, values_after.get(name, [])) and (used := callers(name)):
-                problems.append(f"{path}: value {name}, used by unlisted {used}")
+                problems.append(Change(f"{path}: value {name}, used by unlisted {', '.join(used)}", used))
     return problems
 
 
@@ -209,13 +224,13 @@ def make_commits(root: str, commits: list[dict]) -> None:
     The index is emptied first: a run may have staged something (`git rm`
     does), which would otherwise land in the first commit whatever it is.
     """
-    message = os.path.join(root, ".workflow", "commit-message.txt")
+    message = ".workflow/commit-message.txt"
     git(root, "reset", "--quiet")
     for commit in commits:
         git(root, "add", "--all", "--", *commit["files"])
-        write_text(message, commit["message"])
+        write_text(os.path.join(root, message), commit["message"])
         git(root, "commit", "--quiet", "--file", message)
-    remove(message)
+    remove(os.path.join(root, message))
 
 
 def check_done(
@@ -224,12 +239,14 @@ def check_done(
     """Checks a task reported done. passing holds the tests that passed before the task."""
     actual = current_branch(root)
     if actual != branch:
-        return Checked(f"the run left the feature branch: on {actual}, expected {branch}", repairable=False)
+        return Checked(
+            f"the run left the feature branch: on {actual}, expected {branch}", "wrong_branch", repairable=False
+        )
     if head(root) != start:
-        return Checked(COMMITTED, repairable=False)
+        return Checked(COMMITTED, "run_committed", repairable=False)
     changed = changed_paths(root)
     if not changed:
-        return Checked("the run reported done but changed nothing")
+        return Checked("the run reported done but changed nothing", "nothing_changed")
     listed = (*project.load(root).protected, *project.load(root).judged_by)
     protected = [
         path
@@ -239,26 +256,29 @@ def check_done(
         or any((path + "/").lower().startswith(name.lower() + "/") for name in listed)
     ]
     if protected:
-        return Checked(f"the run changed protected paths: {', '.join(protected)}", repairable=False)
+        return Checked(f"the run changed protected paths: {', '.join(protected)}", "protected_files", repairable=False)
     tests = protected_test_changes(root, adapter, task, changed)
     if tests:
-        return Checked(f"the run changed tests the task does not list: {'; '.join(tests)}")
+        message = f"the run changed tests the task does not list: {'; '.join(map(str, tests))}"
+        return Checked(message, "unlisted_tests", tuple(name for one in tests for name in one.tests))
     lint = adapter.lint(changed)
     if lint:
-        return Checked(f"lint or format is not clean:\n{lint}")
-    suite = adapter.run_suite(root, "task-suite")
+        return Checked(f"lint or format is not clean:\n{lint}", "lint")
+    suite = suites.run(root, adapter, "task_check", "task-suite")
     if suite.problem:
-        return Checked(f"the full suite is not green: {suite.problem}", suite=suite)
+        return Checked(f"the full suite is not green: {suite.problem}", "tests_failed", suite.failed, suite=suite)
     lost = lost_tests(root, adapter, task, changed, passing, suite)
     if lost:
         more = f", and {len(lost) - 10} more" if len(lost) > 10 else ""
         return Checked(
-            f"tests that passed before no longer run, and the task does not list them: {'; '.join(lost[:10])}{more}"
+            f"tests that passed before no longer run, and the task does not list them: {'; '.join(lost[:10])}{more}",
+            "tests_lost",
+            tuple(lost),
         )
     try:
         return Checked(commits=check_commits(adapter, planned, changed, layout.load(root)), suite=suite)
     except PlanError as error:
-        return Checked(f"its commits are wrong: {error}")
+        return Checked(f"its commits are wrong: {error}", "commit_plan")
 
 
 def check_already_done(root: str, adapter: BaseAdapter, branch: str, resumed: bool, start: str) -> Checked:
@@ -270,16 +290,23 @@ def check_already_done(root: str, adapter: BaseAdapter, branch: str, resumed: bo
     changed = changed_paths(root)
     if not resumed and not changed:
         return Checked(
-            "a first pass with nothing to commit; the task may not belong in the task list", repairable=False
+            "a first pass with nothing to commit; the task may not belong in the task list",
+            "nothing_to_build",
+            repairable=False,
         )
     actual = current_branch(root)
     if actual != branch:
-        return Checked(f"the run left the feature branch: on {actual}, expected {branch}", repairable=False)
+        return Checked(
+            f"the run left the feature branch: on {actual}, expected {branch}", "wrong_branch", repairable=False
+        )
     if head(root) != start:
-        return Checked(COMMITTED, repairable=False)
+        return Checked(COMMITTED, "run_committed", repairable=False)
     if changed:
-        return Checked(f"the run said nothing is left to commit, but the working tree changed: {', '.join(changed)}")
-    suite = adapter.run_suite(root, "task-suite")
+        return Checked(
+            f"the run said nothing is left to commit, but the working tree changed: {', '.join(changed)}",
+            "uncommitted_work",
+        )
+    suite = suites.run(root, adapter, "task_check", "task-suite")
     if suite.problem:
-        return Checked(f"the full suite is not green: {suite.problem}", suite=suite)
+        return Checked(f"the full suite is not green: {suite.problem}", "tests_failed", suite.failed, suite=suite)
     return Checked(suite=suite)

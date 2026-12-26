@@ -2,9 +2,9 @@
 
 .workflow/logs/events.jsonl is only ever added to, so anything may follow it: a
 dashboard, a chat bot, a desktop companion. docs/status-api.md lists the event
-types and their data, and schemas/event.schema.json describes the shape. New
-types and new fields may appear within a version; a reader skips what it does
-not know.
+types, and schemas/event.schema.json describes the data of each. New types and
+new fields may appear within a version; a reader skips what it does not know.
+Lines of another version are not read.
 """
 
 import json
@@ -14,25 +14,33 @@ import uuid
 from collections.abc import Iterator
 from datetime import datetime
 
-from workflow import SCHEMA_VERSION
+from workflow import API_VERSION
 from workflow.core.files import file_lock, read_json, read_text
 from workflow.core.paths import EVENTS, STATE
 
 # The log is moved to events.1.jsonl at this size; the one before that is dropped.
 MAX_BYTES = 5_000_000
+FEATURE_STAGES = ("Planning", "Tasks", "Build", "User Review", "Documentation", "Close")
 TYPES = (
     "pipeline.started",
     "pipeline.stopped",
+    "pipeline.cut_off",
     "stage.changed",
     "run.started",
     "run.finished",
-    "run.waiting",
+    "run.paused",
+    "action.refused",
+    "tests.finished",
+    "work.committed",
     "task.started",
     "task.refused",
     "task.completed",
     "task.blocked",
     "review.started",
     "review.completed",
+    "look.completed",
+    "look.fixed",
+    "checks.completed",
     "request.opened",
     "request.closed",
 )
@@ -43,18 +51,24 @@ def now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def place(root: str) -> dict:
+    """The milestone and the feature the work belongs to. A closed feature is not worked on any more."""
+    state = read_json(os.path.join(root, STATE))
+    feature = state.get("feature", "") if state.get("stage") in FEATURE_STAGES else ""
+    names = {"milestone": state.get("milestone", ""), "feature": feature}
+    return {"stage": state.get("stage") or None, **{key: one.removesuffix(".md") or None for key, one in names.items()}}
+
+
 def emit(root: str, type: str, data: dict) -> dict:
     """Adds an event to the log and returns it."""
     if type not in TYPES:
         raise ValueError(f"unknown event type {type!r}")
-    state = read_json(os.path.join(root, STATE))
     event = {
-        "schema": SCHEMA_VERSION,
+        "schema": API_VERSION,
         "id": uuid.uuid4().hex,
         "time": now(),
         "type": type,
-        "stage": state.get("stage", ""),
-        "feature": state.get("feature", "").removesuffix(".md"),
+        **place(root),
         "data": data,
     }
     path = os.path.join(root, EVENTS)
@@ -76,7 +90,7 @@ def _parse(text: str) -> Iterator[dict]:
             event = json.loads(line)
         except ValueError:
             continue  # cut off by a shutdown
-        if isinstance(event, dict) and "type" in event:
+        if isinstance(event, dict) and event.get("schema") == API_VERSION and "type" in event:
             yield event
 
 

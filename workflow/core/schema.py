@@ -43,6 +43,14 @@ def for_agent(name: str) -> str:
     return json.dumps(plain(load(name)), separators=(",", ":"))
 
 
+def event_problems(event: dict) -> list[str]:
+    """Every way an event breaks its schema, its data included. A field the schema does not name is one."""
+    whole = load("event")
+    data = whole["$defs"].get(event.get("type"), {})
+    unknown = [f"data has an unknown '{name}'" for name in event.get("data", {}) if name not in data["properties"]]
+    return [*problems(event, whole, "event"), *problems(event.get("data"), data, "data"), *unknown]
+
+
 def problems(value, schema: dict, where: str = "result") -> list[str]:
     """Every way the value breaks the schema, or []."""
     allowed = schema.get("type")

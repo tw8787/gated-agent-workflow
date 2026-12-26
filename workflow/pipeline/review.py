@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from workflow import SCHEMA_VERSION
-from workflow.agents.runner import READ_TOOLS, Run, run_agent
+from workflow.agents.runner import READ_TOOLS, Run, Work, run_agent
 from workflow.core import layout, project, reviews, settings, state
 from workflow.core.files import added_limitations, changed_files, read_text, work_fingerprint, write_json
 from workflow.core.paths import LOGS, SPEC, TASKS, skill
@@ -116,7 +116,8 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
     def look(index: int) -> Run:
         prompt = REVIEWER_PROMPT.format(number=index, count=count, scope=scope, **common)
         label = f"review-{kind}-{number}-{index}"
-        return run_agent(root, prompt, "result-review", model, label, "review", READ_TOOLS)
+        work = Work("review", f"review-{kind}", round=number)
+        return run_agent(root, prompt, "result-review", model, label, work, READ_TOOLS)
 
     with ThreadPoolExecutor(count) as pool:
         runs = list(pool.map(look, range(1, count + 1)))
@@ -135,7 +136,8 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
         return []
     names = ", ".join(os.path.relpath(path, root).replace("\\", "/") for path in files)
     prompt = TRIAGE_PROMPT.format(findings=names, **common)
-    triage = run_agent(root, prompt, "result-triage", model, f"triage-{kind}-{number}", "review")
+    work = Work("review", f"triage-{kind}", round=number)
+    triage = run_agent(root, prompt, "result-triage", model, f"triage-{kind}-{number}", work)
     _accept(triage, "triage")
     if work_fingerprint(root) != before[0]:
         raise ReviewFailed("The triage changed the project. It changes only the spec or the tasks.")
@@ -161,7 +163,7 @@ def run_round(root: str, kind: str) -> None:
     if number > last:
         reviews.finish(root, kind, "max_rounds")
         return
-    activity.update(root, activity=f"Reviewing the {kind}, round {number} of at most {last}", doing="review")
+    activity.update(root, doing="review", round=number)
     say(f"Review of the {kind}, round {number} started")
     try:
         verdicts = _run_round(root, kind, number)
@@ -171,7 +173,8 @@ def run_round(root: str, kind: str) -> None:
     blocking = sum(one["verdict"] == "accepted" and one["severity"] == "blocking" for one in verdicts)
     if blocking == 0 or number >= last:
         reviews.finish(root, kind, "max_rounds" if blocking else "clean")
-    data = {"review": kind, "round": number, **count, "blocking": blocking, "result": reviews.result(root, kind)}
+    findings = [{name: one[name] for name in ("title", "severity", "verdict")} for one in verdicts]
+    data = {"review": kind, "round": number, "result": reviews.result(root, kind) or None, "findings": findings}
     events.emit(root, "review.completed", data)
     found = f"{count['accepted']} accepted ({blocking} blocking), {count['rejected']} rejected"
     say(f"Review of the {kind}, round {number}: {found}, {count['question']} for you")

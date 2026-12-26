@@ -13,7 +13,7 @@ import re
 import shutil
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from workflow.core import desktop, schema
 from workflow.core.files import remove, write_text
@@ -31,8 +31,7 @@ class Attempt:
     output: str
     exit_code: int
     turns: int = 0
-    tokens_read: int = 0
-    tokens_written: int = 0
+    tokens: dict = field(default_factory=dict)
 
 
 def describe(root: str, tool: dict) -> str:
@@ -42,6 +41,8 @@ def describe(root: str, tool: dict) -> str:
     base = root.replace("\\", "/").rstrip("/") + "/"
     if path.lower().startswith(base.lower()):
         path = path[len(base) :]
+    else:  # where something outside the project lies is nobody's business
+        path = path.rpartition("/")[2] if os.path.isabs(path) else path
     if name in ("Bash", "PowerShell"):
         command = str(given.get("command", ""))
         if re.search(r"workflow test\b", command):
@@ -79,12 +80,44 @@ def orphaned_runs(root: str) -> list[int]:
     return alive
 
 
-def _count(usage: dict, *names: str) -> int:
-    return sum(int(usage.get(name) or 0) for name in names)
+# The API's name for each kind of token: the name in Claude Code's own report.
+TOKENS = {
+    "input": "input_tokens",
+    "cache_written": "cache_creation_input_tokens",
+    "cache_read": "cache_read_input_tokens",
+    "output": "output_tokens",
+}
+
+
+def version() -> str | None:
+    """The version of Claude Code, or None when it does not say."""
+    try:
+        command = [shutil.which("claude") or "claude", "--version"]
+        shown = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = re.match(r"\d+(\.\d+)+", shown.stdout.strip())
+    return found[0] if found else None
 
 
 def start(
-    root: str, prompt: str, schema_name: str, model: str, tools: str, kind: str, max_turns: int, on_step: Callable
+    root: str,
+    prompt: str,
+    schema_name: str,
+    model: str,
+    tools: str,
+    kind: str,
+    max_turns: int,
+    on_step: Callable,
+    run: str = "",
 ) -> Attempt:
     """Runs one process to its end. on_step gets a few words for each tool call."""
     command = [
@@ -92,7 +125,7 @@ def start(
         "--tools", tools, "--allowedTools", tools, "--strict-mcp-config", "--max-turns", str(max_turns),
         "--output-format", "stream-json", "--verbose", "--json-schema", schema.for_agent(schema_name),
     ]  # fmt: skip
-    environment = dict(os.environ, CLAUDE_UNATTENDED="1", CLAUDE_RUN_KIND=kind, PYTHONUTF8="1")
+    environment = dict(os.environ, CLAUDE_UNATTENDED="1", CLAUDE_RUN_KIND=kind, CLAUDE_RUN_ID=run, PYTHONUTF8="1")
     final, lines = {}, []
     # Claude takes its project, settings, and hooks from the working directory.
     with subprocess.Popen(
@@ -137,6 +170,5 @@ def start(
         str(final.get("result") or raw),
         code,
         int(final.get("num_turns") or 0),
-        _count(usage, "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"),
-        _count(usage, "output_tokens"),
+        {name: int(usage.get(theirs) or 0) for name, theirs in TOKENS.items()},
     )
