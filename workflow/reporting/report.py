@@ -56,14 +56,24 @@ def _steps(runs: list[dict]) -> list[dict]:
     return [{"step": step, "runs": count[step], "seconds": round(seconds[step])} for step in count]
 
 
-def _tests(found: list[dict]) -> dict | None:
-    """The tests before and after. A suite that could not run says nothing."""
-    totals = [
+def _totals(log: list[dict]) -> list[int]:
+    """How many tests each suite had. One that could not run says nothing."""
+    return [
         sum(one["data"][name] for name in ("passed", "failed", "skipped"))
-        for one in found
+        for one in log
         if one["type"] == "tests.finished" and not one["data"]["problem"]
     ]
-    return {"before": totals[0], "after": totals[-1], "suite_runs": len(totals)} if totals else None
+
+
+def _tests(log: list[dict], found: list[dict]) -> dict | None:
+    """The tests before and after. A release check runs them only at its end, so what ran before it counts."""
+    totals, earlier = _totals(found), _totals(log[: log.index(found[0])])
+    if not totals:
+        return None
+    first = totals[0]
+    if found[0]["stage"] == RELEASE_STAGE and earlier:
+        first = earlier[-1]
+    return {"before": first, "after": totals[-1], "suite_runs": len(totals)}
 
 
 def _stops(found: list[dict]) -> list[dict]:
@@ -106,7 +116,8 @@ def _lines(committed: list[dict]) -> dict:
 
 def build(root: str, name: str = "", release_check: bool = False) -> dict:
     """The report. Raises NothingLogged."""
-    chosen, found = _pick(events.read(root), name, release_check)
+    log = events.read(root)
+    chosen, found = _pick(log, name, release_check)
 
     def data(type: str) -> list[dict]:
         return [{"time": one["time"], **one["data"]} for one in found if one["type"] == type]
@@ -145,7 +156,7 @@ def build(root: str, name: str = "", release_check: bool = False) -> dict:
         ],
         "looks": [{key: one[key] for key in ("look", "findings")} for one in data("look.fixed")],
         "breaks": {name: sum(one[name] for one in breaks) for name in ("tried", "noticed")} if breaks else None,
-        "tests": _tests(found),
+        "tests": _tests(log, found),
         "commits": sum(len(one["commits"]) for one in committed),
         "lines": _lines(committed),
         "feedback": {
