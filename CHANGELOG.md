@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
 ### Added
 
 - The full suite runs in a clean copy of the last commit before the build is reviewed. What fails only there becomes a fix task. `doctor` runs the same check.
@@ -42,5 +44,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Configurable models, reviews, folders, and branch names.
 - Status API with versioned schemas, and an optional status window.
 
-[Unreleased]: https://github.com/tw8787/gated-agent-workflow/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/tw8787/gated-agent-workflow/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/tw8787/gated-agent-workflow/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tw8787/gated-agent-workflow/releases/tag/v0.1.0
