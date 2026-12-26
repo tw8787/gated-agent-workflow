@@ -12,10 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `command.prepare` in `workflow.json` holds the commands that make a new checkout ready, such as installing packages.
 - The reviewers of the build are told of changed helpers that other test files use, replaced imports, and new files that tests share.
 - `affected-tests <file> <name>` lists the tests that a change to a helper or a shared value of a test file affects. The skills use it to name these tests in a task.
+- The event `task.refused` reports work that the check refused and another run repairs.
 - `judged_by` in `workflow.json` lists further files that unattended runs cannot change because their work is judged by them.
 
 ### Changed
 
+- A task that fails the check is repaired by another run, up to three attempts in total, before the user is asked. Every attempt is checked in full. Changes to protected files or to the plan still block the task at once.
 - A task is blocked when a test that passed before no longer runs, or when a decorator, a fixture, or a shared value of a protected test changes. The full suite runs once more at the start of a build.
 - A task is blocked when its run changes the spec or the tasks, apart from noting a fault. The plan is put back.
 - A review holds only for what it saw. When the spec or the code changes after it, the stage does not advance until the change is reviewed.

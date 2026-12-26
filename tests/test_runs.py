@@ -108,6 +108,55 @@ class TaskTest(Case):
         result, _ = self.run_scenario({"run": "build", "files": {".workflow/tasks.md": tasks}, "claude": [answer]})
         self.assertIn("changed the commit history itself", result["check"])
 
+    def test_a_rule_that_is_broken_is_never_repaired(self):
+        for files in ([s.write("CLAUDE.md", "weaker\n")], [s.write("tests/test_a.py", WEAKER), COMMIT]):
+            with self.subTest(files):
+                scenario = {"run": "build", "files": s.ONE, "claude": s.refused(1, files=files)}
+                result, printed = self.run_scenario(scenario)
+                self.assertEqual(result["claude_runs"], 1, printed)
+                self.assertNotIn("task.refused", result["events"])
+
+    def test_a_repair_cannot_call_uncommitted_work_done(self):
+        done = {"match": "attempt 2 of 3", "result": s.built(already_done=True)}
+        answers = [s.build(1, commits=[("added", ["src/new_1.py"])]), done, dict(s.build(1), match="attempt 3 of 3")]
+        result, printed = self.run_scenario({"run": "build", "files": s.ONE, "claude": answers})
+        self.assertEqual((result["tasks"], len(result["commits"])), ({"task-01-thing": "Done"}, 1), printed)
+        self.assertEqual(result["events"].count("task.refused"), 2)
+
+    def test_a_repair_that_needs_the_user_asks_at_once(self):
+        weaker = s.build(1, files=[s.write("tests/test_a.py", WEAKER)], commits=[("test(x): Y", ["tests/test_a.py"])])
+        asks = {"match": "attempt 2 of 3", "result": s.stuck("May test_old change?")}
+        result, _ = self.run_scenario({"run": "build", "files": s.ONE, "claude": [weaker, asks]})
+        self.assertEqual(result["tasks"], {"task-01-thing": "Blocked - the run could not finish it"})
+        self.assertEqual(
+            result["handoff"][:2], ["Refused by the check, attempt 1 of 3", "Stopped: the run could not finish it"]
+        )
+
+    def refused_once(self, first, second):
+        """Builds a task that is refused once. Returns its task list and the event of its end."""
+        box = harness.Sandbox({"run": "build", "files": s.ONE, "claude": [first, second]})
+        self.addCleanup(box.close)
+        subprocess.run(harness.command_for(box), cwd=box.root, env=box.environment(), capture_output=True, check=False)
+        self.assertEqual(box.result(subprocess.CompletedProcess([], 0))["tasks"], {"task-01-thing": "Done"})
+        events = [json.loads(line) for line in harness.read(box.root, ".workflow/logs/events.jsonl").splitlines()]
+        done = next(event["data"] for event in events if event["type"] == "task.completed")
+        return harness.read(box.root, ".workflow/tasks.md"), done
+
+    def test_a_repaired_task_keeps_its_faults_and_is_no_measure(self):
+        noted = s.built(("added", ["src/new_1.py"]), found=["src/a.py leaks"])
+        tasks, done = self.refused_once(s.build(1, result=noted), s.build(1))
+        self.assertIn("- Found: src/a.py leaks", tasks)
+        self.assertFalse(done["timed"])
+
+    def test_a_suite_that_turns_green_by_itself_is_noted(self):
+        commits = [("feat(thing): Add", ["src/new_1.py", "needs.txt"])]
+        red = s.build(1, commits, [s.write("src/new_1.py", s.CODE), s.HIDDEN[0]])
+        tasks, _ = self.refused_once(red, s.build(1, commits, [s.HIDDEN[1]]))
+        self.assertIn("- Found: tests that fail by chance", tasks)
+        fixed = s.build(1, files=[s.write("src/new_1.py", s.CODE)])
+        tasks, _ = self.refused_once(s.build(1, files=[s.write("src/new_1.py", s.NOT_GREEN)]), fixed)
+        self.assertNotIn("Found", tasks)
+
     def test_a_result_that_does_not_fit_is_run_again(self):
         broken = {"match": "task-01", "result": {"outcome": "succeeded"}}
         result, printed = self.run_scenario({"run": "build", "files": s.ONE, "claude": [broken, s.build(1)]})
@@ -373,7 +422,7 @@ class CommandProjectTest(Case):
             ("feat(app): Add the app", ["app.py", *(one["write"] for one in more)]),
             ("test(app): Pin the app", ["tests/test_app.py"]),
         ]
-        scenario = {"run": "build", "files": s.ONE, "claude": [s.build(1, commits, files)], "config": self.CONFIG}
+        scenario = {"run": "build", "files": s.ONE, "claude": s.refused(1, commits, files), "config": self.CONFIG}
         return self.run_scenario(scenario, prepare)[0]
 
     def test_a_good_task_is_committed(self):

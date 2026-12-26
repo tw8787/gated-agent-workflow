@@ -5,6 +5,8 @@
   "reviews": {},
   "events": [
     "task.started",
+    "task.refused",
+    "task.refused",
     "task.blocked",
     "request.opened"
   ],
@@ -16,14 +18,18 @@
     "?? src/new_1.py"
   ],
   "handoff": [
+    "Refused by the check, attempt 1 of 3",
+    "Refused by the check, attempt 2 of 3",
     "Stopped: failed the check",
     "Needed from the user",
     "Changes left in the working tree"
   ],
   "check": "its commits are wrong: 'added a thing' is not <type>(<system>): <summary>, with feat, fix, test, docs, refactor, or chore.",
-  "claude_runs": 1,
+  "claude_runs": 3,
   "unused_answers": 0,
   "outcomes": [
+    "succeeded",
+    "succeeded",
     "succeeded"
   ],
   "lock_left": false

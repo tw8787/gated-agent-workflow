@@ -1,12 +1,13 @@
 """The loop's own check of a finished task, and the commits it makes.
 
 A run says what it did; nothing here takes its word for it. Every function
-returns the reason a task fails, or "".
+says why a task fails, or "".
 """
 
 import contextlib
 import os
 import re
+from dataclasses import dataclass, field
 
 from workflow.adapters.base import BaseAdapter, SuiteResult
 from workflow.core import layout, project
@@ -23,6 +24,21 @@ COMMITTED = "the run changed the commit history itself; only the pipeline commit
 
 class PlanError(Exception):
     """The commits do not match the work."""
+
+
+@dataclass(frozen=True)
+class Checked:
+    """What the check found.
+
+    problem is why the task is not done, or "". repairable is False when another run must not
+    try: the rules were broken, or the task list is wrong, and the user has to know. suite is
+    the last run of the tests, when the check came that far.
+    """
+
+    problem: str = ""
+    repairable: bool = True
+    commits: list[dict] = field(default_factory=list)
+    suite: SuiteResult | None = None
 
 
 def _users(parts: dict[str, str], functions: dict[str, str], name: str) -> set[str]:
@@ -204,23 +220,16 @@ def make_commits(root: str, commits: list[dict]) -> None:
 
 def check_done(
     root: str, adapter: BaseAdapter, task: Task, branch: str, start: str, planned: list[dict], passing: frozenset
-) -> tuple[str, list[dict], SuiteResult | None]:
-    """Checks a task reported done. Returns the reason it fails, its commits, and the result of the suite.
-
-    passing holds the tests that passed before the task.
-    """
-
-    def fail(reason: str) -> tuple[str, list[dict], SuiteResult | None]:
-        return reason, [], None
-
+) -> Checked:
+    """Checks a task reported done. passing holds the tests that passed before the task."""
     actual = current_branch(root)
     if actual != branch:
-        return fail(f"the run left the feature branch: on {actual}, expected {branch}")
+        return Checked(f"the run left the feature branch: on {actual}, expected {branch}", repairable=False)
     if head(root) != start:
-        return fail(COMMITTED)
+        return Checked(COMMITTED, repairable=False)
     changed = changed_paths(root)
     if not changed:
-        return fail("the run reported done but changed nothing")
+        return Checked("the run reported done but changed nothing")
     listed = (*project.load(root).protected, *project.load(root).judged_by)
     protected = [
         path
@@ -230,45 +239,47 @@ def check_done(
         or any((path + "/").lower().startswith(name.lower() + "/") for name in listed)
     ]
     if protected:
-        return fail(f"the run changed protected paths: {', '.join(protected)}")
+        return Checked(f"the run changed protected paths: {', '.join(protected)}", repairable=False)
     tests = protected_test_changes(root, adapter, task, changed)
     if tests:
-        return fail(f"the run changed tests the task does not list: {'; '.join(tests)}")
+        return Checked(f"the run changed tests the task does not list: {'; '.join(tests)}")
     lint = adapter.lint(changed)
     if lint:
-        return fail(f"lint or format is not clean:\n{lint}")
+        return Checked(f"lint or format is not clean:\n{lint}")
     suite = adapter.run_suite(root, "task-suite")
     if suite.problem:
-        return fail(f"the full suite is not green: {suite.problem}")
+        return Checked(f"the full suite is not green: {suite.problem}", suite=suite)
     lost = lost_tests(root, adapter, task, changed, passing, suite)
     if lost:
         more = f", and {len(lost) - 10} more" if len(lost) > 10 else ""
-        return fail(
+        return Checked(
             f"tests that passed before no longer run, and the task does not list them: {'; '.join(lost[:10])}{more}"
         )
     try:
-        return "", check_commits(adapter, planned, changed, layout.load(root)), suite
+        return Checked(commits=check_commits(adapter, planned, changed, layout.load(root)), suite=suite)
     except PlanError as error:
-        return fail(f"its commits are wrong: {error}")
+        return Checked(f"its commits are wrong: {error}")
 
 
-def check_already_done(root: str, adapter: BaseAdapter, branch: str, resumed: bool, start: str) -> tuple[str, int]:
-    """Checks a task reported already done. Returns the reason it fails and the test count.
+def check_already_done(root: str, adapter: BaseAdapter, branch: str, resumed: bool, start: str) -> Checked:
+    """Checks a task reported already done.
 
     Only a resumed task or a feedback pass may close with no commit: a first
     pass with nothing to build means the task list is wrong.
     """
-    if not resumed:
-        return "a first pass with nothing to commit; the task may not belong in the task list", 0
+    changed = changed_paths(root)
+    if not resumed and not changed:
+        return Checked(
+            "a first pass with nothing to commit; the task may not belong in the task list", repairable=False
+        )
     actual = current_branch(root)
     if actual != branch:
-        return f"the run left the feature branch: on {actual}, expected {branch}", 0
+        return Checked(f"the run left the feature branch: on {actual}, expected {branch}", repairable=False)
     if head(root) != start:
-        return COMMITTED, 0
-    changed = changed_paths(root)
+        return Checked(COMMITTED, repairable=False)
     if changed:
-        return f"the run said nothing is left to commit, but the working tree changed: {', '.join(changed)}", 0
+        return Checked(f"the run said nothing is left to commit, but the working tree changed: {', '.join(changed)}")
     suite = adapter.run_suite(root, "task-suite")
     if suite.problem:
-        return f"the full suite is not green: {suite.problem}", 0
-    return "", suite.tests
+        return Checked(f"the full suite is not green: {suite.problem}", suite=suite)
+    return Checked(suite=suite)

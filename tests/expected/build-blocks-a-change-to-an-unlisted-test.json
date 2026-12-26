@@ -5,6 +5,8 @@
   "reviews": {},
   "events": [
     "task.started",
+    "task.refused",
+    "task.refused",
     "task.blocked",
     "request.opened"
   ],
@@ -16,14 +18,18 @@
     " M tests/test_a.py"
   ],
   "handoff": [
+    "Refused by the check, attempt 1 of 3",
+    "Refused by the check, attempt 2 of 3",
     "Stopped: failed the check",
     "Needed from the user",
     "Changes left in the working tree"
   ],
   "check": "the run changed tests the task does not list: tests/test_a.py: test_old (not on the task)",
-  "claude_runs": 1,
+  "claude_runs": 3,
   "unused_answers": 0,
   "outcomes": [
+    "succeeded",
+    "succeeded",
     "succeeded"
   ],
   "lock_left": false
