@@ -35,6 +35,8 @@ A refused task goes to another run together with the reason, and all checks are 
 
 The pipeline makes the commits only after every check has passed. The project's own Git hooks run as usual. The reason for a blocked task is recorded in `.workflow/handoff-note.md`.
 
+The fixes of a release check are an exception: the run commits them itself. They are covered by lint, the full suite, and the final checks, but not by the comparison of tests.
+
 When every task is complete, the suite also runs in a clean copy of the last commit, which contains only what Git contains. A failure there becomes a fix task. If that does not resolve it, the user is asked.
 
 ## Reviews

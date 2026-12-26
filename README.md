@@ -1,8 +1,20 @@
 # Gated Agent Workflow
 
-A human-in-the-loop agent harness for [Claude Code](https://code.claude.com). It orchestrates multiple agents through a state graph, from spec to release.
+A human-in-the-loop agent harness for [Claude Code](https://code.claude.com), from spec to release.
 
-A person makes the decisions: what to build, whether the plan is right, and whether the result is accepted. Agents work unattended between those decisions, and deterministic checks, not agents, determine whether a piece of work is complete.
+Agents write the code. Deterministic checks decide whether it is committed, by comparing the work with what was recorded before the agent started, not with what the agent reports. A person makes the decisions: what to build, whether the plan is right, and whether the result is accepted.
+
+## What the checks catch
+
+| If an agent | the workflow |
+|---|---|
+| weakens, skips, or deletes an existing test | refuses the work, unless the task lists that test |
+| loosens the settings of a linter or a test tool | refuses the work, or points the change out to the reviewers when the file also holds other settings |
+| changes the spec or the task list while building | restores both and stops the task |
+| relies on a file that is not in Git | finds it by testing a clean copy, and has it fixed |
+| changes the code after its review | requires a review of the change |
+
+Another agent run repairs refused work, and it is checked again in full. The user is asked after the third attempt, or at once when a rule was broken. [Task verification](docs/architecture.md#task-verification) lists every check.
 
 ## How it works
 
@@ -50,16 +62,16 @@ A **milestone** is a version of the product and contains one or more **features*
 
 ### Principles
 
-- **Verified completion.** An agent's report is not evidence. Before each commit, the pipeline checks the branch, protected files, protected tests, lint, and the full test suite.
+- **Verified completion.** An agent's report is not evidence. Before the pipeline commits a task, it checks the branch, protected files, protected tests, lint, and the full test suite.
 - **Independent review.** Specs, builds, and documentation are reviewed by agents with no access to the author's context. Findings require evidence, and a separate triage accepts or rejects each one.
-- **Rules enforced in code.** [`rules.json`](workflow/rules.json) defines where each skill may run and when work may advance. Hooks reject any other action, regardless of the prompt.
+- **Rules enforced in code.** [`rules.json`](workflow/rules.json) defines where each skill may run and when work may advance. Hooks reject everything else, regardless of the prompt.
 - **Resumable work.** State is kept on disk. Work continues from the same point after a usage limit, a closed session, or a restart.
 
 ## Requirements
 
 | Required | Reason |
 |---|---|
-| Python 3.10 or later, Git, and Claude Code | The workflow has no other dependencies |
+| Python 3.10 or later, Git, and Claude Code | The workflow has no other dependencies. It was last tested with Claude Code 2.1.358 |
 | Tests that can produce a JUnit report | Completion is verified by tests. Python, JavaScript, TypeScript, and Go projects are detected automatically, and any other project can supply its own commands or an [adapter](docs/configuration.md#adapters) |
 | Approval of the spec, the feature, and the release | These decisions cannot be automated or disabled |
 
@@ -101,6 +113,28 @@ Steps 2 to 6 are repeated for each feature of the milestone.
 
 [Usage](docs/usage.md) describes each step and contains example documents.
 
+## In practice
+
+The following feature added persistent storage to a desktop application with about 16,000 lines of code:
+
+- separate user profiles, with a start screen to create, open, and delete them
+- automatic saving in a rotating set of files, and recovery from an older one when a file is damaged
+- a versioned file format that is validated when it is read
+- a view for stored items, with drag and drop
+- rules for what is kept when a session ends, including when the window is closed in the middle of one
+
+| | |
+|---|---|
+| Result | 2,800 lines of code, 4,700 lines of tests, and 100 commits |
+| Work | 31 tasks in 65 agent runs, which took 2 hours and 49 minutes |
+| Reviews after the build | 7 serious findings, 4 of them behavior that no test covered |
+| User | Tried the feature twice, requested 2 small changes, and found no defects |
+| Stops | 6. One needed a decision. Four were refusals of correct work, which are now repaired without the user |
+
+The release check of the version that contains it then broke 1,031 rules in a copy of the code, one at a time. The tests noticed 90% of the breaks. It found and fixed 2 faults and added 30 tests, in 19 agent runs and 2 hours.
+
+This is one feature in one project, not a benchmark.
+
 ## Documentation
 
 | Document | Contents |
@@ -115,10 +149,10 @@ Steps 2 to 6 are repeated for each feature of the milestone.
 
 ## Limitations
 
-- **Overhead.** A small feature requires about a dozen agent runs. The workflow is intended for features with several tasks, not for quick fixes.
+- **Overhead.** A small feature requires about a dozen agent runs, and a [larger one](#in-practice) many more. The workflow is intended for features with several tasks, not for quick fixes.
 - **Claude Code only.** The guardrails depend on Claude Code hooks.
 - **Guardrails prevent mistakes, not misuse.** They inspect the text of commands and are not a sandbox. Data that cannot be lost should be backed up in a location Claude cannot access.
-- **Platform coverage.** The workflow is developed and used on Windows. It is written to run on macOS and Linux as well, but has not been used there. The status window opens automatically only on Windows.
+- **Platform coverage.** The workflow is developed and used on Windows. Its tests also pass on macOS and Linux, but it has not been used on a project there. The status window opens automatically only on Windows.
 
 ## License
 
