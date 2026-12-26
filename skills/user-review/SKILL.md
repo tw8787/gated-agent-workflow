@@ -52,7 +52,7 @@ Tell the user, for each: what it is, what you think of it and on what evidence, 
 
 One at a time, each with the smallest change that fixes it:
 
-- Edit its task: the criterion, the tests, the value. A defect always adds its test, unless no test can see it, such as a look or a feel: then say so.
+- Edit its task: the criterion, the tests, the value. When a helper or a value that existing tests share has to change, the task names each test that `python .claude/workflow affected-tests <file> <name>` lists. A defect always adds its test, unless no test can see it, such as a look or a feel: then say so.
 - Edit the spec to match, in Design details and Constants. A criterion reads word for word the same in the task and in the spec. If it changes a pick, or replaces a line of the feature document, change or add the pick. The feature document itself is never edited.
 - Add `- Feedback (<n>): <what they said, in one line>`, where n counts how often this same thing came up. It is only information: a thing may come back as often as it has to. For a defect, end it with `Got through: <why>`. For a change of structure only, begin it with `refactor, no behavior change`, and leave the spec alone.
 - Set the task's Status to `To do`.

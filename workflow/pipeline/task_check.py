@@ -45,6 +45,26 @@ def _users(parts: dict[str, str], functions: dict[str, str], name: str) -> set[s
     return found - {name}
 
 
+def tests_using(adapter: BaseAdapter, text: str, name: str) -> list[str] | None:
+    """The tests of a test file that a change to one of its helpers or values touches, in order.
+
+    A test touches itself. None when the file has no part of that name, or cannot be split.
+    """
+    functions = adapter.functions(text)
+    if functions is None:
+        return None
+    parts = _parts(adapter, text, functions)
+    if name not in parts:
+        return None
+    using = _users(parts, functions, name) | {name}
+    return [test for test in functions if test in using and adapter.is_test(test)]
+
+
+def _parts(adapter: BaseAdapter, text: str, functions: dict[str, str]) -> dict[str, str]:
+    """The functions of a test file, and the values defined outside them."""
+    return {**{name: "\n".join(texts) for name, texts in adapter.definitions(text).items()}, **functions}
+
+
 def _only_added(before: list[str], after: list[str]) -> bool:
     """True when a table over several lines keeps every line it had, in order."""
     if len(before) != len(after):
@@ -80,11 +100,9 @@ def protected_test_changes(root: str, adapter: BaseAdapter, task: Task, changed:
             continue
         after = adapter.functions(after_text)
         values, values_after = adapter.definitions(before_text), adapter.definitions(after_text)
-        parts = {**{name: "\n".join(texts) for name, texts in values.items()}, **before}
 
-        def callers(name: str, parts: dict = parts, before: dict = before) -> str:
-            using = _users(parts, before, name)
-            return ", ".join(test for test in before if test in using and adapter.is_test(test) and test not in listed)
+        def callers(name: str, text: str = before_text) -> str:
+            return ", ".join(test for test in tests_using(adapter, text, name) or [] if test not in listed)
 
         for name, body in before.items():
             replaced = name in values_after and name not in values

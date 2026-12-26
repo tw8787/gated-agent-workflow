@@ -122,6 +122,7 @@ class RunTest(GuardrailTest):
     def test_a_run_uses_only_the_commands_meant_for_it(self):
         own = "python .claude/workflow"
         self.assert_commands(True, f"{own} test > artifacts/out.txt", f"{own} lint src/a.py", unattended=True)
+        self.assert_commands(True, f"{own} affected-tests tests/test_a.py box", unattended=True)
         self.assert_commands(
             False,
             f"{own} stage --to Build",

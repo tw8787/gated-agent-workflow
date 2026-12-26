@@ -14,7 +14,7 @@ import sys
 
 from workflow import VERSION
 from workflow.core import commit, layout, project, publish, reviews, rules, settings, state
-from workflow.core.files import git, remove
+from workflow.core.files import git, read_text, remove
 from workflow.core.paths import CHANGED_PLAN, HANDOFF, PLAN_COPY, REVIEWS, SPEC, TASKS
 
 
@@ -164,6 +164,31 @@ def cmd_lint(options) -> int:
     return 1 if problems else 0
 
 
+def cmd_affected_tests(options) -> int:
+    """List the tests that a change to a helper or a value of a test file touches."""
+    from workflow.pipeline.task_check import tests_using  # noqa: PLC0415
+
+    path = options.file.replace("\\", "/").removeprefix("./")
+    full = os.path.join(options.root, path)
+    if not os.path.isfile(full):
+        raise Unusable(f"There is no {path}.")
+    adapter = project.load(options.root).adapter
+    if not adapter.is_test_file(path):
+        raise Unusable(f"{path} is not a test file.")
+    text = read_text(full)
+    if adapter.functions(text) is None:
+        print(f"{path} cannot be split into its tests, so a task that changes it names the file itself.")
+        return 0
+    found = []
+    for name in options.names:
+        tests = tests_using(adapter, text, name)
+        if tests is None:
+            raise Unusable(f"{path} defines no {name}.")
+        found += [test for test in tests if test not in found]
+    print("\n".join(found) or "No test uses it.")
+    return 0
+
+
 # --- Moving on ---
 
 
@@ -299,6 +324,9 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("--prepare", action="store_true", help="make the project's generated files, and run no test")
     one = add("lint", cmd_lint)
     one.add_argument("files", nargs="*", help="files to check (default: every source file)")
+    one = add("affected-tests", cmd_affected_tests)
+    one.add_argument("file", help="the test file")
+    one.add_argument("names", nargs="+", help="helpers, shared values, or tests a task will change in it")
     one = add("stage", cmd_stage)
     one.add_argument("--to", default="", help="the stage to move to (default: show the stage)")
     one.add_argument("--manual", action="store_true", help="a move the user directs, to any stage")

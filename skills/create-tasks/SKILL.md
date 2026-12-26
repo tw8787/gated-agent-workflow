@@ -34,7 +34,7 @@ Spec: [spec](spec.md)
 
 - **Acceptance** is copied word for word. It is the one part of the spec a task repeats, because it is what done means.
 - **Constants** names every constant of the spec the task adds or reads. The run reads only its own section, so a constant no task names gets another name, or is never made. The build does not start until each one marked `(new)` is named.
-- **Tests** names one test for each criterion, and every existing test the task must change. A task that changes any other test is blocked, so look for them: search the tests for each name the task removes, renames, or changes; for each folder it adds files to; and, when a listed test needs a helper or a shared value of its file changed, for every other test that uses it.
+- **Tests** names one test for each criterion, and every existing test the task must change. A task that changes any other test is blocked, so look for them: search the tests for each name the task removes, renames, or changes; for each folder it adds files to; and, when a listed test needs a helper or a shared value of its file changed, for every other test that uses it: `python .claude/workflow affected-tests <file> <name>` lists them.
 - **Status** is `To do`.
 
 ## No task with nothing to build

@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The full suite runs in a clean copy of the last commit before the build is reviewed. What fails only there becomes a fix task. `doctor` runs the same check.
 - `command.prepare` in `workflow.json` holds the commands that make a new checkout ready, such as installing packages.
 - The reviewers of the build are told of changed helpers that other test files use, replaced imports, and new files that tests share.
+- `affected-tests <file> <name>` lists the tests that a change to a helper or a shared value of a test file affects. The skills use it to name these tests in a task.
 - `judged_by` in `workflow.json` lists further files that unattended runs cannot change because their work is judged by them.
 
 ### Changed
