@@ -1,77 +1,121 @@
 # The status API
 
-Other programs, such as dashboards and notification services, can read the state of the workflow through files and commands. The [status window](../status-window/) is one such program and can serve as a starting point for others. No server, port, or key is involved: a program on the same computer runs a command or reads a file.
+Other programs, such as dashboards and notification services, can read the state of the workflow through commands and files. The [status window](../status-window/) is one such program and can serve as a starting point for others. No server, port, or key is involved: a program on the same computer runs a command or reads a file.
 
-| Information | Command | File |
+| Question | Command | File |
 |---|---|---|
-| Current status | `status --json` | |
-| Past events | `events --last 100` | `.workflow/logs/events.jsonl` |
-| New events as they occur | `events --follow` | |
-| The action required from the user | `request` in the status | `.workflow/request.json` |
+| What is happening now? | `status --json` | |
+| What has happened? | `events --last 100` | `.workflow/logs/events.jsonl` |
+| What happens next? | `events --follow` | |
+| How did a feature or a release check go? | `report --json` | |
+| What is required from the user? | `request` in the status | `.workflow/request.json` |
 
 Commands have the form `python .claude/workflow <command>` and run in the project folder, or with `--root <project>`.
 
+## Guarantees
+
+- **Read-only.** These commands have no side effects. They never modify the project, start an agent, or consume tokens, and can be polled at any rate.
+- **Local.** All data remains in the project folder. Nothing is transmitted.
+- **Private by design.** The API does not contain source code, prompts, or what the user wrote. It reports what the workflow did, not what was said.
+- **Described in full.** Every field has an entry in a [JSON Schema](../workflow/schemas/), including the data of each event.
+
 ## Status
 
-`status --json` prints one object. Its [schema](../workflow/schemas/status.schema.json) lists every field.
+`status --json` prints one object. Its [schema](../workflow/schemas/status.schema.json) describes every field.
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
+  "workflow": "0.2.0",
   "project": "Online Shop",
-  "stage": "Build",
-  "feature": "feature-04-shopping-cart",
+  "stage": "Documentation",
   "milestone": "milestone-02-online-ordering",
+  "feature": "feature-04-shopping-cart",
   "state": "running",
-  "phase": "Building the feature",
-  "steps": [{"name": "Planning", "status": "done"}, {"name": "Tasks", "status": "done"}, {"name": "Build", "status": "current"}],
-  "waiting": null,
-  "activity": "task-02: The cart shows the total price",
-  "step": "Running tests",
-  "run": {"label": "task-02-total", "kind": "task", "model": "sonnet", "started": "2026-12-24T06:41:10-08:00", "attempt": 1},
-  "tasks": [{"id": "task-01-add", "title": "Products can be added to the cart", "status": "Done"}],
-  "progress": {"done": 1, "total": 2, "percent": 50},
-  "estimate": {"seconds": 240, "low": 180, "high": 360, "covers": "the tasks that are left, not the review after them"},
-  "last_result": "task-01 done in 2 min, 12 tests green",
+  "summary": "Reviewing the documentation",
+  "steps": [{"id": "planning", "name": "Planning", "state": "done"}, {"id": "documentation", "name": "Documentation", "state": "current"}],
+  "parts": [
+    {"id": "verify-documentation", "name": "Check the documents", "state": "done", "seconds": 180, "usual": null},
+    {"id": "review", "name": "Review them", "state": "current", "seconds": null, "usual": {"low": 60, "high": 240}},
+    {"id": "fix", "name": "Fix what the review finds", "state": "optional", "seconds": null, "usual": {"low": 60, "high": 404}}
+  ],
+  "tasks": [{"id": "task-01-add", "title": "Products can be added to the cart", "state": "done"}],
+  "active": [
+    {"id": "4f1c…", "type": "agent", "step": "review-documentation", "task": null, "look": null, "model": "opus", "attempt": 1, "started": "2026-12-26T06:41:10-08:00", "doing": "Reading docs/documentation/cart.md", "usual": {"low": 60, "high": 240}}
+  ],
+  "estimate": null,
+  "pause": null,
+  "cut_off": null,
   "request": null,
-  "updated": "2026-12-24T06:42:03-08:00"
+  "updated": "2026-12-26T06:42:03-08:00"
 }
 ```
 
-`state` is `running` during unattended work, `waiting` when an action is required from the user, and `idle` otherwise.
+| `state` | Meaning | See |
+|---|---|---|
+| `running` | Unattended work is in progress | `active` |
+| `paused` | Work continues by itself later, such as after a usage limit | `pause` |
+| `needs_user` | An action is required from the user | `request` |
+| `cut_off` | The work ended without reporting it, for example because the session was closed | `cut_off` |
+| `idle` | None of these | |
 
-`phase` describes the current work more precisely than the stage. For example, it distinguishes the first build from corrections after a review and from changes requested by the user. `steps` lists the steps of the open feature, shortened in this example.
+Three lists show the progress, each at its own level:
 
-`waiting` is set while running work is paused, for example `{"reason": "usage_limit", "until": "2026-12-24T17:52:00-08:00"}`. `estimate` covers working time only and does not include such pauses.
+- `steps`: the way of the open feature, from planning to closing.
+- `tasks`: the task list of the feature.
+- `parts`: the parts of the current step when it does not consist of tasks. This applies to reviews, the documentation, and the release check. A part is `optional` when it takes place only if a review finds something.
+
+`active` contains every agent and test run that is at work. Reviewers work in parallel, so there can be several.
+
+`usual` is the shortest and longest time of the latest runs of the same step, in seconds. It is null until there are two of them. `estimate` covers the remaining tasks, or the remaining release check, and does not include pauses.
 
 ## Events
 
-One JSON object on each line, oldest first. [Schema](../workflow/schemas/event.schema.json).
+One JSON object on each line, oldest first. The [schema](../workflow/schemas/event.schema.json) has an entry under `$defs` for the `data` of each type.
 
 ```json
-{"schema": 1, "id": "9f0c…", "time": "2026-12-24T06:43:55-08:00", "type": "task.completed", "stage": "Build", "feature": "feature-04-shopping-cart", "data": {"task": "task-01-add", "tests": 12, "seconds": 131.4}}
+{"schema": 2, "id": "9f0c…", "time": "2026-12-26T06:43:55-08:00", "type": "task.refused", "stage": "Build", "milestone": "milestone-02-online-ordering", "feature": "feature-04-shopping-cart", "data": {"task": "task-01-add", "title": "Products can be added to the cart", "attempt": 1, "attempts": 3, "code": "commit_plan", "message": "its commits are wrong: …", "tests": []}}
 ```
 
 | Type | When | `data` |
 |---|---|---|
-| `pipeline.started` | Unattended work begins | `pipeline`: `feature` or `release-check` |
-| `pipeline.stopped` | Unattended work ends | `expected`: true when a gate was reached; `message` |
-| `stage.changed` | The stage changes | `from`, `to`, `by`: `pipeline`, `skill`, or `user` |
-| `run.started` | An agent run starts | `label`, `kind`, `model`, `attempt` |
-| `run.finished` | An agent run ends | the same, and `outcome`, `reason`, `summary`, `seconds`, `turns`, `tokens_read`, `tokens_written` |
-| `run.waiting` | A run waits for a usage limit | `label`, `reason`, `until` |
+| `pipeline.started` | Unattended work begins | `work`, `versions` |
+| `pipeline.stopped` | Unattended work ends | `work`, `outcome` |
+| `pipeline.cut_off` | New work begins, and the work before it ended without `pipeline.stopped` | `work`, `step`, `task`, `look`, `last_seen` |
+| `stage.changed` | The stage changes | `from`, `to`, `by` |
+| `run.started` | An agent run starts | `run`, `kind`, `step`, `task`, `round`, `look`, `model`, `attempt` |
+| `run.finished` | An agent run ends | `run`, `kind`, `step`, `task`, `round`, `look`, `model`, `attempt`, `outcome`, `reason`, `summary`, `seconds`, `turns`, `tokens`, `memory` |
+| `run.paused` | A run waits for a usage limit | `kind`, `step`, `task`, `round`, `look`, `reason`, `until` |
+| `action.refused` | A guardrail refuses an agent an action | `run`, `tool`, `rule` |
+| `tests.finished` | The pipeline ran the full test suite | `purpose`, `report`, `passed`, `failed`, `skipped`, `failing`, `problem`, `seconds` |
+| `work.committed` | Unattended work made commits | `task`, `step`, `look`, `commits`, `files`, `lines` |
 | `task.started` | A task begins | `task`, `title`, `resumed` |
-| `task.refused` | The check refused the work of a run, and another run repairs it | `task`, `title`, `reason`, `attempt`, `attempts` |
-| `task.completed` | The task passed every check and was committed | `task`, `title`, `summary`, `tests`, `seconds` |
-| `task.blocked` | The task requires the user | `task`, `title`, `reason` |
+| `task.refused` | The check refused the work of a run, and another run repairs it | `task`, `title`, `attempt`, `attempts`, `code`, `message`, `tests` |
+| `task.completed` | The task passed every check and was committed | `task`, `title`, `summary`, `tests`, `seconds`, `size`, `measured` |
+| `task.blocked` | The task requires the user | `task`, `title`, `code`, `message` |
 | `review.started` | A round of a review begins | `review`, `round`, `reviewers` |
-| `review.completed` | A round of a review ends | `review`, `round`, `accepted`, `blocking`, `rejected`, `question`, `result` |
+| `review.completed` | A round of a review ends | `review`, `round`, `result`, `findings` |
+| `look.completed` | A look of the release check ends | `look`, `findings`, `breaks` |
+| `look.fixed` | The findings of a look are dealt with | `look`, `findings` |
+| `checks.completed` | The final checks of the release check end | `passed`, `problems`, `seconds` |
 | `request.opened` | An action is required from the user | `request` |
 | `request.closed` | The action was taken | `id`, `kind` |
 
-`outcome` is `succeeded`, `blocked`, `needs_input`, or `failed`. An agent reports the first three. `failed` means that it did not report, and `reason` gives the cause: `turn_limit`, `usage_limit`, or `interrupted`.
+`run` is the same in every event of one agent run. `step` names what comparable runs have in common, such as `build-task`, `review-build`, or `hunt-look`. Programs should use `code`, `outcome`, and `reason` to distinguish cases, and `message` and `summary` only for display.
 
-At 5 MB the log is moved to `events.1.jsonl` and a new file is started.
+At 5 MB the log is moved to `events.1.jsonl` and a new file is started. The commands read both.
+
+## Report
+
+`report --json` summarizes a feature from the log: the time worked, tokens, stops and their causes, refusals, findings, tests, and commits. Its [schema](../workflow/schemas/report.schema.json) describes every field. Without `--json` it prints a short text.
+
+| Command | Subject |
+|---|---|
+| `report` | The latest feature |
+| `report feature-04-shopping-cart` | That feature |
+| `report --release-check` | The latest release check |
+
+Times are working times. How long something waited for the user is not reported.
 
 ## Requests
 
@@ -79,15 +123,13 @@ A request describes the action required from the user. At most one is open. [Sch
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "id": "4be2…",
   "kind": "review_feature",
   "title": "Review the feature",
   "message": "Every task is built and reviewed. Use the feature, then give feedback or accept it.",
-  "choices": ["accept", "give feedback"],
   "command": "/user-review",
-  "opened": "2026-12-24T07:20:11-08:00",
-  "respond": null
+  "opened": "2026-12-26T07:20:11-08:00"
 }
 ```
 
@@ -102,14 +144,15 @@ A request describes the action required from the user. At most one is open. [Sch
 | `approve_release` | Release the milestone |
 | `fix_setup` | Correct a condition that prevents the workflow from continuing |
 
-Responding to a request from another program is not supported yet. The field `respond` is reserved for this purpose and is always null. Programs should display `command`, which the user enters in Claude Code. Unattended agents will not be able to respond to requests.
+Programs should display `command`, which the user enters in Claude Code. The API cannot answer a request.
 
 ## Compatibility
 
-- `schema` is the version. It changes only when a field is removed or changes its meaning.
+- `schema` is the version of the format. It changes when a field is removed or changes its meaning. Before version 1.0.0 of the workflow, this can happen in any minor release.
 - New fields and event types can be added at any time. Unknown ones should be ignored.
-- Times are local, with their offset.
-- `message`, `summary`, and `step` are intended for display. Their wording can change.
+- A field that does not apply is null, and a list is empty. No field is left out.
+- Times are local, with their offset. Durations are in seconds.
+- `summary`, `message`, `doing`, `name`, and `title` are intended for display. Their wording can change.
 
 ## Example
 

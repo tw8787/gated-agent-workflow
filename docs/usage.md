@@ -147,7 +147,7 @@ The complete output of each test run is stored in `artifacts/`.
 | "No test could run in a clean copy" | The project needs a step such as installing packages first. Give it under [`prepare`](configuration.md#test-and-lint-commands) |
 | "used all its turns" | The task is too large or unclear. State how to divide it, or supply what is missing |
 | A usage limit is reached | The pipeline waits and continues. To stop instead, set `usage_limit.action` to `stop` |
-| The session was closed or the computer restarted | Run the skill of the current stage again. Partial work is kept |
+| The session was closed, the computer restarted, or `status` says "cut off" | `status` names the command that continues the work. Partial work is kept |
 | "Unattended work is already running here" | A pipeline is active. After a crash the lock is released automatically |
 | "Workflow files changed" | The workflow repository was edited during a run. If the edit was intended, retry the task |
 | A skill "cannot run at the stage …" | A step would be skipped. `status` names the next one |
