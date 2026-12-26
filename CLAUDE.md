@@ -35,6 +35,13 @@ Commits follow the rules the workflow applies to every project, which are define
 
 Judge a change to the workflow by `python .claude/workflow report --all` in a project that uses it, before and after. [The status API](docs/status-api.md#report) describes the numbers, and the README takes its own from there.
 
+To analyze a milestone, run it in the project, then `report <feature> --json` for each feature and `report --release-check --json`.
+
+1. Look for causes that repeat: the same `code` in stops and refusals, the same step cut off, findings of one `category`, and findings only one reviewer made. A cause seen once is a hint.
+2. Separate what the user had to decide (`needs_input`) from stops that an agent could have resolved.
+3. Ask the user what annoyed them and what they had to decide. The log does not hold it.
+4. Propose few changes, each with its evidence, and none that weakens a check.
+
 ## Releases
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a breaking change increments the minor version.

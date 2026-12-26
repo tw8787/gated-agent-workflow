@@ -148,6 +148,7 @@ The complete output of each test run is stored in `artifacts/`.
 | "used all its turns" | The task is too large or unclear. State how to divide it, or supply what is missing |
 | A usage limit is reached | The pipeline waits and continues. To stop instead, set `usage_limit.action` to `stop` |
 | The session was closed, the computer restarted, or `status` says "cut off" | `status` names the command that continues the work. Partial work is kept |
+| Work continues on another computer | Clone the project and this repository, and run `/setup-workflow`. Then copy the folder `.workflow/` of the project, which is not in Git: it holds the current stage, the open feature, and the log that `report` reads |
 | "Unattended work is already running here" | A pipeline is active. After a crash the lock is released automatically |
 | "Workflow files changed" | The workflow repository was edited during a run. If the edit was intended, retry the task |
 | A skill "cannot run at the stage …" | A step would be skipped. `status` names the next one |
