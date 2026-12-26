@@ -10,13 +10,13 @@ made through a link.
 import os
 import re
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from workflow.agents import claude
 from workflow.core import desktop, layout, settings
-from workflow.core.files import changed_workflow_files, read_json, workflow_files
-from workflow.core.paths import STATE
+from workflow.core.files import changed_workflow_files, workflow_files
 from workflow.reporting import activity, events
 from workflow.reporting.console import say
 
@@ -77,14 +77,96 @@ def limit_wait_seconds(text: str, at: datetime) -> int:
     return DEFAULT_LIMIT_WAIT if seconds > LONGEST_LIMIT_WAIT else seconds
 
 
-def tokens_used(root: str, feature: str) -> int:
-    """The tokens the logged runs of a feature read and wrote."""
-    runs = [event["data"] for event in events.read(root, "run.finished") if event["feature"] == feature]
-    return sum(run["tokens_read"] + run["tokens_written"] for run in runs)
+def tokens_used(root: str) -> int:
+    """The tokens the logged runs used: of the open feature, or since the last one of the milestone."""
+    here = events.place(root)
+    runs = [
+        event["data"]
+        for event in events.read(root, "run.finished")
+        if (event["feature"], event["milestone"]) == (here["feature"], here["milestone"])
+    ]
+    return sum(sum(run["tokens"].values()) for run in runs)
 
 
-def run_agent(root: str, prompt: str, schema: str, model: str, label: str, kind: str, tools: str = ALL_TOOLS) -> Run:
-    """Runs the prompt to a result that fits the schema. See the module text."""
+class _Memory:
+    """The memory of the computer during a run. Looked at now and then: the agent's steps are many."""
+
+    SECONDS = 5
+
+    def __init__(self):
+        found = desktop.memory_mb()
+        self.total, self.start = found or (0, 0)
+        self.lowest, self.last = self.start, time.monotonic()
+
+    def look(self, now: bool = False) -> None:
+        """Remembers the lowest."""
+        if self.total and (now or time.monotonic() - self.last >= self.SECONDS):
+            found, self.last = desktop.memory_mb(), time.monotonic()
+            self.lowest = min(self.lowest, found[1]) if found else self.lowest
+
+    def as_data(self) -> dict | None:
+        """What the event says of it."""
+        self.look(now=True)
+        return {"total_mb": self.total, "free_mb": self.start, "lowest_free_mb": self.lowest} if self.total else None
+
+
+@dataclass(frozen=True)
+class Work:
+    """What a run is for, in the words of the status API.
+
+    kind is task, review, step, or release-check. step names what every run like it does, such as
+    review-build or hunt-look, so that they can be compared.
+    """
+
+    kind: str
+    step: str
+    task: str | None = None
+    round: int | None = None
+    look: str | None = None
+
+    @property
+    def data(self) -> dict:
+        """As the events have it."""
+        return {"kind": self.kind, "step": self.step, "task": self.task, "round": self.round, "look": self.look}
+
+
+def _attempt(
+    root: str, text: str, schema: str, model: str, tools: str, work: Work, number: int, max_turns: int
+) -> claude.Attempt:
+    """One process, reported while it runs and when it ends."""
+    run, memory, clock = uuid.uuid4().hex[:12], _Memory(), time.monotonic()
+    about = {"run": run, **work.data, "model": model, "attempt": number}
+    events.emit(root, "run.started", about)
+    shown = {"step": work.step, "task": work.task, "look": work.look, "model": model, "attempt": number}
+    activity.begin(root, run, type="agent", doing="Starting", **shown)
+
+    def on_step(words: str) -> None:
+        activity.doing(root, run, words)
+        memory.look()
+
+    try:
+        attempt = claude.start(root, text, schema, model, tools, work.kind, max_turns, on_step, run)
+    finally:
+        activity.end(root, run)
+    events.emit(
+        root,
+        "run.finished",
+        {
+            **about,
+            "outcome": attempt.result.get("outcome", "failed"),
+            "reason": None if attempt.ended == "reported" else attempt.ended,
+            "summary": attempt.result.get("summary", ""),
+            "seconds": round(time.monotonic() - clock, 1),
+            "turns": attempt.turns,
+            "tokens": attempt.tokens or dict.fromkeys(claude.TOKENS, 0),
+            "memory": memory.as_data(),
+        },
+    )
+    return attempt
+
+
+def run_agent(root: str, prompt: str, schema: str, model: str, label: str, work: Work, tools: str = ALL_TOOLS) -> Run:
+    """Runs the prompt to a result that fits the schema. label names the run in the terminal. See the module text."""
     chosen = settings.load(root)
     if chosen.get("keep_awake"):
         desktop.keep_awake()
@@ -94,39 +176,12 @@ def run_agent(root: str, prompt: str, schema: str, model: str, label: str, kind:
     notice = layout.load(root).notice()
     prompt = f"{prompt}\n\n{notice}" if notice else prompt
     waited, text = 0.0, prompt
-    feature = read_json(os.path.join(root, STATE)).get("feature", "").removesuffix(".md")
     while True:
-        if budget and tokens_used(root, feature) >= budget:
+        if budget and tokens_used(root) >= budget:
             return Run("failed", "budget", attempts=attempts, wait_seconds=waited)
         attempts += 1
-        started = events.emit(root, "run.started", {"label": label, "kind": kind, "model": model, "attempt": attempts})
-        activity.update(
-            root, run_label=label, run_kind=kind, run_model=model, run_started=started["time"],
-            run_attempt=attempts, step="Starting", waiting=None,
-        )  # fmt: skip
-        clock = time.monotonic()
-        attempt = claude.start(
-            root, text, schema, model, tools, kind, chosen.get("runs.max_turns"),
-            lambda step: activity.update(root, step=step),
-        )  # fmt: skip
+        attempt = _attempt(root, text, schema, model, tools, work, attempts, chosen.get("runs.max_turns"))
         ended = attempt.ended
-        events.emit(
-            root,
-            "run.finished",
-            {
-                "label": label,
-                "kind": kind,
-                "model": model,
-                "attempt": attempts,
-                "outcome": attempt.result.get("outcome", "failed"),
-                "reason": "" if ended == "reported" else ended,
-                "summary": attempt.result.get("summary", ""),
-                "seconds": round(time.monotonic() - clock, 1),
-                "turns": attempt.turns,
-                "tokens_read": attempt.tokens_read,
-                "tokens_written": attempt.tokens_written,
-            },
-        )
         wait_for_limit = chosen.get("usage_limit.action") == "wait" and limit_waits < chosen.get(
             "usage_limit.max_waits"
         )
@@ -135,10 +190,9 @@ def run_agent(root: str, prompt: str, schema: str, model: str, label: str, kind:
             pause = limit_wait_seconds(attempt.output, datetime.now())
             resume = datetime.now().astimezone() + timedelta(seconds=pause)
             say(f"{label} reached the usage limit. Waiting until about {resume:%H:%M}, then running it again.")
-            until = resume.isoformat(timespec="seconds")
-            pausing = {"reason": "usage_limit", "until": until}
-            activity.update(root, step="Waiting for the usage limit to reset", waiting=pausing)
-            events.emit(root, "run.waiting", {"label": label, **pausing})
+            pausing = {"reason": "usage_limit", "until": resume.isoformat(timespec="seconds")}
+            activity.update(root, pause=pausing)
+            events.emit(root, "run.paused", {**work.data, **pausing})
         elif ended == "interrupted" and retries < chosen.get("runs.retries"):
             retries += 1
             pause = RETRY_SECONDS
@@ -146,6 +200,7 @@ def run_agent(root: str, prompt: str, schema: str, model: str, label: str, kind:
         else:
             break
         time.sleep(pause)
+        activity.update(root, pause=None)
         waited += pause
         text = f"{prompt}\n\n{CUT_OFF_NOTICE}"
     changes = tuple(changed_workflow_files(before, workflow_files()))

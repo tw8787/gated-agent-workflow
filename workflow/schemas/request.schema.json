@@ -2,9 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "What the workflow waits for the user to do",
   "type": "object",
+  "description": "What the user has to do. At most one is open.",
   "properties": {
     "schema": {
-      "type": "integer"
+      "type": "integer",
+      "enum": [
+        2
+      ],
+      "description": "The version of the format."
     },
     "id": {
       "type": "string"
@@ -28,28 +33,19 @@
     },
     "message": {
       "type": "string",
-      "description": "What happened, and what is needed."
-    },
-    "choices": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
+      "description": "What happened, and what is needed. For display."
     },
     "command": {
-      "type": "string",
-      "description": "The Claude Code command that answers it. Empty when there is none."
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The Claude Code command that answers it. Null when there is none."
     },
     "opened": {
       "type": "string",
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}T"
-    },
-    "respond": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "description": "Reserved: how to answer from outside Claude Code. Always null for now."
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T",
+      "description": "When it was opened."
     }
   },
   "required": [
@@ -58,10 +54,7 @@
     "kind",
     "title",
     "message",
-    "choices",
     "command",
-    "opened",
-    "respond"
-  ],
-  "additionalProperties": false
+    "opened"
+  ]
 }

@@ -9,11 +9,11 @@ import os
 import re
 
 from workflow import SCHEMA_VERSION
-from workflow.adapters.base import BaseAdapter
+from workflow.adapters.base import BaseAdapter, SuiteResult
 from workflow.core.files import changed_paths, head, read_json, write_json
 from workflow.core.paths import PASSING_TESTS
 from workflow.pipeline import clean_copy
-from workflow.reporting import activity
+from workflow.reporting import suites
 from workflow.reporting.console import say
 
 
@@ -37,9 +37,12 @@ def load(root: str, adapter: BaseAdapter) -> frozenset:
     if known.get("commit") == head(root):
         return frozenset(known.get("passed", []))
     say("Running the full suite once, to know which tests pass before the work starts")
-    activity.update(root, activity="Running the full suite before the first task", step="Running tests")
     partial = bool(changed_paths(root))
-    suite = clean_copy.run_suite(root, adapter, "before") if partial else adapter.run_suite(root, "before")
+
+    def run(path: str = "") -> SuiteResult:
+        return suites.run(root, adapter, "before_work", "before", path)
+
+    suite = clean_copy.run_suite(root, adapter, "before", run) if partial else run()
     if suite.problem:
         say(f"Before the work, not every test passed: {suite.problem}")
     if suite.tests:  # a suite that could not run says nothing, so it is tried again

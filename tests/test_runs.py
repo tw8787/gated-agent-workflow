@@ -16,6 +16,7 @@ import scenarios as s
 from support import ProjectTest
 
 from workflow.adapters import command
+from workflow.agents import claude
 from workflow.agents.runner import limit_wait_seconds
 from workflow.core import desktop, reviews, schema
 from workflow.pipeline import release_check, test_support
@@ -146,7 +147,7 @@ class TaskTest(Case):
         noted = s.built(("added", ["src/new_1.py"]), found=["src/a.py leaks"])
         tasks, done = self.refused_once(s.build(1, result=noted), s.build(1))
         self.assertIn("- Found: src/a.py leaks", tasks)
-        self.assertFalse(done["timed"])
+        self.assertFalse(done["measured"])
 
     def test_a_suite_that_turns_green_by_itself_is_noted(self):
         commits = [("feat(thing): Add", ["src/new_1.py", "needs.txt"])]
@@ -468,6 +469,14 @@ class WaitTest(unittest.TestCase):
         ended = subprocess.Popen([sys.executable, "-c", ""])
         ended.wait()
         self.assertEqual(desktop.process_name(ended.pid), "")
+
+
+class DescribeTest(unittest.TestCase):
+    def test_a_path_outside_the_project_is_not_shown(self):
+        root = os.path.abspath("project")
+        for path, shown in ((os.path.join(root, "src", "a.py"), "src/a.py"), (os.path.abspath("else/b.py"), "b.py")):
+            words = claude.describe(root, {"name": "Read", "input": {"file_path": path}})
+            self.assertEqual(words, f"Reading {shown}")
 
 
 class SchemaTest(unittest.TestCase):

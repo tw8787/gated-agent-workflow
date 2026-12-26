@@ -14,9 +14,9 @@ import os
 import re
 
 from workflow import SCHEMA_VERSION
-from workflow.agents.runner import run_agent
+from workflow.agents.runner import Work, run_agent
 from workflow.core import desktop, layout, project, reviews, settings, state
-from workflow.core.files import changed_paths, current_branch, read_text, remove, write_json, write_text
+from workflow.core.files import changed_paths, current_branch, head, read_text, remove, write_json, write_text
 from workflow.core.paths import HANDOFF, REVIEWS, SPEC, TASKS, skill
 from workflow.core.tasks import add_task, has_work, read_tasks, set_status
 from workflow.pipeline import clean_copy, passing
@@ -25,7 +25,8 @@ from workflow.pipeline.lock import Locked, hold
 from workflow.pipeline.passing import family
 from workflow.pipeline.review import run_round
 from workflow.pipeline.stop import Stop
-from workflow.reporting import activity, events, requests
+from workflow.reporting import activity, committed, events, requests, suites
+from workflow.reporting.begin import begin
 from workflow.reporting.console import say
 
 CLEAN_COPY_TASK = "clean-copy"
@@ -56,11 +57,13 @@ class Pipeline:
 
     def step(self, name: str, instruction: str) -> dict:
         """Runs one skill in a fresh run. Returns its result. A step that stops leaves a note for the next try."""
-        activity.update(self.root, activity=instruction.split(".")[0], doing=name)
+        activity.update(self.root, doing=name)
         say(f"{name} started")
         model = settings.load(self.root).get("models.plan")
         note, title = os.path.join(self.root, HANDOFF), f"# Handoff note: {name}"
-        run = run_agent(self.root, STEP_PROMPT.format(instruction=instruction), "result-step", model, name, "step")
+        start, prompt = head(self.root), STEP_PROMPT.format(instruction=instruction)
+        run = run_agent(self.root, prompt, "result-step", model, name, Work("step", name))
+        committed.report(self.root, start, step=name)
         if run.outcome != "succeeded":
             found = "\n".join(run.result.get(part, "") for part in ("needs", "tried"))
             write_text(note, f"{title}\n\n{run.summary}\n{found}\n")
@@ -154,9 +157,14 @@ class Pipeline:
     def clean_copy_problem(self) -> str:
         """What fails in a clean copy of the last commit and not here, or "". Raises Stop when no test can run there."""
         say("Running the full suite in a clean copy")
-        activity.update(self.root, activity="Testing a clean copy", doing="task", step="Running tests")
+        activity.update(self.root, doing="task")
         adapter = project.load(self.root).adapter
-        suite = clean_copy.run_suite(self.root, adapter, "clean-copy")
+        suite = clean_copy.run_suite(
+            self.root,
+            adapter,
+            "clean-copy",
+            lambda copy: suites.run(self.root, adapter, "clean_copy", "clean-copy", copy),
+        )
         if not suite.tests:
             message = (
                 f"No test could run in a clean copy of the project: {suite.problem} The log is artifacts/clean-copy.log. "
@@ -183,7 +191,8 @@ class Pipeline:
             last, f"## Stopped: {reason}\n\n{problem}\n\n## Needed from the user\n\n{needs}\n"
         )
         set_status(self.root, last.id, f"Blocked - {reason}")
-        events.emit(self.root, "task.blocked", {"task": last.id, "title": last.goal, "reason": reason})
+        data = {"task": last.id, "title": last.goal, "code": "clean_copy", "message": problem}
+        events.emit(self.root, "task.blocked", data)
         raise Stop("unblock_task", f"{last.short_id} ({last.goal}): {reason}. {needs}")
 
     def user_review(self) -> None:
@@ -240,18 +249,15 @@ def run(root: str, window: bool = True) -> int:
         with hold(root):
             if window and chosen.get("status_window"):
                 desktop.open_window(root)
-            activity.update(root, reset=True, activity="Starting")
-            requests.close(root)
-            events.emit(root, "pipeline.started", {"pipeline": "feature"})
+            begin(root, "feature")
             stop = None
             try:
                 Pipeline(root).run()
             except Stop as reached:
                 stop = reached
             finally:
-                message = str(stop) if stop else "It ended with an error."
-                data = {"pipeline": "feature", "expected": bool(stop and stop.expected), "message": message}
-                events.emit(root, "pipeline.stopped", data)
+                outcome = "error" if not stop else "gate" if stop.expected else "blocked"
+                events.emit(root, "pipeline.stopped", {"work": "feature", "outcome": outcome})
     except Locked as error:  # the request on disk belongs to the pipeline that holds the lock
         print(error)
         return 1

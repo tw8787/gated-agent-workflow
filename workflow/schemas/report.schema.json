@@ -1,0 +1,522 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "What report --json prints",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "enum": [
+        2
+      ],
+      "description": "The version of the format."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "feature",
+        "release_check"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "description": "The feature, or the milestone."
+    },
+    "started": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T",
+      "description": "The first event."
+    },
+    "updated": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T",
+      "description": "The latest event."
+    },
+    "versions": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "workflow": {
+          "type": "string"
+        },
+        "claude_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "python": {
+          "type": "string"
+        },
+        "system": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow",
+        "claude_code",
+        "python",
+        "system"
+      ],
+      "description": "Those of the latest start."
+    },
+    "work": {
+      "type": "object",
+      "properties": {
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The time at least one agent was at work."
+        },
+        "runs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "step": {
+                "type": "string",
+                "description": "What every run like it does, such as build-task, review-build, or hunt-look. Runs of one step can be compared."
+              },
+              "runs": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Of all its runs together."
+              }
+            },
+            "required": [
+              "step",
+              "runs",
+              "seconds"
+            ]
+          }
+        }
+      },
+      "required": [
+        "seconds",
+        "runs",
+        "steps"
+      ]
+    },
+    "tokens": {
+      "type": "object",
+      "description": "cache_read is by far the largest, and counts least against a usage limit.",
+      "properties": {
+        "input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_written": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_read": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "input",
+        "cache_written",
+        "cache_read",
+        "output"
+      ]
+    },
+    "tasks": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "A task that was built again counts again."
+        },
+        "refused": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How often the check refused one."
+        }
+      },
+      "required": [
+        "completed",
+        "refused"
+      ]
+    },
+    "stops": {
+      "type": "array",
+      "description": "Each time the work could not go on without the user. Gates are not stops.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "unblock_task",
+              "unblock_release",
+              "fix_setup"
+            ]
+          },
+          "task": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The task that was blocked, if any."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "wrong_branch",
+              "run_committed",
+              "nothing_changed",
+              "protected_files",
+              "unlisted_tests",
+              "lint",
+              "tests_failed",
+              "tests_lost",
+              "commit_plan",
+              "nothing_to_build",
+              "uncommitted_work",
+              "blocked",
+              "needs_input",
+              "turn_limit",
+              "usage_limit",
+              "interrupted",
+              "budget",
+              "workflow_changed",
+              "plan_changed",
+              "commit_failed",
+              "clean_copy",
+              null
+            ],
+            "description": "Why it was blocked. Null when no task was."
+          },
+          "message": {
+            "type": "string",
+            "description": "For display."
+          }
+        },
+        "required": [
+          "time",
+          "kind",
+          "task",
+          "code",
+          "message"
+        ]
+      }
+    },
+    "refusals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T"
+          },
+          "task": {
+            "type": "string"
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "wrong_branch",
+              "run_committed",
+              "nothing_changed",
+              "protected_files",
+              "unlisted_tests",
+              "lint",
+              "tests_failed",
+              "tests_lost",
+              "commit_plan",
+              "nothing_to_build",
+              "uncommitted_work"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "time",
+          "task",
+          "attempt",
+          "code",
+          "message",
+          "tests"
+        ]
+      }
+    },
+    "pauses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "usage_limit"
+            ]
+          },
+          "until": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T"
+          }
+        },
+        "required": [
+          "time",
+          "reason",
+          "until"
+        ]
+      }
+    },
+    "cut_offs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "last_seen": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T"
+          },
+          "step": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "look": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "last_seen",
+          "step",
+          "task",
+          "look"
+        ]
+      }
+    },
+    "refused_actions": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How often a guardrail refused an agent something."
+    },
+    "findings": {
+      "type": "array",
+      "description": "The findings of the reviews.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "review": {
+            "type": "string"
+          },
+          "round": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "review",
+          "round",
+          "title",
+          "severity",
+          "verdict"
+        ]
+      }
+    },
+    "looks": {
+      "type": "array",
+      "description": "The looks of the release check, after their fixes.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "look": {
+            "type": "string"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "Such as bug, test, docs, or gap."
+                },
+                "where": {
+                  "type": "string",
+                  "description": "The file and line."
+                },
+                "status": {
+                  "type": "string",
+                  "description": "Such as open, done, rejected, blocked, or needs, for one that needs a decision."
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "where",
+                "status"
+              ]
+            }
+          }
+        },
+        "required": [
+          "look",
+          "findings"
+        ]
+      }
+    },
+    "breaks": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "tried": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "noticed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "tried",
+        "noticed"
+      ],
+      "description": "Of all bug hunts together."
+    },
+    "tests": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "suite_runs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "before",
+        "after",
+        "suite_runs"
+      ],
+      "description": "The size of the test suite."
+    },
+    "commits": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "lines": {
+      "type": "object",
+      "properties": {
+        "added": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "removed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "added",
+        "removed"
+      ]
+    },
+    "lowest_free_memory_mb": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    }
+  },
+  "required": [
+    "schema",
+    "kind",
+    "name",
+    "started",
+    "updated",
+    "versions",
+    "work",
+    "tokens",
+    "tasks",
+    "stops",
+    "refusals",
+    "pauses",
+    "cut_offs",
+    "refused_actions",
+    "findings",
+    "looks",
+    "breaks",
+    "tests",
+    "commits",
+    "lines",
+    "lowest_free_memory_mb"
+  ]
+}

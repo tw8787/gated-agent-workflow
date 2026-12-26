@@ -15,13 +15,15 @@ from workflow.core.files import read_text, remove
 class SuiteResult:
     """One run of the full test suite. problem is "" when it is green.
 
-    passed and skipped name the tests that ran and the ones that did not, as "<suite> :: <test>".
+    passed and skipped name the tests that ran and the ones that did not, as "<suite> :: <test>",
+    and failed the ones that did not pass.
     """
 
     tests: int
     problem: str
     passed: frozenset = frozenset()
     skipped: frozenset = frozenset()
+    failed: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -57,7 +59,7 @@ def read_junit(path: str, log: str) -> SuiteResult:
     passed = frozenset(name for key, name in names.items() if key not in bad) - skipped
     if cases and not passed and not failed:
         return SuiteResult(0, "Every test was skipped, which is not a pass.", passed, skipped)
-    return SuiteResult(tests, "Failing: " + "; ".join(failed) if failed else "", passed, skipped)
+    return SuiteResult(tests, "Failing: " + "; ".join(failed) if failed else "", passed, skipped, tuple(failed))
 
 
 class BaseAdapter:

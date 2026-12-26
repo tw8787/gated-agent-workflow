@@ -16,16 +16,18 @@ Every end is a request to the user (reporting/requests.py).
 import os
 import re
 import subprocess
+import time
 from dataclasses import dataclass
 
-from workflow.agents.runner import WHY_FAILED, run_agent
-from workflow.core import desktop, project, rules, settings, state
+from workflow.agents.runner import WHY_FAILED, Work, run_agent
+from workflow.core import desktop, looks, project, rules, settings, state
 from workflow.core.files import current_branch, git, head, read_text, remove, write_text
 from workflow.core.paths import RELEASE_CHECK as FOLDER
 from workflow.core.paths import skill
 from workflow.pipeline import clean_copy
 from workflow.pipeline.lock import Locked, hold
-from workflow.reporting import activity, events, requests
+from workflow.reporting import activity, committed, events, requests, suites
+from workflow.reporting.begin import begin
 from workflow.reporting.console import say
 
 SKILL = skill("release-check")
@@ -101,26 +103,18 @@ class ReleaseCheck:
             "rounds": int(value("Failed rounds", "0")),
         }
 
-    def finding_statuses(self, look: str) -> list[str]:
-        """The last Status word of every finding in a look's file."""
-        blocks = re.findall(r"^- F\d+ .*?(?=^- |^#|\Z)", read_text(self.path(f"{look}.md")), re.MULTILINE | re.DOTALL)
-        return [(re.findall(r"Status:[ \t]*([a-z]+)", block) or ["open"])[-1] for block in blocks]
-
     def next_step(self) -> Step:
         """The first thing not done, from the files on disk."""
-        looks = re.findall(
-            r"^- \[([ xX])\] ([a-z0-9-]+) looked[^\[\n]*\[([ xX])\] fixed[ \t]*(?:\S+[ \t]+(.*?))?[ \t]*$",
-            read_text(self.path("plan.md")),
-            re.MULTILINE,
-        )
-        if not looks:
+        planned = looks.read_plan(self.root)
+        if not planned:
             return Step("broken", "checks-fix", detail="plan.md lists no looks in the template's shape.")
-        for looked, name, fixed, systems in looks:
-            if looked == " ":
+        for look in planned:
+            name, systems = look.name, look.systems
+            if not look.looked:
                 return Step("look", f"{name}-look", name, systems)
-            if fixed != " ":
+            if look.fixed:
                 continue
-            statuses = self.finding_statuses(name)
+            statuses = [one["status"] for one in looks.findings(self.root, name)]
             if "blocked" in statuses:
                 return Step("broken", f"{name}-fix", name, detail=f"a finding in {name}.md is blocked.")
             if "open" in statuses:
@@ -164,8 +158,8 @@ class ReleaseCheck:
 
     def run_checks(self) -> None:
         """Runs every check and writes checks.md."""
-        commit, rounds = head(self.root), self.checks()["rounds"]
-        activity.update(self.root, activity="Release check: the scripted checks", step="Checking lint and leftovers")
+        commit, rounds, clock = head(self.root), self.checks()["rounds"], time.monotonic()
+        activity.update(self.root, doing="checks")
         say("scripted checks started")
         problems = [
             self.adapter.lint(self.adapter.source_files())[:2000],
@@ -174,14 +168,13 @@ class ReleaseCheck:
         ]
         counts = {}
         for variant in self.adapter.variants():
-            activity.update(self.root, step=f"Running the full suite: {variant.label}")
-            suite = self.adapter.run_suite(self.root, f"release-{variant.name}", **variant.options)
+            report = f"release-{variant.name}"
+            suite = suites.run(self.root, self.adapter, "release_check", report, **variant.options)
             counts[variant.label] = suite.tests
             problems.append(suite.problem and f"{variant.label}: {suite.problem}")
-        activity.update(self.root, step="Running the full suite in a clean clone")
         problem = clean_copy.make(self.root, self.adapter, self.clone)
         if not problem:
-            suite = self.adapter.run_suite(self.clone, "release-clone")
+            suite = suites.run(self.root, self.adapter, "release_check", "release-clone", self.clone)
             counts["a clean clone"] = suite.tests
             problem = suite.problem and f"a clean clone: {suite.problem}"
         problems.append(problem)
@@ -202,6 +195,8 @@ class ReleaseCheck:
             f"# Scripted checks\n\nStatus: {'Failed' if problems else 'Passed'}\nCommit: {commit}\nTests: {tests}\n"
             f"Failed rounds: {rounds + 1 if problems else 0}\n\n{body}\n",
         )
+        data = {"passed": not problems, "problems": len(problems), "seconds": round(time.monotonic() - clock, 1)}
+        events.emit(self.root, "checks.completed", data)
         say(
             f"scripted checks failed: {len(problems)} problems"
             if problems
@@ -233,6 +228,7 @@ class ReleaseCheck:
             text += (
                 f"\nSystems to hunt in: {step.systems}\nThe copy to experiment in and break: {self.clone}"
                 f"\nIts full suite: {command}"
+                "\nReport in `breaks` how many breaks you tried, and how many of them the tests noticed."
             )
         return text
 
@@ -274,12 +270,15 @@ class ReleaseCheck:
         if note:
             notice += f"\nAn earlier run stopped on this step. Follow the fix direction, and do not redo what was tried:\n{note}\n"
         say(f"{step.id} started ({model})")
-        activity.update(self.root, activity=f"Release check: {step.id}")
+        activity.update(self.root, doing=step.kind)
         before = head(self.root)
         prompt = PROMPT.format(
             skill=SKILL, id=step.id, instruction=self.instruction(step), notice=notice, folder=FOLDER
         )
-        run = run_agent(self.root, prompt, "result-step", model, step.id, "release-check")
+        name = looks.step_of(step.look, step.kind) if step.look else step.id
+        work = Work("release-check", name, look=step.look or None)
+        run = run_agent(self.root, prompt, "result-step", model, step.id, work)
+        committed.report(self.root, before, step=name, look=work.look)
         problem = self.problem_after(step, run, before)
         if problem:
             if self.handoff(step.id) in ("", note):
@@ -287,6 +286,11 @@ class ReleaseCheck:
             raise Stop(f"{step.id} stopped: {problem}")
         if note:
             remove(self.path("handoff-note.md"))
+        if step.look:
+            data = {"look": step.look, "findings": looks.findings(self.root, step.look)}
+            if step.kind == "look":
+                data["breaks"] = run.result.get("breaks")
+            events.emit(self.root, "look.completed" if step.kind == "look" else "look.fixed", data)
         if head(self.root) != before:
             has_remote = "origin" in git(self.root, "remote").split()
             push = ["git", "-C", self.root, "push", "origin", self.branch]
@@ -304,25 +308,35 @@ class ReleaseCheck:
             raise Stop(problem)
         try:
             with hold(self.root, wait_for_orphans=True):
-                activity.update(self.root, reset=True, activity="Release check")
-                requests.close(self.root)
-                events.emit(self.root, "pipeline.started", {"pipeline": "release-check"})
-                while True:
-                    step = self.next_step()
-                    if step.kind == "ready":
-                        return
-                    if step.kind == "broken":
-                        if not read_text(self.path("handoff-note.md")):
-                            self.write_handoff(step.id, step.detail)
-                        raise Stop(f"The release check stopped: {step.detail}")
-                    if step.kind == "tick":
-                        self.tick_fixed(step.look)
-                    elif step.kind == "checks":
-                        self.run_checks()
-                    else:
-                        self.run_step(step)
+                begin(self.root, "release_check")
+                outcome = "error"
+                try:
+                    self.go_on()
+                    outcome = "gate"
+                except Stop:
+                    outcome = "blocked"
+                    raise
+                finally:
+                    events.emit(self.root, "pipeline.stopped", {"work": "release_check", "outcome": outcome})
         finally:
             clean_copy.remove(self.clone)
+
+    def go_on(self) -> None:
+        """Does what is not done yet, one step at a time."""
+        while True:
+            step = self.next_step()
+            if step.kind == "ready":
+                return
+            if step.kind == "broken":
+                if not read_text(self.path("handoff-note.md")):
+                    self.write_handoff(step.id, step.detail)
+                raise Stop(f"The release check stopped: {step.detail}")
+            if step.kind == "tick":
+                self.tick_fixed(step.look)
+            elif step.kind == "checks":
+                self.run_checks()
+            else:
+                self.run_step(step)
 
 
 def run(root: str, window: bool = True) -> int:
@@ -342,8 +356,6 @@ def run(root: str, window: bool = True) -> int:
     except Stop as stop:
         kind, message = "unblock_release", str(stop)
     ready = kind == "approve_release"
-    data = {"pipeline": "release-check", "expected": ready, "message": message}
-    events.emit(root, "pipeline.stopped", data)
     request = requests.open_request(root, kind, message)
     say(f"{request['title']}. {message} Next: {request['command']}")
     return 0 if ready else 1

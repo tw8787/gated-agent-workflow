@@ -81,6 +81,21 @@ def cmd_events(options) -> int:
     return 0
 
 
+def cmd_report(options) -> int:
+    """Sum up how a feature or a release check went."""
+    from workflow.reporting import report  # noqa: PLC0415
+
+    try:
+        found = report.build(options.root, options.name, options.release_check)
+    except report.NothingLogged as nothing:
+        raise Unusable(str(nothing)) from nothing
+    if options.json:
+        _json(found)
+    else:
+        print(report.as_text(found))
+    return 0
+
+
 def cmd_settings(options) -> int:
     """Show the settings in force and where each comes from."""
     chosen = settings.load(options.root)
@@ -310,6 +325,12 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("--follow", action="store_true", help="go on with every new event, until Ctrl+C")
     one.add_argument("--last", type=int, default=50, help="how many past events to print first (default 50)")
     one.add_argument("--type", action="append", default=[], help="only this type; may be given again")
+    one = add("report", cmd_report)
+    one.add_argument(
+        "name", nargs="?", default="", help="a feature or, with --release-check, a milestone (default: the latest)"
+    )
+    one.add_argument("--release-check", action="store_true", help="the release check of a milestone, not a feature")
+    one.add_argument("--json", action="store_true", help="the whole report, for another program")
     one = add("settings", cmd_settings)
     one.add_argument("name", nargs="?", help="print only this setting's value")
     one.add_argument("--json", action="store_true")
