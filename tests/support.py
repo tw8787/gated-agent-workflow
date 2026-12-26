@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,14 +18,6 @@ CONFIG = {
 }
 
 
-def rmtree(path):
-    def writable(function, name, _):
-        os.chmod(name, 0o700)
-        function(name)
-
-    shutil.rmtree(path, onerror=writable)
-
-
 class ProjectTest(unittest.TestCase):
     """Gives each test self.root, an empty project. git_project() makes it a repository."""
 
@@ -34,7 +25,7 @@ class ProjectTest(unittest.TestCase):
         self.base = os.path.realpath(tempfile.mkdtemp(prefix="gaw-"))
         self.root = os.path.join(self.base, "project")
         os.makedirs(self.root)
-        self.addCleanup(rmtree, self.base)
+        self.addCleanup(harness.rmtree, self.base)
 
     def write(self, path, text):
         harness.write(self.root, path, text if isinstance(text, str) else json.dumps(text))
@@ -47,7 +38,12 @@ class ProjectTest(unittest.TestCase):
 
     def git_project(self, config=None):
         self.git("init", "-q", "-b", "main")
-        for name, value in (("user.name", "t"), ("user.email", "t@example.com"), ("core.autocrlf", "false")):
+        for name, value in (
+            ("user.name", "t"),
+            ("user.email", "t@example.com"),
+            ("core.autocrlf", "false"),
+            ("maintenance.auto", "false"),
+        ):
             self.git("config", name, value)
         self.write(".gitignore", "/.workflow/\n/artifacts/\n")
         self.write("workflow.json", {**CONFIG, **(config or {})})
