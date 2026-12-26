@@ -129,9 +129,9 @@ The following feature added persistent storage to a desktop application with abo
 | Work | 31 tasks in 65 agent runs, with a total running time of 2 hours and 49 minutes |
 | Reviews after the build | 7 serious findings, 4 of them behavior that no test covered |
 | User | Tried the feature twice, requested 2 small changes, and found no defects |
-| Stops | 6. One needed a decision. Four were refusals of correct work, which are now repaired without the user |
+| Stops | 6, at which the work waited for the user. One needed a decision. Four concerned correct work that a check had refused. Since then, another agent run repairs such work before the user is asked |
 
-The release check of the version that contains it then broke 1,031 rules in a copy of the code, one at a time. The tests noticed 90% of the breaks. It found and fixed 2 faults and added 30 tests, in 19 agent runs with a total running time of 2 hours.
+The release check of the version that contains it then put 1,031 deliberate faults into a copy of the application, one at a time, to see whether the tests notice them. They noticed 90%. It also found and fixed 2 real faults and added 30 tests, in 19 agent runs with a total running time of 2 hours.
 
 This is one feature in one project, not a benchmark.
 
