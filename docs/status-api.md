@@ -79,7 +79,7 @@ One JSON object on each line, oldest first. The [schema](../workflow/schemas/eve
 
 | Type | When | `data` |
 |---|---|---|
-| `pipeline.started` | Unattended work begins | `work`, `versions` |
+| `pipeline.started` | Unattended work begins | `work`, `versions`, `project` |
 | `pipeline.stopped` | Unattended work ends | `work`, `outcome` |
 | `pipeline.cut_off` | New work begins, and the work before it ended without `pipeline.stopped` | `work`, `step`, `task`, `look`, `last_seen` |
 | `stage.changed` | The stage changes | `from`, `to`, `by` |
@@ -98,6 +98,7 @@ One JSON object on each line, oldest first. The [schema](../workflow/schemas/eve
 | `look.completed` | A look of the release check ends | `look`, `findings`, `breaks` |
 | `look.fixed` | The findings of a look are dealt with | `look`, `findings` |
 | `checks.completed` | The final checks of the release check end | `passed`, `problems`, `seconds` |
+| `feedback.received` | The user tried the feature | `defects`, `gaps`, `change_requests` |
 | `request.opened` | An action is required from the user | `request` |
 | `request.closed` | The action was taken | `id`, `kind` |
 
@@ -114,6 +115,9 @@ At 5 MB the log is moved to `events.1.jsonl` and a new file is started. The comm
 | `report` | The latest feature |
 | `report feature-04-shopping-cart` | That feature |
 | `report --release-check` | The latest release check |
+| `report --all` | Every finished feature, and what is typical for each version of the workflow |
+
+`report --all --json` has a [schema](../workflow/schemas/overview.schema.json) of its own. For each version of the workflow it gives the median and the range of the time, runs, and refusals per task, and of the stops, serious findings, and defects found by the user per feature. It shows whether a version of the workflow does better than the one before. Features differ, so a few of them show a direction, not a result.
 
 Times are working times. How long something waited for the user is not reported.
 
