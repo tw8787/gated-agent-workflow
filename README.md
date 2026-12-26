@@ -126,12 +126,12 @@ The following feature added persistent storage to a desktop application with abo
 | | |
 |---|---|
 | Result | 2,800 lines of code, 4,700 lines of tests, and 100 commits |
-| Work | 31 tasks in 65 agent runs, which took 2 hours and 49 minutes |
+| Work | 31 tasks in 65 agent runs, with a total running time of 2 hours and 49 minutes |
 | Reviews after the build | 7 serious findings, 4 of them behavior that no test covered |
 | User | Tried the feature twice, requested 2 small changes, and found no defects |
 | Stops | 6. One needed a decision. Four were refusals of correct work, which are now repaired without the user |
 
-The release check of the version that contains it then broke 1,031 rules in a copy of the code, one at a time. The tests noticed 90% of the breaks. It found and fixed 2 faults and added 30 tests, in 19 agent runs and 2 hours.
+The release check of the version that contains it then broke 1,031 rules in a copy of the code, one at a time. The tests noticed 90% of the breaks. It found and fixed 2 faults and added 30 tests, in 19 agent runs with a total running time of 2 hours.
 
 This is one feature in one project, not a benchmark.
 
