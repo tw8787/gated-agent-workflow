@@ -363,6 +363,9 @@ class ReportTest(StatusCase):
         self.assertIn("Which color?", self.workflow("report", "feature-01-x").stdout)
 
     def test_a_release_check_since_the_last_feature(self):
+        suite = {"purpose": "x", "report": "x", "failed": 0, "skipped": 0, "failing": [], "problem": None, "seconds": 1}
+        self.stage("Build")
+        events.emit(self.root, "tests.finished", {**suite, "passed": 10})
         self.stage("Feature Closed")
         looked(self.root, "hunt-old")
         events.emit(self.root, "stage.changed", {"from": "Close", "to": "Feature Closed", "by": "skill"})
@@ -372,7 +375,9 @@ class ReportTest(StatusCase):
             events.emit(
                 self.root, "look.completed", {"look": "a", "findings": [], "breaks": {"tried": tried, "noticed": 4}}
             )
+        events.emit(self.root, "tests.finished", {**suite, "passed": 14})
         found = report.build(self.root, release_check=True)
+        self.assertEqual(found["tests"], {"before": 10, "after": 14, "suite_runs": 1})
         self.assertEqual((found["name"], found["work"]["runs"]), ("milestone-01-y", 2))
         self.assertEqual(found["breaks"], {"tried": 12, "noticed": 8})
         self.assertIn("12 tried, 8 noticed", report.as_text(found))
