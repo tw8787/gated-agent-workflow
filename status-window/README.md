@@ -2,9 +2,11 @@
 
 An optional program that displays the progress of the workflow in a terminal:
 
-- the current phase, and the steps of the feature that are complete
+- what is happening, and the steps of the feature that are complete
+- the parts of a review, the documentation, or the release check, with the time each usually takes
 - the task in progress, and the tasks that remain
-- pauses for usage limits, and when work continues
+- the time left, pauses for usage limits, and when work continues
+- work that was cut off, and how to continue it
 - the most recent results
 - any action required from the user
 
