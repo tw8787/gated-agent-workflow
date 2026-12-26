@@ -41,6 +41,7 @@ TYPES = (
     "look.completed",
     "look.fixed",
     "checks.completed",
+    "feedback.received",
     "request.opened",
     "request.closed",
 )

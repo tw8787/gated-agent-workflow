@@ -328,11 +328,18 @@ class ReportTest(StatusCase):
             ran(self.root, "review", seconds, round=1)
         why = {"code": "unlisted_tests", "message": "the run changed tests", "tests": ["test_a"]}
         events.emit(self.root, "task.refused", {"task": "task-01-a", "title": "A", "attempt": 1, "attempts": 3, **why})
+        ran(self.root, "task", 0, task="task-02-b", summary="Something else.")
+        ran(self.root, "task", 0, task="task-01-a", summary="Put it back.")
+        self.workflow("feedback", "--defects", "1", "--change-requests", "2")
         for passed in (10, 12):
             given = {"purpose": "task_check", "report": "x", "failed": 0, "skipped": 0, "failing": [], "problem": None}
             events.emit(self.root, "tests.finished", {**given, "passed": passed, "seconds": 1})
-        whose = {"task": "task-01-a", "step": "build-task", "look": None}
-        commits = {"commits": [{"id": "a", "subject": "feat(a): B"}], "files": 1, "lines": {"added": 5, "removed": 2}}
+        whose, few = {"task": "task-01-a", "step": "build-task", "look": None}, {"added": 5, "removed": 2}
+        commits = {
+            "commits": [{"id": "a", "subject": "feat(a): B"}],
+            "files": 1,
+            "lines": {**dict.fromkeys(("code", "tests", "documents"), few)},
+        }
         events.emit(self.root, "work.committed", {**whose, **commits})
         why = {"code": "needs_input", "message": "Which color?"}
         events.emit(self.root, "task.blocked", {"task": "task-01-a", "title": "A", **why})
@@ -342,22 +349,24 @@ class ReportTest(StatusCase):
         found = json.loads(self.workflow("report", "--json").stdout)
         self.assert_fits(found, "report")
         self.assertEqual(set(found), set(schema.load("report")["properties"]))
-        self.assertEqual((found["name"], found["work"]["runs"]), ("feature-01-x", 3))
+        self.assertEqual((found["name"], found["work"]["runs"]), ("feature-01-x", 5))
         self.assertLessEqual(found["work"]["seconds"], 101, "work side by side counts once")
-        self.assertEqual(found["tokens"], {"input": 3, "cache_written": 6, "cache_read": 300, "output": 15})
+        self.assertEqual(found["tokens"], {"input": 5, "cache_written": 10, "cache_read": 500, "output": 25})
         stops = [(one["task"], one["code"], one["message"]) for one in found["stops"]]
-        self.assertEqual(stops, [("task-01-a", "needs_input", "Red or blue?")])
+        self.assertEqual(stops, [("task-01-a", "needs_input", "Which color?")])
         self.assertEqual(found["refusals"][0]["tests"], ["test_a"])
+        self.assertEqual(found["refusals"][0]["repair"], "Put it back.")
+        self.assertEqual(found["feedback"], {"rounds": 1, "defects": 1, "gaps": 0, "change_requests": 2})
         self.assertEqual(found["tests"], {"before": 10, "after": 12, "suite_runs": 2})
-        self.assertEqual((found["commits"], found["lines"]), (1, {"added": 5, "removed": 2}))
+        self.assertEqual((found["commits"], found["lines"]["tests"]), (1, few))
         self.assertEqual(found["lowest_free_memory_mb"], 4000)
-        self.assertIn("Red or blue?", self.workflow("report", "feature-01-x").stdout)
+        self.assertIn("Which color?", self.workflow("report", "feature-01-x").stdout)
 
     def test_a_release_check_since_the_last_feature(self):
         self.stage("Feature Closed")
         looked(self.root, "hunt-old")
         events.emit(self.root, "stage.changed", {"from": "Close", "to": "Feature Closed", "by": "skill"})
-        events.emit(self.root, "pipeline.started", {"work": "release_check", "versions": {}})
+        events.emit(self.root, "pipeline.started", {"work": "release_check", "versions": {}, "project": None})
         looked(self.root, "hunt-saves")
         for tried in (5, 7):
             events.emit(
@@ -368,8 +377,55 @@ class ReportTest(StatusCase):
         self.assertEqual(found["breaks"], {"tried": 12, "noticed": 8})
         self.assertIn("12 tried, 8 noticed", report.as_text(found))
 
+    def feature(self, number, version, tasks, seconds, defects=None):
+        """Logs a finished feature."""
+        name = f"feature-{number:02d}-x.md"
+        self.stage("Build", feature=name)
+        events.emit(
+            self.root, "pipeline.started", {"work": "feature", "versions": {"workflow": version}, "project": None}
+        )
+        for task in range(tasks):
+            ran(self.root, "task", seconds, task=f"task-{task}")
+            events.emit(self.root, "task.completed", {"task": f"task-{task}"})
+        if defects is not None:
+            events.emit(self.root, "feedback.received", {"defects": defects, "gaps": 0, "change_requests": 0})
+        self.stage("Close", feature=name)
+        events.emit(self.root, "stage.changed", {"from": "Documentation", "to": "Close", "by": "pipeline"})
+
+    def test_all_features_by_version(self):
+        with mock.patch.object(estimate, "worked", lambda runs: sum(one["data"]["seconds"] for one in runs)):
+            self.feature(1, "0.1.0", 2, 120)
+            for number, seconds, defects in ((2, 60, 0), (3, 120, 3), (4, 240, 1)):
+                self.feature(number, "0.2.0", 4, seconds, defects)
+            self.stage("Build", feature="feature-05-x.md")
+            ran(self.root, "task", 60)
+            found = report.overview(self.root)
+        self.assert_fits(found, "overview")
+        self.assertEqual(
+            [one["name"][8:10] for one in found["features"]], ["01", "02", "03", "04"], "5 is not finished"
+        )
+        first, second = found["versions"]
+        self.assertEqual((first["workflow"], first["features"]), ("0.1.0", 1))
+        self.assertIsNone(first["typical"]["defects_found_by_user"], "never recorded is not none found")
+        spread = {"median": 2.0, "low": 1.0, "high": 4.0, "features": 3}
+        self.assertEqual(second["typical"]["minutes_per_task"], spread)
+        self.assertEqual(second["typical"]["defects_found_by_user"]["high"], 3)
+        shown = report.overview_text(found)
+        for part in ("Workflow 0.2.0: 3 features", "2.0   (1.0 to 4.0, 3 features)", "a direction, not a result"):
+            self.assertIn(part, shown)
+
+    def test_feedback_needs_an_open_feature(self):
+        self.stage("Feature Closed")
+        self.assertEqual(self.workflow("feedback").returncode, 2)
+        self.stage("User Review")
+        self.assertEqual(self.workflow("feedback", "--gaps", "-1").returncode, 2)
+        self.assertEqual(self.workflow("feedback", "--gaps", "1").returncode, 0)
+        found = events.read(self.root, "feedback.received")
+        self.assertEqual([one["data"]["gaps"] for one in found], [1])
+        self.assertEqual(schema.event_problems(found[0]), [])
+
     def test_what_was_never_logged(self):
-        for command in (("report",), ("report", "feature-09-z"), ("report", "--release-check")):
+        for command in (("report",), ("report", "feature-09-z"), ("report", "--release-check"), ("report", "--all")):
             result = self.workflow(*command)
             self.assertEqual(result.returncode, 2)
             self.assertIn("The log holds no", result.stdout)

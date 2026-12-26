@@ -70,6 +70,12 @@ The pipeline reviews the changed sections, and then brings the tasks in line.
 
 Record the answer to each open question: `reviews <kind> answer <id> "<answer>"`. When a question was about a decision of the spec that was never recorded, and they want it, invoke `record-decision`, and commit it as `docs(decisions): Record <the title>`.
 
+Record what they found by using the feature this round, also when it was nothing. Do not count the questions of a review or the faults a run noted:
+
+```
+python .claude/workflow feedback --defects <n> --gaps <n> --change-requests <n>
+```
+
 | What happened | Before | Move to |
 |---|---|---|
 | Something major | | `stage --to "Tasks"` |

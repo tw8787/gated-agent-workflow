@@ -25,7 +25,7 @@ Claude never passes these on its own: the answers while planning; approving the 
 ## Files
 
 - `workflow.json`: how this project tests and lints, its conventions, its protected paths, its settings, and its own places and branch names when they are not the ones below.
-- `.workflow/`: working files, not in git. `spec.md`, `tasks.md`, and `reviews/` belong to one feature and are deleted when it closes. `logs/` stays.
+- `.workflow/`: working files, not in git. `spec.md`, `tasks.md`, and `reviews/` belong to one feature and are deleted when it closes. `logs/` stays: `report` sums up a feature, and `report --all` compares them.
 - `docs/milestones/`, `docs/features/`: what was planned. A feature document is never edited after `add-feature`. The spec wins over it, and then the documentation.
 - `docs/documentation/`, `docs/system-map.md`: what is built.
 - `docs/decisions.md`: only what someone who reads the documentation and the code would undo by mistake. Read its index, then search the file for the names the work touches.
