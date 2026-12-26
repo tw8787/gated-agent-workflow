@@ -29,7 +29,7 @@ Do not fix the code here, however small the fix is: the next run does it, test f
 Then, in this order:
 
 1. Add the direction, in the user's own words, to the note under `## Direction from the user`. The next run reads it. If there is no note for this task, write one that begins with the task's full id.
-2. If the direction lets the task change an existing test, add that test to the task's Tests line, and every other test that uses a helper the change touches.
+2. If the direction lets the task change an existing test, add that test to the task's Tests line, and every other test that uses a helper or a value the change touches: `python .claude/workflow affected-tests <file> <name>` lists them.
 3. Set the task's Status to `To do`. Change nothing else in the list. The pipeline deletes the note when the task is done.
 
 ## 3. Start the pipeline

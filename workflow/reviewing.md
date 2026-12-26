@@ -43,7 +43,7 @@ The severity is yours to correct. A round that accepts something blocking is fol
 The reviews of the build and the documentation apply a finding by adding a task at the end of `.workflow/tasks.md`, in the format of the tasks already there, with every field they have:
 
 - the next number, `Status: To do`, and `Depends on: none` unless it needs another fix;
-- an Acceptance that says what will be true, the tests that prove it, and the documents it changes;
+- an Acceptance that says what will be true, the tests that prove it, and the documents it changes. When a helper or a value that existing tests share has to change, name each test that `python .claude/workflow affected-tests <file> <name>` lists;
 - a line `- Feedback (1): review, round <n>: <the findings>`.
 
 Findings in one system share a task. All findings that change only documents share one task, whatever they touch: a task costs a full run of the tests, which says nothing about a list entry. A minor finding that only asks for a test gets no task: its verdict is the record.

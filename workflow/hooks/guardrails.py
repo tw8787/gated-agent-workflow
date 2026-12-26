@@ -32,7 +32,7 @@ NEVER_IN_A_RUN = re.compile(
 CLEAN_IGNORED = re.compile(r"\bgit\b[^|;&\n]*\bclean\b[^|;&\n]*\s-[A-Za-z]*[xX]", re.IGNORECASE)
 # The workflow's own command names .claude/ and changes nothing there.
 OWN_COMMAND = re.compile(r"python3?\s+[\"']?\.claude[/\\]workflow[\"']?\s+([a-z-]+)", re.IGNORECASE)
-RUN_COMMANDS = ("test", "lint", "status", "reviews", "commit")
+RUN_COMMANDS = ("test", "lint", "affected-tests", "status", "reviews", "commit")
 CHANGES_HISTORY = re.compile(
     r"\bgit(\s+-[Cc]\s+\S+|\s+--?[\w-]+(=\S+)?)*\s+"
     r"(commit|push|merge|rebase|cherry-pick|revert|am|update-ref|commit-tree)(?![\w-])",

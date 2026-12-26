@@ -1,6 +1,7 @@
 """The parts that stand alone: adapters, commits, publishing, settings."""
 
 import argparse
+import json
 import os
 import shutil
 import stat
@@ -352,6 +353,33 @@ class CommandTest(ProjectTest):
             with mock.patch.object(clean_copy.shutil, "rmtree", held_at_first):
                 clean_copy.remove(copy)
         self.assertFalse(os.path.exists(copy))
+
+    def test_the_tests_a_change_touches_are_listed(self):
+        rules = {"command": {"test": ["x"], "test_files": r"^tests/", **SPLIT}}
+        self.git_project(rules)
+        self.write("tests/test_x.py", ProtectedTestsTest.AROUND)
+        for names, found in (
+            (["LIMIT"], "test_a"),
+            (["ROWS", "box"], "test_b\ntest_a"),
+            (["test_a", "box"], "test_a"),
+        ):
+            with self.subTest(names):
+                result = self.workflow("affected-tests", "tests/test_x.py", *names)
+                self.assertEqual((result.returncode, result.stdout.strip()), (0, found))
+        self.write("src/a.py", "")
+        for arguments in (("tests/test_x.py", "other"), ("tests/no.py", "box"), ("src/a.py", "box")):
+            self.assertEqual(self.workflow("affected-tests", *arguments).returncode, 2, arguments)
+        whole = {**json.loads(self.read("workflow.json")), "command": {"test": ["x"], "test_files": "^tests/"}}
+        self.write("workflow.json", whole)
+        self.assertIn("names the file itself", self.workflow("affected-tests", "tests/test_x.py", "box").stdout)
+
+    def test_what_is_listed_is_what_the_check_asks_for(self):
+        adapter = command.Adapter(self.root, {"test": ["pytest"], **SPLIT})
+        for name, old, new in (("LIMIT", "LIMIT = 5", "LIMIT = 6"), ("box", "return [1]", "return []")):
+            listed = ", ".join(task_check.tests_using(adapter, ProtectedTestsTest.AROUND, name))
+            with self.subTest(name):
+                after = ProtectedTestsTest.AROUND.replace(old, new)
+                self.assertEqual(ProtectedTestsTest.changes(self, after, listed, SPLIT, ProtectedTestsTest.AROUND), [])
 
     def test_a_folder_that_is_no_project(self):
         result = self.workflow("test")
