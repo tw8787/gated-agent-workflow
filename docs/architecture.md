@@ -22,7 +22,7 @@ The command `run` performs the unattended work between two gates. It determines 
 
 ## Task verification
 
-A task run writes the tests, the code, and the documentation, and proposes commits. The pipeline then performs these checks in order. The first failure blocks the task. Before them, it compares the spec and the tasks with their state before the run: a run may only note faults there, and any other change is undone and blocks the task.
+A task run writes the tests, the code, and the documentation, and proposes commits. The pipeline then performs these checks in order and refuses the work at the first failure. Before them, it compares the spec and the tasks with their state before the run: a run may only note faults there, and any other change is undone and blocks the task.
 
 1. The feature branch is checked out, and the run made no commits.
 2. Files were changed, and none of them is protected.
@@ -30,6 +30,8 @@ A task run writes the tests, the code, and the documentation, and proposes commi
 4. Lint and format checks pass.
 5. The full test suite passes and contains at least one test. Every test that passed before the task still runs, unless the task lists it.
 6. The proposed commits contain every changed file exactly once, have the required format, and separate documentation from code.
+
+A refused task goes to another run together with the reason, and all checks are performed again. After three refused attempts the task is blocked and the user is asked. The checks do not change between attempts, and a run cannot extend the list of tests its task may change. The following block a task at once: a change to the spec, the tasks, or a protected file, commits made by the run, another branch, and a task with nothing to build. When a failing suite passes in the next attempt although no file changed, the pipeline records this for the user's review.
 
 The pipeline makes the commits only after every check has passed. The project's own Git hooks run as usual. The reason for a blocked task is recorded in `.workflow/handoff-note.md`.
 

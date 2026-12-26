@@ -61,6 +61,7 @@ One JSON object on each line, oldest first. [Schema](../workflow/schemas/event.s
 | `run.finished` | An agent run ends | the same, and `outcome`, `reason`, `summary`, `seconds`, `turns`, `tokens_read`, `tokens_written` |
 | `run.waiting` | A run waits for a usage limit | `label`, `reason`, `until` |
 | `task.started` | A task begins | `task`, `title`, `resumed` |
+| `task.refused` | The check refused the work of a run, and another run repairs it | `task`, `title`, `reason`, `attempt`, `attempts` |
 | `task.completed` | The task passed every check and was committed | `task`, `title`, `summary`, `tests`, `seconds` |
 | `task.blocked` | The task requires the user | `task`, `title`, `reason` |
 | `review.started` | A round of a review begins | `review`, `round`, `reviewers` |
