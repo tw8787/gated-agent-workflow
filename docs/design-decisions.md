@@ -20,7 +20,17 @@ Most agent workflows depend on the model to follow its instructions and to repor
 
 **Reason:** the most damaging failure is an agent that passes a test by weakening it, because the result looks like a passing suite.
 
-**Cost:** a task that needs to change an unlisted test stops and waits for the user, even when the change is correct.
+**Cost:** a task that needs to change an unlisted test is refused, even when the change is correct. When another run finds no way without the change, the task waits for the user.
+
+## Checks compare with a recorded state
+
+**Common approach:** the work is accepted when the tests pass and the linter reports nothing.
+
+**This workflow:** the pipeline records what holds before an agent starts: which tests pass, what the spec and the tasks say, and what a review has seen. Afterwards it compares the work with that record. The files that decide how work is judged, such as linter settings, cannot be changed by the agent whose work is judged.
+
+**Reason:** passing tests show little when the agent can also change the tests, their settings, or its own task. The pipeline's own tests therefore simulate agents that do so: they [weaken tests, switch them off from another file, and rewrite the plan](../tests/test_runs.py), and each attempt must be refused.
+
+**Cost:** legitimate changes to tests must be planned. The comparison protects only what the tests cover, so finding missing tests remains the work of the reviews and the release check.
 
 ## Authors do not review their work
 
