@@ -11,6 +11,7 @@ after all the same, and writes down what they report.
 """
 
 import os
+import re
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -18,7 +19,7 @@ from datetime import datetime
 from workflow import SCHEMA_VERSION
 from workflow.agents.runner import READ_TOOLS, Run, Work, run_agent
 from workflow.core import layout, project, reviews, settings, state
-from workflow.core.files import added_limitations, changed_files, read_text, work_fingerprint, write_json
+from workflow.core.files import added_limitations, changed_files, read_json, read_text, work_fingerprint, write_json
 from workflow.core.paths import LOGS, SPEC, TASKS, skill
 from workflow.pipeline import test_support
 from workflow.pipeline.stop import Stop
@@ -27,6 +28,7 @@ from workflow.reporting.console import say
 
 SKILLS = {name: skill(f"review-{name}") for name in reviews.KINDS}
 GUIDE = ".claude/workflow/reviewing.md"
+SOURCE = re.compile(r"reviewer (\d+) finding (\d+)")
 
 REVIEWER_PROMPT = """\
 You are reviewer {number} of {count} in round {round} of the review of the {kind}.
@@ -152,6 +154,21 @@ def _run_round(root: str, kind: str, number: int) -> list[dict]:
     return verdicts
 
 
+def _as_logged(root: str, kind: str, number: int, verdict: dict) -> dict:
+    """A verdict for the event log, with who found it, of what kind it is, and where. The review's files are deleted later."""
+    sources = [(int(who), int(which)) for one in verdict["sources"] for who, which in SOURCE.findall(one)]
+    found = {}
+    for who, which in sources[:1]:
+        path = os.path.join(reviews.folder(root, kind), f"round-{number}-reviewer-{who}.json")
+        findings = read_json(path).get("findings", [])
+        found = findings[which - 1] if 0 < which <= len(findings) else {}
+    return {
+        **{name: verdict[name] for name in ("title", "severity", "verdict")},
+        **{name: found.get(name) for name in ("category", "where")},
+        "found_by": sorted({who for who, _ in sources}),
+    }
+
+
 def run_round(root: str, kind: str) -> None:
     """Runs the next round, and ends the review when it is the last. Raises Stop when it fails."""
     chosen = settings.load(root)
@@ -173,7 +190,7 @@ def run_round(root: str, kind: str) -> None:
     blocking = sum(one["verdict"] == "accepted" and one["severity"] == "blocking" for one in verdicts)
     if blocking == 0 or number >= last:
         reviews.finish(root, kind, "max_rounds" if blocking else "clean")
-    findings = [{name: one[name] for name in ("title", "severity", "verdict")} for one in verdicts]
+    findings = [_as_logged(root, kind, number, one) for one in verdicts]
     data = {"review": kind, "round": number, "result": reviews.result(root, kind) or None, "findings": findings}
     events.emit(root, "review.completed", data)
     found = f"{count['accepted']} accepted ({blocking} blocking), {count['rejected']} rejected"

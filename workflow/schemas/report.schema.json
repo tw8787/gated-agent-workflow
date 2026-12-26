@@ -134,13 +134,39 @@
         "output"
       ]
     },
+    "project": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "code_lines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "test_lines": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "code_lines",
+        "test_lines"
+      ],
+      "description": "The size of the project before the work. Null when its adapter names no source files."
+    },
     "tasks": {
       "type": "object",
       "properties": {
         "completed": {
           "type": "integer",
           "minimum": 0,
-          "description": "A task that was built again counts again."
+          "description": "Each task once."
+        },
+        "rebuilt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How often one was built again, for a finding or for feedback."
         },
         "refused": {
           "type": "integer",
@@ -150,6 +176,7 @@
       },
       "required": [
         "completed",
+        "rebuilt",
         "refused"
       ]
     },
@@ -263,6 +290,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "repair": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the next run said it did about it. For display."
           }
         },
         "required": [
@@ -271,7 +305,8 @@
           "attempt",
           "code",
           "message",
-          "tests"
+          "tests",
+          "repair"
         ]
       }
     },
@@ -364,6 +399,26 @@
           },
           "verdict": {
             "type": "string"
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "where": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "found_by": {
+            "type": "array",
+            "description": "The numbers of the reviewers who found it.",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         },
         "required": [
@@ -371,7 +426,10 @@
           "round",
           "title",
           "severity",
-          "verdict"
+          "verdict",
+          "category",
+          "where",
+          "found_by"
         ]
       }
     },
@@ -473,19 +531,92 @@
     },
     "lines": {
       "type": "object",
+      "description": "By kind of file. A document is not code.",
       "properties": {
-        "added": {
+        "code": {
+          "type": "object",
+          "properties": {
+            "added": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "removed": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "added",
+            "removed"
+          ]
+        },
+        "tests": {
+          "type": "object",
+          "properties": {
+            "added": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "removed": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "added",
+            "removed"
+          ]
+        },
+        "documents": {
+          "type": "object",
+          "properties": {
+            "added": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "removed": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "added",
+            "removed"
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "tests",
+        "documents"
+      ]
+    },
+    "feedback": {
+      "type": "object",
+      "description": "What the user found by using the feature.",
+      "properties": {
+        "rounds": {
           "type": "integer",
           "minimum": 0
         },
-        "removed": {
+        "defects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gaps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "change_requests": {
           "type": "integer",
           "minimum": 0
         }
       },
       "required": [
-        "added",
-        "removed"
+        "rounds",
+        "defects",
+        "gaps",
+        "change_requests"
       ]
     },
     "lowest_free_memory_mb": {
@@ -505,6 +636,7 @@
     "versions",
     "work",
     "tokens",
+    "project",
     "tasks",
     "stops",
     "refusals",
@@ -517,6 +649,7 @@
     "tests",
     "commits",
     "lines",
+    "feedback",
     "lowest_free_memory_mb"
   ]
 }

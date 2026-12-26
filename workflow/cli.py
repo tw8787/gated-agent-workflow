@@ -81,18 +81,36 @@ def cmd_events(options) -> int:
     return 0
 
 
+def cmd_feedback(options) -> int:
+    """Record how many defects, gaps, and change requests the user found by using the feature."""
+    from workflow.reporting import events  # noqa: PLC0415
+
+    if events.place(options.root)["feature"] is None:
+        raise Unusable("No feature is open.")
+    counts = {"defects": options.defects, "gaps": options.gaps, "change_requests": options.change_requests}
+    if min(counts.values()) < 0:
+        raise Unusable("A count is not below 0.")
+    events.emit(options.root, "feedback.received", counts)
+    print("Recorded: " + ", ".join(f"{count} {name.replace('_', ' ')}" for name, count in counts.items()) + ".")
+    return 0
+
+
 def cmd_report(options) -> int:
-    """Sum up how a feature or a release check went."""
+    """Sum up how a feature, a release check, or all features went."""
     from workflow.reporting import report  # noqa: PLC0415
 
     try:
-        found = report.build(options.root, options.name, options.release_check)
+        found = (
+            report.overview(options.root)
+            if options.all
+            else report.build(options.root, options.name, options.release_check)
+        )
     except report.NothingLogged as nothing:
         raise Unusable(str(nothing)) from nothing
     if options.json:
         _json(found)
     else:
-        print(report.as_text(found))
+        print(report.overview_text(found) if options.all else report.as_text(found))
     return 0
 
 
@@ -325,7 +343,17 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("--follow", action="store_true", help="go on with every new event, until Ctrl+C")
     one.add_argument("--last", type=int, default=50, help="how many past events to print first (default 50)")
     one.add_argument("--type", action="append", default=[], help="only this type; may be given again")
+    one = add("feedback", cmd_feedback)
+    for name, about in (
+        ("defects", "contradicts what was decided, or breaks"),
+        ("gaps", "nobody had decided"),
+        ("change-requests", "works as decided"),
+    ):
+        one.add_argument(
+            f"--{name}", type=int, default=0, metavar="N", help=f"how many things the user found that {about}"
+        )
     one = add("report", cmd_report)
+    one.add_argument("--all", action="store_true", help="every finished feature, and what is typical for each version")
     one.add_argument(
         "name", nargs="?", default="", help="a feature or, with --release-check, a milestone (default: the latest)"
     )

@@ -31,6 +31,10 @@ Commits follow the rules the workflow applies to every project, which are define
 - Files in `docs/` are committed separately from code. One commit contains one logical change.
 - The body explains the reason in a sentence or two, wrapped at 72 characters.
 
+## Measuring
+
+Judge a change to the workflow by `python .claude/workflow report --all` in a project that uses it, before and after. [The status API](docs/status-api.md#report) describes the numbers, and the README takes its own from there.
+
 ## Releases
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a breaking change increments the minor version.

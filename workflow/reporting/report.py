@@ -1,20 +1,23 @@
 """How a feature or a release check went, summed up from the event log alone.
 
-`report --json` prints it. docs/status-api.md describes it, and
+`report --json` prints it, and `report --all --json` what is typical for the finished features. docs/status-api.md describes it, and
 schemas/report.schema.json gives its shape. Times are times of work: how long
 something waited for the user is not part of it.
 """
 
 from collections import Counter
+from statistics import median
 from textwrap import shorten
 
 from workflow import API_VERSION
 from workflow.reporting import estimate, events
+from workflow.reporting.committed import KINDS
 
 TOKENS = ("input", "cache_written", "cache_read", "output")
 RELEASE_STAGE = "Feature Closed"
 STOPS = ("unblock_task", "unblock_release", "fix_setup")
 TEXT_WIDTH = 150
+FEW = 5  # features below which a typical value says little
 
 
 class NothingLogged(Exception):
@@ -64,7 +67,7 @@ def _tests(found: list[dict]) -> dict | None:
 
 
 def _stops(found: list[dict]) -> list[dict]:
-    """Each time the work could not go on without the user, with the task and the code of what blocked it."""
+    """Each time the work could not go on without the user, with the task and why it was blocked."""
     stops, blocked = [], {}
     for one in found:
         if one["type"] in ("pipeline.started", "task.blocked"):
@@ -72,8 +75,33 @@ def _stops(found: list[dict]) -> list[dict]:
         elif one["type"] == "request.opened" and one["data"]["request"]["kind"] in STOPS:
             request = one["data"]["request"]
             why = {"task": blocked.get("task"), "code": blocked.get("code")}
-            stops.append({"time": one["time"], "kind": request["kind"], **why, "message": request["message"]})
+            message = blocked.get("message") or request["message"]
+            stops.append({"time": one["time"], "kind": request["kind"], **why, "message": message})
     return stops
+
+
+def _refusals(found: list[dict]) -> list[dict]:
+    """Each refusal of the check, with what the run after it said it did about it."""
+    refusals = []
+    for index, one in enumerate(found):
+        if one["type"] != "task.refused":
+            continue
+        given = one["data"]
+        after = (
+            later["data"]["summary"]
+            for later in found[index:]
+            if later["type"] == "run.finished" and later["data"]["task"] == given["task"]
+        )
+        what = {key: given[key] for key in ("task", "attempt", "code", "message", "tests")}
+        refusals.append({"time": one["time"], **what, "repair": next(after, None)})
+    return refusals
+
+
+def _lines(committed: list[dict]) -> dict:
+    return {
+        kind: {name: sum(one["lines"][kind][name] for one in committed) for name in ("added", "removed")}
+        for kind in KINDS
+    }
 
 
 def build(root: str, name: str = "", release_check: bool = False) -> dict:
@@ -86,22 +114,25 @@ def build(root: str, name: str = "", release_check: bool = False) -> dict:
     runs = [one for one in found if one["type"] == "run.finished"]
     committed, memory = data("work.committed"), [one["data"]["memory"] for one in runs if one["data"]["memory"]]
     breaks = [one["breaks"] for one in data("look.completed") if one["breaks"]]
-    versions = [one["versions"] for one in data("pipeline.started")]
+    starts, built = data("pipeline.started"), {one["task"] for one in data("task.completed")}
+    feedback = data("feedback.received")
     return {
         "schema": API_VERSION,
         "kind": "release_check" if release_check else "feature",
         "name": chosen,
         "started": found[0]["time"],
         "updated": found[-1]["time"],
-        "versions": versions[-1] if versions else None,
+        "versions": starts[-1]["versions"] if starts else None,
+        "project": starts[0].get("project") if starts else None,
         "work": {"seconds": round(estimate.worked(runs)), "runs": len(runs), "steps": _steps(runs)},
         "tokens": {name: sum(one["data"]["tokens"][name] for one in runs) for name in TOKENS},
-        "tasks": {"completed": len(data("task.completed")), "refused": len(data("task.refused"))},
+        "tasks": {
+            "completed": len(built),
+            "rebuilt": len(data("task.completed")) - len(built),
+            "refused": len(data("task.refused")),
+        },
         "stops": _stops(found),
-        "refusals": [
-            {key: one[key] for key in ("time", "task", "attempt", "code", "message", "tests")}
-            for one in data("task.refused")
-        ],
+        "refusals": _refusals(found),
         "pauses": [{key: one[key] for key in ("time", "reason", "until")} for one in data("run.paused")],
         "cut_offs": [
             {key: one[key] for key in ("last_seen", "step", "task", "look")} for one in data("pipeline.cut_off")
@@ -116,9 +147,92 @@ def build(root: str, name: str = "", release_check: bool = False) -> dict:
         "breaks": {name: sum(one[name] for one in breaks) for name in ("tried", "noticed")} if breaks else None,
         "tests": _tests(found),
         "commits": sum(len(one["commits"]) for one in committed),
-        "lines": {name: sum(one["lines"][name] for one in committed) for name in ("added", "removed")},
+        "lines": _lines(committed),
+        "feedback": {
+            "rounds": len(feedback),
+            **{name: sum(one[name] for one in feedback) for name in ("defects", "gaps", "change_requests")},
+        },
         "lowest_free_memory_mb": min((one["lowest_free_mb"] for one in memory), default=None),
     }
+
+
+def _finished(log: list[dict]) -> list[str]:
+    """The features that reached the end of their documentation, oldest first."""
+    done = [one["feature"] for one in log if one["type"] == "stage.changed" and one["data"]["to"] == "Close"]
+    return list(dict.fromkeys(name for name in done if name))
+
+
+def _measures(report: dict) -> dict:
+    """The numbers of a feature that can be compared with another one. Sizes differ, so work is given for each task."""
+    tasks = report["tasks"]["completed"]
+    verdicts = [one["severity"] for one in report["findings"] if one["verdict"] == "accepted"]
+    return {
+        "tasks": tasks,
+        "minutes_per_task": round(report["work"]["seconds"] / 60 / tasks, 1) if tasks else None,
+        "runs_per_task": round(report["work"]["runs"] / tasks, 1) if tasks else None,
+        "refusals_per_task": round(report["tasks"]["refused"] / tasks, 2) if tasks else None,
+        "stops": len(report["stops"]),
+        "serious_findings": verdicts.count("blocking"),
+        "defects_found_by_user": report["feedback"]["defects"] if report["feedback"]["rounds"] else None,
+        "gaps_found_by_user": report["feedback"]["gaps"] if report["feedback"]["rounds"] else None,
+    }
+
+
+def _typical(measured: list[dict]) -> dict:
+    """The median and the range of each measure, and how many features have it."""
+    found = {}
+    for name in measured[0]:
+        known = [one[name] for one in measured if one[name] is not None]
+        spread = {"median": round(median(known), 2), "low": min(known), "high": max(known)} if known else None
+        found[name] = {**spread, "features": len(known)} if spread else None
+    return found
+
+
+def overview(root: str) -> dict:
+    """Every finished feature, and what is typical, for each version of the workflow. Raises NothingLogged."""
+    names = _finished(events.read(root))
+    if not names:
+        raise NothingLogged("The log holds no finished feature.")
+    features = []
+    for name in names:
+        report = build(root, name)
+        version = report["versions"]["workflow"] if report["versions"] else None
+        features.append({"name": name, "workflow": version, "finished": report["updated"], **_measures(report)})
+    versions = dict.fromkeys(one["workflow"] for one in features)
+    keys = [key for key in features[0] if key not in ("name", "workflow", "finished")]
+    measured = {
+        version: [{key: one[key] for key in keys} for one in features if one["workflow"] == version]
+        for version in versions
+    }
+    return {
+        "schema": API_VERSION,
+        "features": features,
+        "versions": [
+            {"workflow": version, "features": len(one), "typical": _typical(one)} for version, one in measured.items()
+        ],
+    }
+
+
+def overview_text(found: dict) -> str:
+    """The overview for a person."""
+    keys = [key for key in found["features"][0] if key not in ("name", "workflow", "finished")]
+    names = [key.replace("_", " ") for key in keys]
+    lines = []
+    for version in found["versions"]:
+        count = version["features"]
+        lines += [f"Workflow {version['workflow'] or 'unknown'}: {count} feature{'s' if count > 1 else ''}", ""]
+        for key, name in zip(keys, names):
+            one = version["typical"][key]
+            if one:
+                spread = (
+                    f"   ({one['low']} to {one['high']}, {one['features']} features)" if one["features"] > 1 else ""
+                )
+                lines.append(f"  {name:<24}{one['median']}{spread}")
+        lines.append("")
+    lines += ["Features, oldest first:", *(f"  {one['name']}: {one['tasks']} tasks" for one in found["features"])]
+    if max(one["features"] for one in found["versions"]) < FEW:
+        lines += ["", f"Fewer than {FEW} features of one version show a direction, not a result."]
+    return "\n".join(lines)
 
 
 def as_text(report: dict) -> str:
@@ -133,7 +247,7 @@ def as_text(report: dict) -> str:
     )
     if report["kind"] == "feature":
         lines.append(
-            f"Tasks:     {report['tasks']['completed']} completed, {report['tasks']['refused']} refused and repaired"
+            f"Tasks:     {report['tasks']['completed']} completed, {report['tasks']['refused']} refusals by the check"
         )
     if report["tests"]:
         lines.append(f"Tests:     {report['tests']['before']} before, {report['tests']['after']} after")
@@ -141,11 +255,16 @@ def as_text(report: dict) -> str:
         lines.append(
             f"Breaks:    {report['breaks']['tried']} tried, {report['breaks']['noticed']} noticed by the tests"
         )
-    changed = report["lines"]
-    lines.append(f"Commits:   {report['commits']}, {changed['added']} lines added, {changed['removed']} removed")
+    added = ", ".join(f"{one['added']} of {kind}" for kind, one in report["lines"].items())
+    lines.append(f"Commits:   {report['commits']}, with new lines: {added}")
     verdicts = Counter(one["verdict"] for one in report["findings"])
     if verdicts:
         lines.append(f"Findings:  {', '.join(f'{count} {name}' for name, count in verdicts.items())}")
+    if report["feedback"]["rounds"]:
+        given = report["feedback"]
+        lines.append(
+            f"Feedback:  {given['defects']} defects, {given['gaps']} gaps, {given['change_requests']} change requests"
+        )
     if report["lowest_free_memory_mb"] is not None:
         lines.append(f"Memory:    {report['lowest_free_memory_mb'] / 1024:.1f} GB free at the lowest")
     for title, listed in (

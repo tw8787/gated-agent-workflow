@@ -40,6 +40,7 @@
         "look.completed",
         "look.fixed",
         "checks.completed",
+        "feedback.received",
         "request.opened",
         "request.closed"
       ]
@@ -401,6 +402,22 @@
       "if": {
         "properties": {
           "type": {
+            "const": "feedback.received"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/feedback.received"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
             "const": "request.opened"
           }
         }
@@ -466,11 +483,33 @@
             "python",
             "system"
           ]
+        },
+        "project": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "code_lines": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "test_lines": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "code_lines",
+            "test_lines"
+          ],
+          "description": "The size of the project. Null when its adapter names no source files."
         }
       },
       "required": [
         "work",
-        "versions"
+        "versions",
+        "project"
       ]
     },
     "pipeline.stopped": {
@@ -976,19 +1015,64 @@
         },
         "lines": {
           "type": "object",
+          "description": "By kind of file. A document is not code.",
           "properties": {
-            "added": {
-              "type": "integer",
-              "minimum": 0
+            "code": {
+              "type": "object",
+              "properties": {
+                "added": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "removed": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "added",
+                "removed"
+              ]
             },
-            "removed": {
-              "type": "integer",
-              "minimum": 0
+            "tests": {
+              "type": "object",
+              "properties": {
+                "added": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "removed": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "added",
+                "removed"
+              ]
+            },
+            "documents": {
+              "type": "object",
+              "properties": {
+                "added": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "removed": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "added",
+                "removed"
+              ]
             }
           },
           "required": [
-            "added",
-            "removed"
+            "code",
+            "tests",
+            "documents"
           ]
         }
       },
@@ -1243,12 +1327,37 @@
                   "rejected",
                   "question"
                 ]
+              },
+              "category": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The question of the checklist it belongs to, in the words of the reviewer."
+              },
+              "where": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The file and line, or the document and section."
+              },
+              "found_by": {
+                "type": "array",
+                "description": "The numbers of the reviewers who found it.",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
               }
             },
             "required": [
               "title",
               "severity",
-              "verdict"
+              "verdict",
+              "category",
+              "where",
+              "found_by"
             ]
           }
         }
@@ -1383,6 +1492,31 @@
         "passed",
         "problems",
         "seconds"
+      ]
+    },
+    "feedback.received": {
+      "type": "object",
+      "properties": {
+        "defects": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Contradicted what was decided, or broke."
+        },
+        "gaps": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Nobody had decided it."
+        },
+        "change_requests": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Worked as decided, and the user wants something else."
+        }
+      },
+      "required": [
+        "defects",
+        "gaps",
+        "change_requests"
       ]
     },
     "request.opened": {

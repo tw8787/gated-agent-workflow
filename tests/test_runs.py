@@ -275,6 +275,24 @@ class ReviewTest(Case):
             ],
         )
 
+    def test_a_finding_is_logged_with_who_found_it_and_where(self):
+        other = {**s.FINDING, "category": "tests", "where": "src/a.py:3"}
+        given = {**s.verdict("A"), "sources": ["reviewer 2 finding 1", "reviewer 1 finding 1"]}
+        lost = {**s.verdict("B"), "sources": ["the first reviewer"]}
+        answers = [
+            s.reviewer("spec", 1, 1, findings=[s.FINDING]),
+            s.reviewer("spec", 2, 1, findings=[other]),
+            s.triage("spec", 1, [given, lost]),
+        ]
+        box = harness.Sandbox({"run": "review", "review": "spec", "stage": "Planning", "files": {}, "claude": answers})
+        self.addCleanup(box.close)
+        subprocess.run(harness.command_for(box), cwd=box.root, env=box.environment(), capture_output=True, check=False)
+        box.result(subprocess.CompletedProcess([], 0))  # every event fits the schema
+        log = [json.loads(line) for line in harness.read(box.root, ".workflow/logs/events.jsonl").splitlines()]
+        first, second = next(one["data"]["findings"] for one in log if one["type"] == "review.completed")
+        self.assertEqual((first["category"], first["where"], first["found_by"]), ("tests", "src/a.py:3", [1, 2]))
+        self.assertEqual((second["category"], second["where"], second["found_by"]), (None, None, []))
+
     def test_a_triage_may_change_the_plan_and_never_the_code(self):
         added = s.write(".workflow/tasks.md", s.task_file(s.task(1), s.task(2)))
         self.assertEqual(self.round("build", [], s.ONE, [added])[0]["reviews"], {"build": "clean"})

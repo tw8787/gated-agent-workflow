@@ -4,7 +4,16 @@ import platform
 
 from workflow import VERSION
 from workflow.agents import claude
-from workflow.reporting import activity, cut_off, events, requests
+from workflow.core import layout, project
+from workflow.reporting import activity, committed, cut_off, events, requests
+
+
+def _size(root: str) -> dict | None:
+    """The size of the project. What is wrong with its configuration is said by the work itself."""
+    try:
+        return committed.size(root)
+    except (project.ConfigError, layout.LayoutError, OSError):
+        return None
 
 
 def begin(root: str, work: str) -> None:
@@ -18,4 +27,4 @@ def begin(root: str, work: str) -> None:
         "python": platform.python_version(),
         "system": f"{platform.system()} {platform.release()}",
     }
-    events.emit(root, "pipeline.started", {"work": work, "versions": versions})
+    events.emit(root, "pipeline.started", {"work": work, "versions": versions, "project": _size(root)})

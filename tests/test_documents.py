@@ -69,6 +69,22 @@ class ContentTest(unittest.TestCase):
                 with self.subTest(path=path, command=name):
                     self.assertIn(name, known)
 
+    def test_every_option_a_text_names_exists(self):
+        commands = next(action for action in cli.parser()._actions if action.dest == "command").choices
+        named = "|".join(sorted(commands, key=len, reverse=True))
+        pattern = rf"(?:python (?:\.claude/)?workflow |`)({named})((?: [^`\n]*)?)(?:`|$)"
+        seen = 0
+        for path in paths(
+            "README.md", "CLAUDE.md", "docs/*.md", "skills/**/*.md", "workflow/*.md", ".claude/skills/*/*.md"
+        ):
+            for name, rest in re.findall(pattern, read(path), re.MULTILINE):
+                known = {option for action in commands[name]._actions for option in action.option_strings}
+                for option in re.findall(r"(?<!\S)--?[a-z][a-z-]*", re.sub(r'"[^"]*"', "", rest)):
+                    seen += 1
+                    with self.subTest(path=path, command=name):
+                        self.assertIn(option, known)
+        self.assertGreater(seen, 20)
+
     def test_every_stage_a_text_moves_to_exists(self):
         for path in paths("docs/*.md", "skills/**/*.md", "workflow/*.md"):
             for stage in re.findall(r'stage --to "([^"<]+)"', read(path)):
