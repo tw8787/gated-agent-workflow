@@ -2,8 +2,10 @@
 
 The pipeline, not the run, decides whether a task is done. It checks the
 branch, the protected paths, the tests the task may touch, lint, the full
-suite, and the commits the run named, then makes them itself (task_check.py). A
-task that fails is Blocked, with the reason in .workflow/handoff-note.md.
+suite, and the commits the run named, then makes them itself (task_check.py).
+Work the check refuses goes to another run, with the reason, and is checked
+again in full. A task that still fails is Blocked, with the reason in
+.workflow/handoff-note.md.
 
 Everything resumes from disk: a task a shutdown left In progress goes back to
 To do, its partial work kept.
@@ -14,17 +16,19 @@ import time
 
 from workflow.agents.runner import WHY_FAILED, Run, run_agent
 from workflow.core import layout, project, reviews, rules, settings, state
-from workflow.core.files import GitError, current_branch, git, head, read_text, remove, write_text
+from workflow.core.files import GitError, current_branch, git, head, read_text, remove, work_fingerprint, write_text
 from workflow.core.paths import CHANGED_PLAN, HANDOFF, SPEC, TASKS, skill
 from workflow.core.tasks import Task, add_found, next_task, read_tasks, set_status
 from workflow.pipeline import passing, plan
 from workflow.pipeline.lock import hold
 from workflow.pipeline.stop import Stop
-from workflow.pipeline.task_check import check_already_done, check_done, make_commits
+from workflow.pipeline.task_check import Checked, check_already_done, check_done, make_commits
 from workflow.reporting import activity, estimate, events
 from workflow.reporting.console import say
 
 INSTRUCTIONS = skill("build-tasks", "build-one-task.md")
+# How often the check may look at one task before the user is asked.
+ATTEMPTS = 3
 
 PROMPT = """\
 Read {instructions} and follow it for one task.
@@ -50,6 +54,18 @@ listed test against the code, and build what is missing, test first.
 EARLIER_NOTE = """
 An earlier run stopped on this task. Read its note first, follow the user's direction, and do not redo what it tried.
 {text}
+"""
+
+REFUSED = """
+The pipeline checked this task after the run before you and refused it. That run's changes are in the working tree. \
+This is attempt {attempt} of {attempts}. Refused because:
+{problem}
+
+Find out why, fix that and nothing else, and report the whole task again, with every commit it needs. The same checks \
+run again, all of them.
+A change to a test the task does not list, or to a helper or a value such a test uses, is undone with an edit; give the \
+new tests a helper or a value of their own. Never reach the same change by another way. If the task cannot be done \
+without it, report `blocked`, and name each test and the change it needs.
 """
 
 FAILED_AS = {
@@ -178,7 +194,7 @@ class Build:
 
     def build(self, task: Task) -> None:
         """Runs one task, checks it, and commits it. Raises Stop when it is not done."""
-        adapter, commits = self.project.adapter, []
+        adapter = self.project.adapter
         before = passing.load(self.root, adapter)
         note = self.note_for(task)
         resumed = bool(note or task.feedback)
@@ -197,10 +213,38 @@ class Build:
             task_started=began["time"],
         )  # fmt: skip
         say(f"{task.short_id} started ({number} of {len(tasks)}, {estimate.format_range(left)} left): {task.goal}")
-        clock, start = time.monotonic(), head(self.root)
-        model = settings.load(self.root).get("models.build")
+        clock, start, waited = time.monotonic(), head(self.root), 0.0
+        refused, red = "", None
+        for attempt in range(1, ATTEMPTS + 1):
+            run = self.run(task, prompt + refused)
+            waited += run.wait_seconds
+            checked = self.check(task, run, start, before, resumed)
+            if not checked.problem:
+                if red and red[1] == work_fingerprint(self.root):
+                    chance = f"tests that fail by chance: red, then green without a change Git sees. {red[0]}"
+                    add_found(self.root, task.id, [chance])
+                break
+            if attempt == ATTEMPTS or not checked.repairable:
+                detail = f"The run reported the task done, but the check found: {checked.problem}"
+                raise self.block(task, "failed the check", detail, run)
+            self.refuse(task, run, checked.problem, attempt)
+            red = (checked.suite.problem, work_fingerprint(self.root)) if checked.suite else None
+            refused = REFUSED.format(attempt=attempt + 1, attempts=ATTEMPTS, problem=checked.problem)
+        try:
+            make_commits(self.root, checked.commits)
+        except GitError as error:
+            detail = f"The task passed every check, but a commit failed. A commit hook is never bypassed. {error}"
+            raise self.block(task, "a commit failed", detail, run) from error
+        reviews.carry_over(self.root, start)
+        if checked.commits:
+            passing.save(self.root, checked.suite.passed)
+        timed = bool(checked.commits) and not resumed and attempt == 1
+        self.finish(task, run, checked.suite.tests, time.monotonic() - clock - waited, timed)
+
+    def run(self, task: Task, prompt: str) -> Run:
+        """One run of the task, the plan kept as it was. Raises Stop when the run did not report the task done."""
         plan.keep(self.root, task.id)
-        run = run_agent(self.root, prompt, "result-task", model, task.id, "task")
+        run = run_agent(self.root, prompt, "result-task", settings.load(self.root).get("models.build"), task.id, "task")
         changed_plan = plan.restore(self.root, task.id)
         self.reject_unfinished(task, run)
         if changed_plan:
@@ -210,27 +254,23 @@ class Build:
                 "the run was wrong, retry as is."
             )
             raise self.block(task, "the run changed the plan", detail, run)
+        return run
 
+    def check(self, task: Task, run: Run, start: str, before: frozenset, resumed: bool) -> Checked:
+        """The pipeline's own look at a task the run reported done."""
         activity.update(self.root, step="Checking the task and running the full suite")
+        adapter = self.project.adapter
         if run.result["already_done"]:
-            problem, tests = check_already_done(self.root, adapter, self.branch, resumed, start)
-            suite = None
-        else:
-            planned = run.result["commits"]
-            problem, commits, suite = check_done(self.root, adapter, task, self.branch, start, planned, before)
-            tests = suite.tests if suite else 0
-        if problem:
-            detail = f"The run reported the task done, but the check found: {problem}"
-            raise self.block(task, "failed the check", detail, run)
-        try:
-            make_commits(self.root, commits)
-        except GitError as error:
-            detail = f"The task passed every check, but a commit failed. A commit hook is never bypassed. {error}"
-            raise self.block(task, "a commit failed", detail, run) from error
-        reviews.carry_over(self.root, start)
-        if suite:
-            passing.save(self.root, suite.passed)
-        self.finish(task, run, tests, time.monotonic() - clock - run.wait_seconds, timed=bool(commits) and not resumed)
+            return check_already_done(self.root, adapter, self.branch, resumed, start)
+        return check_done(self.root, adapter, task, self.branch, start, run.result["commits"], before)
+
+    def refuse(self, task: Task, run: Run, problem: str, attempt: int) -> None:
+        """Records why the check refused the work. The note outlives a pipeline that is stopped."""
+        self.add_to_note(task, f"## Refused by the check, attempt {attempt} of {ATTEMPTS}\n\n{problem}\n")
+        add_found(self.root, task.id, run.result["found"])
+        data = {"task": task.id, "title": task.goal, "reason": problem, "attempt": attempt, "attempts": ATTEMPTS}
+        events.emit(self.root, "task.refused", data)
+        say(f"{task.short_id} failed the check, attempt {attempt} of {ATTEMPTS}. Another run repairs it: {problem}")
 
     def finish(self, task: Task, run: Run, tests: int, seconds: float, timed: bool) -> None:
         """Marks the task Done and says so."""

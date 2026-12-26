@@ -28,6 +28,7 @@ TYPES = (
     "run.finished",
     "run.waiting",
     "task.started",
+    "task.refused",
     "task.completed",
     "task.blocked",
     "review.started",

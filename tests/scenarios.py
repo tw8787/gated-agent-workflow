@@ -51,6 +51,11 @@ def build(number, commits=None, files=None, result=None):
     return {"match": f"Task: task-{number:02d}-thing", "do": files, "result": result or built(*commits)}
 
 
+def refused(*args, **kwargs):
+    """A run whose work the check refuses, and the two that report the same work again."""
+    return [build(*args, **kwargs)] * 3
+
+
 # Code that needs a file git ignores: it works here, and in no other copy of the project.
 HIDDEN = [write("needs.txt", "tools/data.txt\n"), write("tools/data.txt", "x\n")]
 ONE = {".workflow/tasks.md": task_file(task(1))}
@@ -162,23 +167,37 @@ SCENARIOS = {
     "build-blocks-a-change-to-an-unlisted-test": {
         "run": "build",
         "files": ONE,
-        "claude": [
-            build(
-                1,
-                files=[write("tests/test_a.py", TESTS.replace("assert _make() == 1", "pass"))],
-                commits=[("test(thing): Weaken", ["tests/test_a.py"])],
-            )
-        ],
+        "claude": refused(
+            1,
+            files=[write("tests/test_a.py", TESTS.replace("assert _make() == 1", "pass"))],
+            commits=[("test(thing): Weaken", ["tests/test_a.py"])],
+        ),
     },
     "build-blocks-a-change-to-a-helper-of-an-unlisted-test": {
         "run": "build",
         "files": ONE,
+        "claude": refused(
+            1,
+            files=[write("tests/test_a.py", TESTS.replace("return 1", "return 2"))],
+            commits=[("test(thing): Weaken", ["tests/test_a.py"])],
+        ),
+    },
+    "build-repairs-what-the-check-refused": {
+        "run": "build",
+        "files": {".workflow/tasks.md": task_file(task(1), task(2))},
         "claude": [
-            build(
-                1,
-                files=[write("tests/test_a.py", TESTS.replace("return 1", "return 2"))],
-                commits=[("test(thing): Weaken", ["tests/test_a.py"])],
-            )
+            dict(build(1, files=[write("tests/test_a.py", NEW_TEST.replace("return 1", "return 2"))]), match="task-01"),
+            dict(
+                build(1, commits=[("docs(thing): Add", ["src/new_1.py", "tests/test_a.py"])]),
+                match=r"attempt 2 of 3[\s\S]+helper _make, used by unlisted test_old",
+                do=[write("tests/test_a.py", NEW_TEST), write("src/new_1.py", CODE)],
+            ),
+            dict(
+                build(1, commits=[("feat(thing): Add", ["src/new_1.py"]), ("test(thing): Pin", ["tests/test_a.py"])]),
+                match=r"attempt 3 of 3[\s\S]+which is not documentation",
+                do=[],
+            ),
+            build(2),
         ],
     },
     "build-blocks-a-path-the-project-protects": {
@@ -203,43 +222,41 @@ SCENARIOS = {
     "build-blocks-lint": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, files=[write("src/new_1.py", "# LINTBAD\n")])],
+        "claude": refused(1, files=[write("src/new_1.py", "# LINTBAD\n")]),
     },
     "build-blocks-a-red-suite": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, files=[write("src/new_1.py", NOT_GREEN)])],
+        "claude": refused(1, files=[write("src/new_1.py", NOT_GREEN)]),
     },
     "build-blocks-a-plan-that-leaves-a-file-out": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, files=[write("src/new_1.py", CODE), write("src/extra.py", CODE)])],
+        "claude": refused(1, files=[write("src/new_1.py", CODE), write("src/extra.py", CODE)]),
     },
     "build-blocks-a-plan-that-names-an-unchanged-file": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, commits=[("feat(thing): Add", ["src/new_1.py", "src/a.py"])])],
+        "claude": refused(1, commits=[("feat(thing): Add", ["src/new_1.py", "src/a.py"])]),
     },
     "build-blocks-a-bad-commit-subject": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, commits=[("added a thing", ["src/new_1.py"])])],
+        "claude": refused(1, commits=[("added a thing", ["src/new_1.py"])]),
     },
     "build-blocks-docs-in-a-code-commit": {
         "run": "build",
         "files": ONE,
-        "claude": [
-            build(
-                1,
-                files=[write("src/new_1.py", CODE), write("docs/documentation/thing.md", "# T\n")],
-                commits=[("feat(thing): Add", ["src/new_1.py", "docs/documentation/thing.md"])],
-            )
-        ],
+        "claude": refused(
+            1,
+            files=[write("src/new_1.py", CODE), write("docs/documentation/thing.md", "# T\n")],
+            commits=[("feat(thing): Add", ["src/new_1.py", "docs/documentation/thing.md"])],
+        ),
     },
     "build-blocks-done-with-no-change": {
         "run": "build",
         "files": ONE,
-        "claude": [build(1, files=[])],
+        "claude": refused(1, files=[]),
     },
     "build-blocks-the-turn-cap": {
         "run": "build",
@@ -475,7 +492,7 @@ SCENARIOS = {
         "run": "pipeline",
         "stage": "Build",
         "files": ONE,
-        "claude": [build(1, files=[write("src/new_1.py", NOT_GREEN)])],
+        "claude": [*refused(1, files=[write("src/new_1.py", NOT_GREEN)])],
     },
     "pipeline-stops-when-a-step-needs-the-user": {
         "run": "pipeline",
