@@ -11,6 +11,7 @@ import re
 
 from workflow.adapters.base import DEFINITION, BaseAdapter
 from workflow.core.files import changed_files, git, git_ok, read_text
+from workflow.pipeline.task_check import parts_of, parts_using
 
 MOST = 30
 COMMENT = ("#", "//", "/*", "*", "--")
@@ -49,14 +50,50 @@ def _replaced(adapter: BaseAdapter, before: str, after: str) -> list[str]:
     return [" ".join(one.split()) for one in gone if _words(one) & unchanged]
 
 
+def test_texts(root: str, adapter: BaseAdapter) -> dict[str, str]:
+    """Every test file of the project, also one not committed yet, with its text."""
+    listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+    paths = sorted({path for path in listed if path and adapter.is_test_file(path)})
+    return {path: read_text(os.path.join(root, path)) for path in paths if os.path.isfile(os.path.join(root, path))}
+
+
+def used_elsewhere(adapter: BaseAdapter, path: str, text: str, name: str, texts: dict[str, str]) -> list[str]:
+    """The other test files that use a helper or a value of this one.
+
+    Followed through the helpers around it, and through other files of helpers. A
+    file counts only when it names the file it uses something of.
+    """
+    found, look = {}, [(path, parts_using(adapter, text, name) or {name})]
+    while look:
+        source, names = look.pop(0)
+        stem = _plain(os.path.basename(source).split(".")[0])
+        for other, body in texts.items():
+            if other in (path, source) or stem not in _plain(body):
+                continue
+            functions = adapter.functions(body) or {}
+            parts = parts_of(adapter, body, functions) if functions else {}
+            # A file with a part of the same name means its own, unless it says whose.
+            used = re.compile(
+                "|".join(rf"{'[.]' if one in parts else ''}\b{re.escape(one)}\b" for one in sorted(names))
+            )
+            if not used.search(body):
+                continue
+            before = found.setdefault(other, set())
+            direct = [part for part, one in parts.items() if used.search(one)]
+            new = {part for one in direct for part in parts_using(adapter, body, one)} - before
+            before |= new
+            if new and not any(map(adapter.is_test, functions)):  # what a file with tests holds is its own
+                look.append((other, new))
+    return sorted(found)
+
+
 def changes(root: str, adapter: BaseAdapter, base: str, head: str = "HEAD") -> list[str]:
     """One line for each change since a branch that can weaken a test nobody changed."""
     start = git(root, "merge-base", base, head).strip()
     paths = [path for path in changed_files(root, base, head) if adapter.is_test_file(path)]
     if not paths:
         return []
-    tests = [path for path in git(root, "ls-files", "-z").split("\0") if path and adapter.is_test_file(path)]
-    texts = {path: read_text(os.path.join(root, path)) for path in tests}
+    texts = test_texts(root, adapter)
     found = []
     for path in paths:
         if not git_ok(root, "cat-file", "-e", f"{head}:{path}"):
@@ -74,10 +111,8 @@ def changes(root: str, adapter: BaseAdapter, base: str, head: str = "HEAD") -> l
         values, values_after = adapter.definitions(before), adapter.definitions(after)
         names = [name for name, body in old.items() if not adapter.is_test(name) and new.get(name) != body]
         names += [name for name, one in values.items() if values_after.get(name) != one]
-        stem = _plain(os.path.basename(path).split(".")[0])
-        near = {other: text for other, text in texts.items() if other != path and stem in _plain(text)}
         for name in names:
-            users = [other for other, text in near.items() if re.search(rf"\b{re.escape(name)}\b", text)]
+            users = used_elsewhere(adapter, path, before, name, texts)
             if users:
                 more = f", and {len(users) - 3} more" if len(users) > 3 else ""
                 found.append(f"{path}: {name}, used in {', '.join(users[:3])}{more}")

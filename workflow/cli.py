@@ -200,6 +200,7 @@ def cmd_lint(options) -> int:
 def cmd_affected_tests(options) -> int:
     """List the tests that a change to a helper or a value of a test file touches."""
     from workflow.pipeline.task_check import tests_using  # noqa: PLC0415
+    from workflow.pipeline.test_support import test_texts, used_elsewhere  # noqa: PLC0415
 
     path = options.file.replace("\\", "/").removeprefix("./")
     full = os.path.join(options.root, path)
@@ -212,13 +213,20 @@ def cmd_affected_tests(options) -> int:
     if adapter.functions(text) is None:
         print(f"{path} cannot be split into its tests, so a task that changes it names the file itself.")
         return 0
-    found = []
+    found, elsewhere, texts = [], set(), test_texts(options.root, adapter)
     for name in options.names:
         tests = tests_using(adapter, text, name)
         if tests is None:
             raise Unusable(f"{path} defines no {name}.")
         found += [test for test in tests if test not in found]
-    print("\n".join(found) or "No test uses it.")
+        elsewhere.update(used_elsewhere(adapter, path, text, name, texts))
+    if not elsewhere:
+        print("\n".join(found) or "No test uses it.")
+        return 0
+    print("\n".join(found) or "No test in this file uses it.")
+    # Naming them would let the task change them, and the check does not ask for it.
+    print("\nOther test files use it too. Name the helper or value itself in the task, and not their tests:")
+    print("\n".join(f"- {other}" for other in sorted(elsewhere)))
     return 0
 
 

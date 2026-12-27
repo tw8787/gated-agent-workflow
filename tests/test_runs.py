@@ -275,6 +275,43 @@ class ReviewTest(Case):
             ],
         )
 
+    def test_a_shared_helper_is_followed_to_the_tests_of_other_files(self):
+        adapter = command.Adapter("", {"test": ["x"], "test_function": r"def\s+(\w+)\s*\("})
+        helper = "SIZE = 1\n\n\ndef _part():\n    return SIZE\n\n\ndef make():\n    return _part()\n"
+        texts = {
+            "tests/helpers/room_helpers.py": helper,
+            "tests/helpers/worlds.py": "import room_helpers\n\n\ndef world():\n    return room_helpers.make()\n",
+            "tests/test_direct.py": "from room_helpers import make\n\n\ndef _box():\n    return make()\n\n\n"
+            "def test_a():\n    assert _box()\n\n\ndef test_b():\n    pass\n",
+            "tests/test_chain.py": "from worlds import world\n\n\ndef test_c():\n    assert world()\n",
+            "tests/test_own.py": "import room_helpers\n\n\ndef make():\n    return 2\n\n\ndef test_d():\n    make()\n",
+            "tests/test_other.py": "def test_e():\n    make()\n",
+            "tests/helpers/files.py": 'NAME = "test_direct_1"  # deleted by _box\n',
+        }
+        found = ["tests/helpers/worlds.py", "tests/test_chain.py", "tests/test_direct.py"]
+        for name in ("SIZE", "_part", "make"):
+            with self.subTest(name):
+                used = test_support.used_elsewhere(adapter, "tests/helpers/room_helpers.py", helper, name, texts)
+                self.assertEqual(used, found)
+
+    def test_the_reviewers_are_told_of_a_private_helper_behind_a_shared_one(self):
+        adapter = command.Adapter("", {"test": ["x"], "test_function": r"def\s+(\w+)\s*\("})
+        box = harness.Sandbox({"files": {}, "claude": []})
+        self.addCleanup(box.close)
+        helper = "def _part():\n    return 1\n\n\ndef make():\n    return _part()\n"
+        user = "from room_helpers import make\n\n\ndef test_x():\n    assert make()\n"
+        for part, message in (("return 1", "Start"), ("return 2", "Change")):
+            harness.write(box.root, "tests/room_helpers.py", helper.replace("return 1", part))
+            harness.write(box.root, "tests/test_x.py", user)
+            harness.git(box.root, "add", "-A")
+            harness.git(box.root, "commit", "-q", "-m", f"test(x): {message}")
+            if message == "Start":
+                harness.git(box.root, "branch", "-f", "milestone-01-y")
+        self.assertEqual(
+            test_support.changes(box.root, adapter, "milestone-01-y"),
+            ["tests/room_helpers.py: _part, used in tests/test_x.py"],
+        )
+
     def test_a_finding_is_logged_with_who_found_it_and_where(self):
         other = {**s.FINDING, "category": "tests", "where": "src/a.py:3"}
         given = {**s.verdict("A"), "sources": ["reviewer 2 finding 1", "reviewer 1 finding 1"]}
