@@ -76,22 +76,27 @@ class Change:
         return self.text
 
 
-def tests_using(adapter: BaseAdapter, text: str, name: str) -> list[str] | None:
-    """The tests of a test file that a change to one of its helpers or values touches, in order.
+def parts_using(adapter: BaseAdapter, text: str, name: str) -> set[str] | None:
+    """The parts of a test file that a change to one of them touches, with that part itself.
 
-    A test touches itself. None when the file has no part of that name, or cannot be split.
+    None when the file has no part of that name, or cannot be split.
     """
     functions = adapter.functions(text)
     if functions is None:
         return None
-    parts = _parts(adapter, text, functions)
-    if name not in parts:
+    parts = parts_of(adapter, text, functions)
+    return _users(parts, functions, name) | {name} if name in parts else None
+
+
+def tests_using(adapter: BaseAdapter, text: str, name: str) -> list[str] | None:
+    """The tests among those parts, in order. A test touches itself."""
+    using = parts_using(adapter, text, name)
+    if using is None:
         return None
-    using = _users(parts, functions, name) | {name}
-    return [test for test in functions if test in using and adapter.is_test(test)]
+    return [test for test in adapter.functions(text) if test in using and adapter.is_test(test)]
 
 
-def _parts(adapter: BaseAdapter, text: str, functions: dict[str, str]) -> dict[str, str]:
+def parts_of(adapter: BaseAdapter, text: str, functions: dict[str, str]) -> dict[str, str]:
     """The functions of a test file, and the values defined outside them."""
     return {**{name: "\n".join(texts) for name, texts in adapter.definitions(text).items()}, **functions}
 

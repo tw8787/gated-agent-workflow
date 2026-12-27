@@ -373,6 +373,16 @@ class CommandTest(ProjectTest):
         self.write("workflow.json", whole)
         self.assertIn("names the file itself", self.workflow("affected-tests", "tests/test_x.py", "box").stdout)
 
+    def test_other_files_are_named_without_their_tests(self):
+        self.git_project({"command": {"test": ["x"], "test_files": r"^tests/", **SPLIT}})
+        self.write("tests/shared.py", "def _part():\n    return 1\n\n\ndef make():\n    return _part()\n")
+        self.write("tests/test_x.py", "from shared import make\n\n\ndef test_a():\n    assert make()\n")
+        result = self.workflow("affected-tests", "tests/shared.py", "_part")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("No test in this file uses it.", result.stdout)
+        self.assertIn("- tests/test_x.py\n", result.stdout)
+        self.assertNotIn("test_a", result.stdout)
+
     def test_what_is_listed_is_what_the_check_asks_for(self):
         adapter = command.Adapter(self.root, {"test": ["pytest"], **SPLIT})
         for name, old, new in (("LIMIT", "LIMIT = 5", "LIMIT = 6"), ("box", "return [1]", "return []")):

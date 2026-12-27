@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `affected-tests` also names the other test files that use a helper or a shared value, directly or through other helpers. Before, it reported that no test uses a helper that only other files use.
+- The reviewers of the build are told of a changed helper that other test files reach only through another helper.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
